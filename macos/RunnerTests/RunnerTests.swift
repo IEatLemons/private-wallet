@@ -357,6 +357,16 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(try database!.call("pool.verify", [
             "key": publicKey, "message": input, "signature": proof,
         ]) as? Bool, true)
+        let logId = try XCTUnwrap(database!.call("pool.logStart", scope.merging([
+            "operation": "upload", "batch_id": "batch", "started_at": "2026-11-19T10:52:00Z",
+        ]) { _, new in new }) as? Int)
+        let event = #"{"type":"request","method":"POST","request_id":"fixture"}"#
+        _ = try database!.call("pool.logEvent", scope.merging([
+            "id": logId, "payload": event,
+        ]) { _, new in new })
+        XCTAssertEqual(try database!.call("pool.logEvents", sibling.merging([
+            "id": logId,
+        ]) { _, new in new }) as? [String], [])
         database = nil
         database = MacWalletDatabase(directory: directory, keychainService: service)
         let reopened = try XCTUnwrap(database!.call("pool.device", [:]) as? FlutterStandardTypedData)
@@ -365,6 +375,13 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(list.first?["backed_up"] as? Int, 0)
         XCTAssertEqual(list.first?["address_count"] as? Int, 2)
         XCTAssertEqual(list.count, 1)
+        let history = try XCTUnwrap(database!.call("pool.logRuns", scope.merging([
+            "before": Int.max,
+        ]) { _, new in new }) as? [[String: Any]])
+        XCTAssertEqual(history.first?["outcome"] as? String, "interrupted")
+        XCTAssertEqual(try database!.call("pool.logEvents", scope.merging([
+            "id": logId,
+        ]) { _, new in new }) as? [String], [event])
         let bytes = try Data(contentsOf: directory.appendingPathComponent("wallet.db"))
         XCTAssertNil(bytes.range(of: Data(mnemonic.utf8)))
         XCTAssertFalse(bytes.starts(with: Data("SQLite format 3".utf8)))

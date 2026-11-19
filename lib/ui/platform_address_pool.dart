@@ -255,19 +255,11 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     if (mounted) setState(() => uploadStep = (id: id, stage: stage));
   }
 
-  String uploadStageName(OmniPoolUploadStage stage) => switch (stage) {
-    OmniPoolUploadStage.localBatch => strings.omniPoolCheckLocalBatch,
-    OmniPoolUploadStage.remoteCheck => strings.omniPoolCheckRemoteBatch,
-    OmniPoolUploadStage.send => strings.omniPoolSendBatch,
-    OmniPoolUploadStage.saveReceipt => strings.omniPoolSaveReceipt,
-    OmniPoolUploadStage.inventory => strings.omniPoolSync,
-  };
-
   Widget uploadStatus() {
     final step = uploadStep!;
     final failure = uploadFailure;
     final batch = batches.where((row) => row['id'] == step.id).firstOrNull;
-    final stage = uploadStageName(step.stage);
+    final stage = _omniUploadStageName(strings, step.stage);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -741,6 +733,20 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   icon: const Icon(Icons.refresh),
                   label: Text(strings.omniPoolRetry),
                 ),
+              OutlinedButton.icon(
+                onPressed: () => showWalletPanel<void>(
+                  context: context,
+                  width: 760,
+                  mobileFullscreen: true,
+                  builder: (_) => _OmniPoolSyncLogPanel(
+                    pools: pools,
+                    connection: c,
+                    platform: p,
+                  ),
+                ),
+                icon: const Icon(Icons.history),
+                label: Text(strings.omniPoolSyncLogs),
+              ),
             ],
           ),
           if (dateLabel(snapshot['synced_at']) case final synced?)

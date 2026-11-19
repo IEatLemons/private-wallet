@@ -1899,6 +1899,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolSync => '同步库存和地址';
 
   @override
+  String get omniPoolSyncLogs => '同步日志';
+
+  @override
+  String get omniPoolLogEmpty => '此平台还没有同步或上传日志。';
+
+  @override
+  String get omniPoolLogReadError => '无法读取本地同步日志。';
+
+  @override
+  String get omniPoolLogSucceeded => '成功';
+
+  @override
+  String get omniPoolLogRunning => '进行中';
+
+  @override
+  String get omniPoolLogInterrupted => '已中断';
+
+  @override
+  String get omniPoolLogBatchMissing => '查询时批次尚未入库';
+
+  @override
+  String get omniPoolLogRequest => '请求';
+
+  @override
+  String omniPoolLogPage(int page, int count) {
+    return '地址第 $page 页 · $count 个地址';
+  }
+
+  @override
+  String omniPoolLogSnapshot(int count) {
+    return '已保存本地库存快照 · $count 个地址';
+  }
+
+  @override
+  String get omniPoolLogCopy => '复制日志';
+
+  @override
+  String get omniPoolLogCopied => '日志已复制';
+
+  @override
   String get omniPoolAvailable => '可用';
 
   @override
@@ -4072,6 +4112,46 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniPoolSync => '同步庫存與地址';
+
+  @override
+  String get omniPoolSyncLogs => '同步日誌';
+
+  @override
+  String get omniPoolLogEmpty => '此平台尚無同步或上傳日誌。';
+
+  @override
+  String get omniPoolLogReadError => '無法讀取本機同步日誌。';
+
+  @override
+  String get omniPoolLogSucceeded => '成功';
+
+  @override
+  String get omniPoolLogRunning => '進行中';
+
+  @override
+  String get omniPoolLogInterrupted => '已中斷';
+
+  @override
+  String get omniPoolLogBatchMissing => '查詢時批次尚未入庫';
+
+  @override
+  String get omniPoolLogRequest => '請求';
+
+  @override
+  String omniPoolLogPage(int page, int count) {
+    return '地址第 $page 頁 · $count 個地址';
+  }
+
+  @override
+  String omniPoolLogSnapshot(int count) {
+    return '已儲存本機庫存快照 · $count 個地址';
+  }
+
+  @override
+  String get omniPoolLogCopy => '複製日誌';
+
+  @override
+  String get omniPoolLogCopied => '日誌已複製';
 
   @override
   String get omniPoolAvailable => '可用';

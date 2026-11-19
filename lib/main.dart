@@ -33,6 +33,7 @@ part 'ui/wallet_manager.dart';
 part 'ui/wallet_management.dart';
 part 'ui/omnivault_import.dart';
 part 'ui/platform_address_pool.dart';
+part 'ui/omni_pool_sync_log.dart';
 part 'ui/address_recovery.dart';
 part 'ui/transfers.dart';
 part 'ui/stablecoins.dart';

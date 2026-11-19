@@ -3509,6 +3509,78 @@ abstract class AppLocalizations {
   /// **'Sync inventory and addresses'**
   String get omniPoolSync;
 
+  /// No description provided for @omniPoolSyncLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync logs'**
+  String get omniPoolSyncLogs;
+
+  /// No description provided for @omniPoolLogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No sync or upload logs for this platform yet.'**
+  String get omniPoolLogEmpty;
+
+  /// No description provided for @omniPoolLogReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the local sync log.'**
+  String get omniPoolLogReadError;
+
+  /// No description provided for @omniPoolLogSucceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Succeeded'**
+  String get omniPoolLogSucceeded;
+
+  /// No description provided for @omniPoolLogRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get omniPoolLogRunning;
+
+  /// No description provided for @omniPoolLogInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted'**
+  String get omniPoolLogInterrupted;
+
+  /// No description provided for @omniPoolLogBatchMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch was not yet in inventory'**
+  String get omniPoolLogBatchMissing;
+
+  /// No description provided for @omniPoolLogRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Request'**
+  String get omniPoolLogRequest;
+
+  /// No description provided for @omniPoolLogPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Address page {page} · {count} addresses'**
+  String omniPoolLogPage(int page, int count);
+
+  /// No description provided for @omniPoolLogSnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved local inventory snapshot · {count} addresses'**
+  String omniPoolLogSnapshot(int count);
+
+  /// No description provided for @omniPoolLogCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy log'**
+  String get omniPoolLogCopy;
+
+  /// No description provided for @omniPoolLogCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Log copied'**
+  String get omniPoolLogCopied;
+
   /// No description provided for @omniPoolAvailable.
   ///
   /// In en, this message translates to:

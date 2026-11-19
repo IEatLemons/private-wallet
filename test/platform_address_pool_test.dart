@@ -366,6 +366,8 @@ void main() {
       var syncs = 0;
       final attempts = <String>[];
       final accepted = <String, Map<String, Object?>>{};
+      final logRuns = <Map<String, Object?>>[];
+      final logEvents = <int, List<String>>{};
       _mockPoolNative((call) {
         final args = (call.arguments as Map?) ?? const {};
         if (call.method.startsWith('pool.')) {
@@ -381,6 +383,35 @@ void main() {
             return null;
           case 'pool.hasSeed':
             return true;
+          case 'pool.logStart':
+            final id = logRuns.length + 1;
+            logRuns.add({
+              'id': id,
+              'operation': args['operation'],
+              'batch_id': args['batch_id'],
+              'started_at': args['started_at'],
+              'outcome': 'started',
+            });
+            logEvents[id] = [];
+            return id;
+          case 'pool.logEvent':
+            logEvents[args['id']]!.add(args['payload'] as String);
+            return null;
+          case 'pool.logFinish':
+            final run = logRuns[(args['id'] as int) - 1];
+            run.addAll({
+              'outcome': args['outcome'],
+              'elapsed_ms': args['elapsed_ms'],
+              'error_code': args['error_code'],
+            });
+            return null;
+          case 'pool.logRuns':
+            return logRuns.reversed
+                .where((run) => (run['id'] as int) < (args['before'] as int))
+                .take(21)
+                .toList();
+          case 'pool.logEvents':
+            return logEvents[args['id']];
           case 'pool.list':
             return [
               for (final entry in chains.entries)
@@ -538,6 +569,34 @@ void main() {
       expect(find.text('已确认上传 1/1 个批次。'), findsOneWidget);
       expect(uploadAll, findsNothing);
       expect(syncs, 2);
+
+      final failed = logRuns.singleWhere((run) => run['outcome'] == 'failed');
+      expect(failed['batch_id'], tron);
+      expect(failed['error_code'], 'timeout');
+      final failedLog = logEvents[failed['id']]!;
+      final responses = failedLog
+          .map((event) => jsonDecode(event) as Map)
+          .where((event) => event['type'] == 'response')
+          .toList();
+      expect(responses.first['http_status'], 404);
+      expect(responses.first['error_code'], 'batch_missing');
+      expect(responses.last['method'], 'POST');
+      expect(responses.last['request_id'], isA<String>());
+      expect(responses.last['elapsed_ms'], isA<int>());
+      expect(responses.last['error_code'], 'timeout');
+      final allLogText = logEvents.values.expand((events) => events).join('\n');
+      expect(allLogText, isNot(contains(_phrase)));
+      expect(allLogText, isNot(contains('synthetic-private-key-marker')));
+      expect(allLogText, isNot(contains(addresses[tron]!)));
+      expect(allLogText, isNot(contains('X-Vault-Signature')));
+
+      await tap(tester, find.text('同步日志'));
+      expect(find.text('同步库存和地址 · 成功'), findsWidgets);
+      await tap(tester, find.text('上传 · 失败'));
+      expect(find.text('批次 ID $tron'), findsOneWidget);
+      expect(find.text('等待 OmniVault 响应超时。'), findsOneWidget);
+      expect(find.textContaining('HTTP 404'), findsWidgets);
+      expect(find.text('复制日志'), findsOneWidget);
     },
   );
 
@@ -546,6 +605,7 @@ void main() {
     () async {
       final id = '1' * 48, walletId = 'a' * 48;
       _mockPoolNative((call) {
+        if (call.method == 'pool.logStart') return null;
         expect(call.method, 'pool.batch');
         return {
           'backed_up': 1,

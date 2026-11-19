@@ -269,6 +269,7 @@ class OmniPoolClient {
     http.Client? client,
     DateTime Function()? clock,
     String Function()? requestId,
+    this.onRequestLog,
   }) : _client = client ?? http.Client(),
        _clock = clock ?? DateTime.now,
        _requestId = requestId ?? _poolID;
@@ -280,6 +281,7 @@ class OmniPoolClient {
   final http.Client _client;
   final DateTime Function() _clock;
   final String Function() _requestId;
+  final Future<void> Function(Map<String, Object?>)? onRequestLog;
 
   void close() => _client.close();
 
@@ -308,28 +310,42 @@ class OmniPoolClient {
       time,
       id,
     ].join('\n');
-    final signature = base64.encode(await sign(_poolBytes(message(body))));
-    final request = http.Request(method, uri)
-      ..followRedirects = false
-      ..bodyBytes = body
-      ..headers.addAll({
-        'Content-Type': 'application/json',
-        'X-Vault-Version': '1',
-        'X-Vault-Device': connection.device,
-        'X-Vault-Key': deviceKey,
-        'X-Vault-Time': time,
-        'X-Vault-Request': id,
-        'X-Vault-Signature': signature,
-      });
+    final requestInfo = {
+      'method': method,
+      'endpoint': uri.path,
+      'request_id': id,
+      'request_bytes': body.length,
+      if (_poolChains.contains(query?['chain'])) 'chain': query!['chain'],
+    };
+    await onRequestLog?.call({'type': 'request', ...requestInfo});
+    final elapsed = Stopwatch()..start();
     int? status;
-    AddressPoolException failure(String code, {bool timedOut = false}) =>
-        AddressPoolException(
-          code,
-          httpStatus: status,
-          requestId: id,
-          timedOut: timedOut,
-        );
+    int? responseBytes;
+    String? errorCode;
+    AddressPoolException failure(String code, {bool timedOut = false}) {
+      errorCode = timedOut ? 'timeout' : code;
+      return AddressPoolException(
+        code,
+        httpStatus: status,
+        requestId: id,
+        timedOut: timedOut,
+      );
+    }
+
     try {
+      final signature = base64.encode(await sign(_poolBytes(message(body))));
+      final request = http.Request(method, uri)
+        ..followRedirects = false
+        ..bodyBytes = body
+        ..headers.addAll({
+          'Content-Type': 'application/json',
+          'X-Vault-Version': '1',
+          'X-Vault-Device': connection.device,
+          'X-Vault-Key': deviceKey,
+          'X-Vault-Time': time,
+          'X-Vault-Request': id,
+          'X-Vault-Signature': signature,
+        });
       final response = await _client
           .send(request)
           .timeout(const Duration(seconds: 30));
@@ -344,6 +360,7 @@ class OmniPoolClient {
         }
       })().timeout(const Duration(seconds: 30));
       final received = raw.takeBytes();
+      responseBytes = received.length;
       final proof = response.headers['x-vault-signature'];
       if (proof == null) throw failure('signature');
       final responseMessage = _poolBytes(
@@ -385,6 +402,21 @@ class OmniPoolClient {
       throw failure('network');
     } on http.ClientException {
       throw failure('network');
+    } on AddressPoolException catch (error) {
+      errorCode ??= error.timedOut ? 'timeout' : error.code;
+      rethrow;
+    } catch (_) {
+      errorCode = 'unknown';
+      rethrow;
+    } finally {
+      await onRequestLog?.call({
+        'type': 'response',
+        ...requestInfo,
+        'elapsed_ms': elapsed.elapsedMilliseconds,
+        'http_status': ?status,
+        'response_bytes': ?responseBytes,
+        'error_code': ?errorCode,
+      });
     }
   }
 }
@@ -466,6 +498,50 @@ String _poolCanonical(String chain, Object? address) {
   throw const AddressPoolException('response');
 }
 
+class _OmniPoolLog {
+  _OmniPoolLog(this.pool, this.scope);
+
+  final OmniAddressPools pool;
+  final Map<String, Object?> scope;
+  final elapsed = Stopwatch()..start();
+  int? id;
+
+  Future<void> start(String operation, String? batchId) async {
+    try {
+      id = await pool._db<int>('logStart', {
+        ...scope,
+        'operation': operation,
+        'batch_id': batchId,
+        'started_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (_) {
+      // A log write failure must not prevent a wallet operation.
+    }
+  }
+
+  Future<void> event(Map<String, Object?> fields) => _write('logEvent', {
+    'payload': jsonEncode({
+      'at': DateTime.now().toUtc().toIso8601String(),
+      ...fields,
+    }),
+  });
+
+  Future<void> finish(String? errorCode) => _write('logFinish', {
+    'outcome': errorCode == null ? 'succeeded' : 'failed',
+    'elapsed_ms': elapsed.elapsedMilliseconds,
+    'error_code': errorCode,
+  });
+
+  Future<void> _write(String method, Map<String, Object?> fields) async {
+    if (id == null) return;
+    try {
+      await pool._db<void>(method, {...scope, 'id': id, ...fields});
+    } catch (_) {
+      // Preserve the upload or sync result even if the log could not be saved.
+    }
+  }
+}
+
 class OmniAddressPools {
   OmniAddressPools(this._vault, {http.Client Function()? clientFactory})
     : _clientFactory = clientFactory;
@@ -481,6 +557,55 @@ class OmniAddressPools {
       throw const AddressPoolException('access');
     }
     return _vault._rawMacCall<T>('pool.$name', args);
+  }
+
+  Future<void> _withSyncLog(
+    OmniPoolConnection c,
+    String platform,
+    String operation,
+    Future<void> Function(_OmniPoolLog) run, {
+    String? batchId,
+  }) => _vault._serialize(() async {
+    final log = _OmniPoolLog(this, _scope(c, platform));
+    await log.start(operation, batchId);
+    String? errorCode;
+    try {
+      await run(log);
+    } on AddressPoolException catch (error) {
+      errorCode = error.timedOut ? 'timeout' : error.code;
+      rethrow;
+    } catch (_) {
+      errorCode = 'unknown';
+      rethrow;
+    } finally {
+      await log.finish(errorCode);
+    }
+  });
+
+  Future<List<Map<String, Object?>>> syncLogRuns(
+    OmniPoolConnection c,
+    String platform, {
+    int before = 0x7fffffffffffffff,
+  }) async => _poolRows(
+    await _db<List<Object?>>('logRuns', {
+      ..._scope(c, platform),
+      'before': before,
+    }),
+  );
+
+  Future<List<Map<String, Object?>>> syncLogEvents(
+    OmniPoolConnection c,
+    String platform,
+    int id,
+  ) async {
+    final rows = await _db<List<Object?>>('logEvents', {
+      ..._scope(c, platform),
+      'id': id,
+    });
+    return [
+      for (final row in rows ?? const [])
+        _poolObject(jsonDecode(row as String)),
+    ];
   }
 
   Future<OmniPoolDevice> device() async {
@@ -663,12 +788,14 @@ class OmniAddressPools {
 
   Future<T> _remote<T>(
     OmniPoolConnection c,
-    Future<T> Function(OmniPoolClient) run,
-  ) async {
+    Future<T> Function(OmniPoolClient) run, {
+    _OmniPoolLog? log,
+  }) async {
     final identity = await device();
     final client = OmniPoolClient(
       c,
       client: _clientFactory?.call(),
+      onRequestLog: log?.event,
       deviceKey: identity.fingerprint,
       sign: (message) async =>
           (await _db<Uint8List>('sign', {'message': message}))!,
@@ -779,15 +906,25 @@ class OmniAddressPools {
     String platform,
     String id, {
     void Function(OmniPoolUploadStage)? onStage,
-  }) => _vault._serialize(() async {
-    onStage?.call(OmniPoolUploadStage.localBatch);
+  }) => _withSyncLog(c, platform, 'upload', batchId: id, (log) async {
+    Future<void> advance(OmniPoolUploadStage stage) async {
+      onStage?.call(stage);
+      await log.event({'type': 'stage', 'stage': stage.name});
+    }
+
+    await advance(OmniPoolUploadStage.localBatch);
     final scope = _scope(c, platform);
     final batch = await _loadBatch(c, platform, id);
     if (batch == null || batch['backed_up'] != 1) {
       throw const AddressPoolException('backup_required');
     }
     final payload = _publicUploadPayload(batch, platform, id);
-    onStage?.call(OmniPoolUploadStage.remoteCheck);
+    await log.event({
+      'type': 'batch',
+      'chain': batch['chain'],
+      'count': (payload['addresses'] as List).length,
+    });
+    await advance(OmniPoolUploadStage.remoteCheck);
     await _remote(c, (client) async {
       Map<String, Object?>? existing;
       try {
@@ -804,7 +941,7 @@ class OmniAddressPools {
           throw const AddressPoolException('binding');
         }
       } else {
-        onStage?.call(OmniPoolUploadStage.send);
+        await advance(OmniPoolUploadStage.send);
         final receipt = await client.request(
           'POST',
           'batches',
@@ -814,8 +951,8 @@ class OmniAddressPools {
           throw const AddressPoolException('response');
         }
       }
-    });
-    onStage?.call(OmniPoolUploadStage.saveReceipt);
+    }, log: log);
+    await advance(OmniPoolUploadStage.saveReceipt);
     await _db<void>('markUploaded', {
       ...scope,
       'ids': [
@@ -887,7 +1024,7 @@ class OmniAddressPools {
   Future<void> sync(
     OmniPoolConnection c,
     String platform,
-  ) => _vault._serialize(() async {
+  ) => _withSyncLog(c, platform, 'inventory', (log) async {
     final previous = await snapshot(c, platform);
     final fresh = await _remote(c, (client) async {
       final query = {'platform': platform};
@@ -905,6 +1042,15 @@ class OmniAddressPools {
           )) {
         throw const AddressPoolException('response');
       }
+      for (final row in inventory) {
+        await log.event({
+          'type': 'inventory',
+          'chain': row['chain'],
+          'available': row['available'],
+          'allocated': row['allocated'],
+          'threshold': row['threshold'],
+        });
+      }
       final all = <Map<String, Object?>>[];
       final old = {
         for (final item in _poolRows(previous['addresses'] ?? []))
@@ -913,6 +1059,7 @@ class OmniAddressPools {
       };
       for (final chain in _poolChains) {
         var after = '';
+        var pageNumber = 0;
         do {
           final data = await client.request(
             'GET',
@@ -960,6 +1107,12 @@ class OmniAddressPools {
             last = address;
             all.add(row);
           }
+          await log.event({
+            'type': 'page',
+            'chain': chain,
+            'page': ++pageNumber,
+            'count': page.length,
+          });
           after = next;
         } while (after.isNotEmpty);
       }
@@ -969,10 +1122,14 @@ class OmniAddressPools {
         'addresses': all,
         'synced_at': DateTime.now().toUtc().toIso8601String(),
       };
-    });
+    }, log: log);
     await _db<void>('saveSnapshot', {
       ..._scope(c, platform),
       'payload': jsonEncode(fresh),
+    });
+    await log.event({
+      'type': 'snapshot',
+      'count': (fresh['addresses'] as List).length,
     });
   });
 

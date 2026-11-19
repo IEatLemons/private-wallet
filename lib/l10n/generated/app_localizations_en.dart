@@ -2098,6 +2098,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolSync => 'Sync inventory and addresses';
 
   @override
+  String get omniPoolSyncLogs => 'Sync logs';
+
+  @override
+  String get omniPoolLogEmpty =>
+      'No sync or upload logs for this platform yet.';
+
+  @override
+  String get omniPoolLogReadError => 'Could not read the local sync log.';
+
+  @override
+  String get omniPoolLogSucceeded => 'Succeeded';
+
+  @override
+  String get omniPoolLogRunning => 'In progress';
+
+  @override
+  String get omniPoolLogInterrupted => 'Interrupted';
+
+  @override
+  String get omniPoolLogBatchMissing => 'Batch was not yet in inventory';
+
+  @override
+  String get omniPoolLogRequest => 'Request';
+
+  @override
+  String omniPoolLogPage(int page, int count) {
+    return 'Address page $page · $count addresses';
+  }
+
+  @override
+  String omniPoolLogSnapshot(int count) {
+    return 'Saved local inventory snapshot · $count addresses';
+  }
+
+  @override
+  String get omniPoolLogCopy => 'Copy log';
+
+  @override
+  String get omniPoolLogCopied => 'Log copied';
+
+  @override
   String get omniPoolAvailable => 'Available';
 
   @override

@@ -133,6 +133,8 @@ final class MacWalletDatabase {
                     for sql in Self.managementSchema { try execute(sql) }
                     try execute("UPDATE wallet_groups SET next_account_index = (SELECT coalesce(max(account_index), 0) + 1 FROM accounts WHERE group_id = wallet_groups.id)")
                 }
+                for sql in Self.poolLogSchema { try execute(sql) }
+                try execute("UPDATE pool_sync_runs SET outcome='interrupted' WHERE outcome='started'")
                 try execute("PRAGMA user_version = 6")
                 try clearPreview()
                 try execute("DELETE FROM removal_targets")
@@ -311,6 +313,25 @@ final class MacWalletDatabase {
         """,
     ]
 
+    private static let poolLogSchema = [
+        """
+        CREATE TABLE IF NOT EXISTS pool_sync_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            service TEXT NOT NULL, platform TEXT NOT NULL, operation TEXT NOT NULL,
+            batch_id TEXT, started_at TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT 'started',
+            elapsed_ms INTEGER, error_code TEXT
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS pool_sync_runs_scope ON pool_sync_runs(service,platform,id)",
+        """
+        CREATE TABLE IF NOT EXISTS pool_sync_events (
+            id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES pool_sync_runs(id) ON DELETE CASCADE,
+            payload TEXT NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS pool_sync_events_run ON pool_sync_events(run_id,id)",
+    ]
+
     private func poolDeviceKey() throws -> SecKey {
         let attrs: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -473,6 +494,43 @@ final class MacWalletDatabase {
                 INSERT INTO pool_snapshots(service,platform,payload) VALUES (?,?,?)
                 ON CONFLICT(service,platform) DO UPDATE SET payload=excluded.payload
                 """, scope + [try args.string("payload")])
+        case "pool.logStart":
+            var id = 0
+            try transaction {
+                try execute("""
+                    INSERT INTO pool_sync_runs(service,platform,operation,batch_id,started_at) VALUES (?,?,?,?,?)
+                    """, scope + [try args.string("operation"), args["batch_id"] as? String, try args.string("started_at")])
+                id = try integer("SELECT last_insert_rowid() AS value")
+                try execute("""
+                    DELETE FROM pool_sync_runs WHERE id IN (
+                        SELECT id FROM pool_sync_runs WHERE service=? AND platform=? ORDER BY id DESC LIMIT -1 OFFSET 200
+                    )
+                    """, scope)
+            }
+            return id
+        case "pool.logEvent":
+            let payload = try args.string("payload")
+            guard payload.utf8.count <= 2048 else { throw WalletDatabaseError() }
+            try execute("""
+                INSERT INTO pool_sync_events(run_id,payload)
+                SELECT id,? FROM pool_sync_runs WHERE service=? AND platform=? AND id=? AND outcome='started'
+                """, [payload] + scope + [try args.int("id")])
+        case "pool.logFinish":
+            try execute("""
+                UPDATE pool_sync_runs SET outcome=?,elapsed_ms=?,error_code=?
+                WHERE service=? AND platform=? AND id=? AND outcome='started'
+                """, [try args.string("outcome"), try args.int("elapsed_ms"), args["error_code"] as? String]
+                    + scope + [try args.int("id")])
+        case "pool.logRuns":
+            return try query("""
+                SELECT id,operation,batch_id,started_at,outcome,elapsed_ms,error_code
+                FROM pool_sync_runs WHERE service=? AND platform=? AND id<? ORDER BY id DESC LIMIT 21
+                """, scope + [try args.int("before")])
+        case "pool.logEvents":
+            return try query("""
+                SELECT e.payload FROM pool_sync_events e JOIN pool_sync_runs r ON r.id=e.run_id
+                WHERE r.service=? AND r.platform=? AND r.id=? ORDER BY e.id
+                """, scope + [try args.int("id")]).map { try $0.string("payload") }
         default:
             throw WalletDatabaseError()
         }
