@@ -3113,6 +3113,138 @@ abstract class AppLocalizations {
   /// **'OmniVault address pools'**
   String get omniPoolTitle;
 
+  /// No description provided for @omniProjectAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add connection'**
+  String get omniProjectAdd;
+
+  /// No description provided for @omniProjectName.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection name'**
+  String get omniProjectName;
+
+  /// No description provided for @omniProjectNameError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name of 1–64 characters.'**
+  String get omniProjectNameError;
+
+  /// No description provided for @omniProjectRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename connection'**
+  String get omniProjectRename;
+
+  /// No description provided for @omniProjectArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive connection'**
+  String get omniProjectArchive;
+
+  /// No description provided for @omniProjectRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore connection'**
+  String get omniProjectRestore;
+
+  /// No description provided for @omniProjectArchiveList.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived connections'**
+  String get omniProjectArchiveList;
+
+  /// No description provided for @omniProjectActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active connections'**
+  String get omniProjectActive;
+
+  /// No description provided for @omniProjectArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection archived.'**
+  String get omniProjectArchived;
+
+  /// No description provided for @omniProjectRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection restored.'**
+  String get omniProjectRestored;
+
+  /// No description provided for @omniProjectExists.
+  ///
+  /// In en, this message translates to:
+  /// **'This connection is already saved.'**
+  String get omniProjectExists;
+
+  /// No description provided for @omniProjectExistsArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'This connection is archived. Use Restore connection to show it in the project list.'**
+  String get omniProjectExistsArchived;
+
+  /// No description provided for @omniProjectSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by connection, host, platform name or code'**
+  String get omniProjectSearch;
+
+  /// No description provided for @omniProjectEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an OmniVault connection to view its platforms.'**
+  String get omniProjectEmpty;
+
+  /// No description provided for @omniProjectNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching connections or platforms.'**
+  String get omniProjectNoResults;
+
+  /// No description provided for @omniProjectUnchecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked'**
+  String get omniProjectUnchecked;
+
+  /// No description provided for @omniProjectConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get omniProjectConnected;
+
+  /// No description provided for @omniProjectPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting authorization'**
+  String get omniProjectPending;
+
+  /// No description provided for @omniProjectUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection check failed'**
+  String get omniProjectUnavailable;
+
+  /// No description provided for @omniProjectCheckTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked {time}'**
+  String omniProjectCheckTime(String time);
+
+  /// No description provided for @omniProjectCacheTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform list verified {time}'**
+  String omniProjectCacheTime(String time);
+
+  /// No description provided for @omniProjectInventoryTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory synced {time}'**
+  String omniProjectInventoryTime(String time);
+
   /// No description provided for @omniPoolSetupHelp.
   ///
   /// In en, this message translates to:

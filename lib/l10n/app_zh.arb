@@ -891,6 +891,49 @@
     "placeholders": {"count": {"type": "int"}}
   },
   "omniPoolTitle": "OmniVault 地址库",
+  "omniProjectAdd": "添加连接",
+  "omniProjectName": "连接名称",
+  "omniProjectNameError": "请输入 1–64 个字符的连接名称。",
+  "omniProjectRename": "重命名连接",
+  "omniProjectArchive": "归档连接",
+  "omniProjectRestore": "恢复连接",
+  "omniProjectArchiveList": "已归档连接",
+  "omniProjectActive": "常用连接",
+  "omniProjectArchived": "连接已归档。",
+  "omniProjectRestored": "连接已恢复。",
+  "omniProjectExists": "此连接已保存。",
+  "omniProjectExistsArchived": "此连接已归档。选择「恢复连接」将其重新加入项目列表。",
+  "omniProjectSearch": "搜索连接名称、主机、平台名称或代码",
+  "omniProjectEmpty": "添加 OmniVault 连接后即可查看授权平台。",
+  "omniProjectNoResults": "没有匹配的连接或平台。",
+  "omniProjectUnchecked": "尚未检查",
+  "omniProjectConnected": "已连接",
+  "omniProjectPending": "待授权",
+  "omniProjectUnavailable": "连接检查失败",
+  "omniProjectCheckTime": "检查于 {time}",
+  "@omniProjectCheckTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "omniProjectCacheTime": "平台列表核验于 {time}",
+  "@omniProjectCacheTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "omniProjectInventoryTime": "库存同步于 {time}",
+  "@omniProjectInventoryTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolSetupHelp": "在 OmniVault「地址库 → 库存与设备」登记此设备并授权平台。通过独立可信渠道核对服务端指纹。",
   "omniPoolDevice": "设备 ID",
   "omniPoolFingerprint": "SHA-256 指纹",

@@ -78,6 +78,7 @@ Future<void> start(
   WalletVault vault,
   RpcFixture rpc, {
   Size size = const Size(1200, 800),
+  OmniAddressPools? omniAddressPools,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -88,6 +89,7 @@ Future<void> start(
       quoteService: TestQuoteService(),
       vault: vault,
       networkServiceBuilder: rpc.service,
+      omniAddressPools: omniAddressPools,
     ),
   );
   await tester.pumpAndSettle();

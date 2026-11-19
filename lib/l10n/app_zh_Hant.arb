@@ -891,6 +891,49 @@
     "placeholders": {"count": {"type": "int"}}
   },
   "omniPoolTitle": "OmniVault 地址庫",
+  "omniProjectAdd": "新增連線",
+  "omniProjectName": "連線名稱",
+  "omniProjectNameError": "請輸入 1–64 個字元的連線名稱。",
+  "omniProjectRename": "重新命名連線",
+  "omniProjectArchive": "封存連線",
+  "omniProjectRestore": "還原連線",
+  "omniProjectArchiveList": "已封存連線",
+  "omniProjectActive": "常用連線",
+  "omniProjectArchived": "連線已封存。",
+  "omniProjectRestored": "連線已還原。",
+  "omniProjectExists": "此連線已儲存。",
+  "omniProjectExistsArchived": "此連線已封存。選擇「還原連線」即可重新加入專案列表。",
+  "omniProjectSearch": "搜尋連線名稱、主機、平台名稱或代碼",
+  "omniProjectEmpty": "新增 OmniVault 連線後即可查看授權平台。",
+  "omniProjectNoResults": "沒有相符的連線或平台。",
+  "omniProjectUnchecked": "尚未檢查",
+  "omniProjectConnected": "已連線",
+  "omniProjectPending": "等待授權",
+  "omniProjectUnavailable": "連線檢查失敗",
+  "omniProjectCheckTime": "檢查於 {time}",
+  "@omniProjectCheckTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "omniProjectCacheTime": "平台列表核驗於 {time}",
+  "@omniProjectCacheTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "omniProjectInventoryTime": "庫存同步於 {time}",
+  "@omniProjectInventoryTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolSetupHelp": "在 OmniVault「地址庫 → 庫存與裝置」登記此裝置並授權平台。透過獨立可信管道核對伺服器指紋。",
   "omniPoolDevice": "裝置 ID",
   "omniPoolFingerprint": "SHA-256 指紋",

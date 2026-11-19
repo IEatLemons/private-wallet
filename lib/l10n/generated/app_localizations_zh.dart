@@ -1676,6 +1676,78 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolTitle => 'OmniVault 地址库';
 
   @override
+  String get omniProjectAdd => '添加连接';
+
+  @override
+  String get omniProjectName => '连接名称';
+
+  @override
+  String get omniProjectNameError => '请输入 1–64 个字符的连接名称。';
+
+  @override
+  String get omniProjectRename => '重命名连接';
+
+  @override
+  String get omniProjectArchive => '归档连接';
+
+  @override
+  String get omniProjectRestore => '恢复连接';
+
+  @override
+  String get omniProjectArchiveList => '已归档连接';
+
+  @override
+  String get omniProjectActive => '常用连接';
+
+  @override
+  String get omniProjectArchived => '连接已归档。';
+
+  @override
+  String get omniProjectRestored => '连接已恢复。';
+
+  @override
+  String get omniProjectExists => '此连接已保存。';
+
+  @override
+  String get omniProjectExistsArchived => '此连接已归档。选择「恢复连接」将其重新加入项目列表。';
+
+  @override
+  String get omniProjectSearch => '搜索连接名称、主机、平台名称或代码';
+
+  @override
+  String get omniProjectEmpty => '添加 OmniVault 连接后即可查看授权平台。';
+
+  @override
+  String get omniProjectNoResults => '没有匹配的连接或平台。';
+
+  @override
+  String get omniProjectUnchecked => '尚未检查';
+
+  @override
+  String get omniProjectConnected => '已连接';
+
+  @override
+  String get omniProjectPending => '待授权';
+
+  @override
+  String get omniProjectUnavailable => '连接检查失败';
+
+  @override
+  String omniProjectCheckTime(String time) {
+    return '检查于 $time';
+  }
+
+  @override
+  String omniProjectCacheTime(String time) {
+    return '平台列表核验于 $time';
+  }
+
+  @override
+  String omniProjectInventoryTime(String time) {
+    return '库存同步于 $time';
+  }
+
+  @override
   String get omniPoolSetupHelp =>
       '在 OmniVault「地址库 → 库存与设备」登记此设备并授权平台。通过独立可信渠道核对服务端指纹。';
 
@@ -3704,6 +3776,78 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniPoolTitle => 'OmniVault 地址庫';
+
+  @override
+  String get omniProjectAdd => '新增連線';
+
+  @override
+  String get omniProjectName => '連線名稱';
+
+  @override
+  String get omniProjectNameError => '請輸入 1–64 個字元的連線名稱。';
+
+  @override
+  String get omniProjectRename => '重新命名連線';
+
+  @override
+  String get omniProjectArchive => '封存連線';
+
+  @override
+  String get omniProjectRestore => '還原連線';
+
+  @override
+  String get omniProjectArchiveList => '已封存連線';
+
+  @override
+  String get omniProjectActive => '常用連線';
+
+  @override
+  String get omniProjectArchived => '連線已封存。';
+
+  @override
+  String get omniProjectRestored => '連線已還原。';
+
+  @override
+  String get omniProjectExists => '此連線已儲存。';
+
+  @override
+  String get omniProjectExistsArchived => '此連線已封存。選擇「還原連線」即可重新加入專案列表。';
+
+  @override
+  String get omniProjectSearch => '搜尋連線名稱、主機、平台名稱或代碼';
+
+  @override
+  String get omniProjectEmpty => '新增 OmniVault 連線後即可查看授權平台。';
+
+  @override
+  String get omniProjectNoResults => '沒有相符的連線或平台。';
+
+  @override
+  String get omniProjectUnchecked => '尚未檢查';
+
+  @override
+  String get omniProjectConnected => '已連線';
+
+  @override
+  String get omniProjectPending => '等待授權';
+
+  @override
+  String get omniProjectUnavailable => '連線檢查失敗';
+
+  @override
+  String omniProjectCheckTime(String time) {
+    return '檢查於 $time';
+  }
+
+  @override
+  String omniProjectCacheTime(String time) {
+    return '平台列表核驗於 $time';
+  }
+
+  @override
+  String omniProjectInventoryTime(String time) {
+    return '庫存同步於 $time';
+  }
 
   @override
   String get omniPoolSetupHelp =>

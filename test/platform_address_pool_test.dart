@@ -1,19 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:stone_wallet/wallet_core.dart';
 
+import 'network_management_test.dart' show RpcFixture, start, tap;
+import 'widget_test.dart' show MapSecretStore;
+
 const _phrase =
     'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const _uri = 'https://omni.example';
 const _password = 'test backup passphrase';
 
-OmniPoolConnection _connection() {
+OmniPoolConnection _connection([String url = _uri]) {
   // Synthetic SPKI for request construction. This test stubs signing/verification.
   final der = Uint8List.fromList([
     0x30,
@@ -48,15 +53,286 @@ OmniPoolConnection _connection() {
     1,
   ]);
   return OmniPoolConnection(
-    _uri,
+    url,
     'device',
     '-----BEGIN PUBLIC KEY-----\n${base64.encode(der)}\n-----END PUBLIC KEY-----',
     sha256.convert(der).toString(),
   );
 }
 
+const _poolChannel = MethodChannel('asterkeel/wallet_database');
+
+http.Response _platformReply(
+  List<String> codes, {
+  int status = 200,
+  bool signed = true,
+}) => http.Response(
+  jsonEncode({
+    'platforms': [
+      for (final code in codes) {'code': code, 'name': 'Platform $code'},
+    ],
+  }),
+  status,
+  headers: {if (signed) 'x-vault-signature': 'Cg=='},
+);
+
+void _mockPoolNative(FutureOr<Object?> Function(MethodCall) extra) {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    _poolChannel,
+    (call) async => switch (call.method) {
+      'pool.device' || 'pool.sign' => Uint8List.fromList([1, 2, 3]),
+      'pool.verify' => true,
+      _ => await extra(call),
+    },
+  );
+  addTearDown(() => messenger.setMockMethodCallHandler(_poolChannel, null));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'legacy connection migration, multiple servers and archived duplicates',
+    () async {
+      final east = _connection();
+      final west = _connection('https://west.example');
+      final store = MapSecretStore({
+        'stone_wallet.v1.omni_connection': jsonEncode(east),
+      });
+      final vault = WalletVault(store: store, useMacWalletDatabase: true);
+      final calls = <Uri>[];
+      final nativeScopes = <Object?>[];
+      _mockPoolNative((call) {
+        nativeScopes.add(call.arguments);
+        if (call.method == 'pool.localPlatforms') return ['shop'];
+        return null;
+      });
+      final pools = OmniAddressPools(
+        vault,
+        clientFactory: () => MockClient((r) async {
+          calls.add(r.url);
+          return _platformReply([
+            'shop',
+            if (r.url.host == east.origin.host) 'other',
+          ]);
+        }),
+      );
+      final migrated = (await pools.projects()).single;
+      expect(calls, isEmpty);
+      expect(migrated.name, east.origin.host);
+      expect(migrated.connection.service, east.service);
+      expect(migrated.platforms.single.code, 'shop');
+      expect(nativeScopes.single, {'service': east.service});
+      await pools.hasSeed(migrated.connection, 'shop');
+      expect(nativeScopes.last, {'service': east.service, 'platform': 'shop'});
+      final refreshed = await pools.refreshProject(migrated);
+      expect(refreshed.platforms.map((p) => p.code), ['shop', 'other']);
+      final second = await pools.addProject('West', west);
+      expect(second.platforms.single.code, 'shop');
+      await pools.configureProject(east.service, name: 'East', archived: true);
+      final duplicate = await pools.addProject('Duplicate', east);
+      expect(duplicate.archived, isTrue);
+      expect(duplicate.name, 'East');
+      expect(calls.map((uri) => uri.host), [
+        east.origin.host,
+        west.origin.host,
+      ]);
+      final restarted = OmniAddressPools(
+        WalletVault(store: store, useMacWalletDatabase: true),
+      );
+      expect((await restarted.projects()).map((p) => p.id), [
+        east.service,
+        west.service,
+      ]);
+      expect(
+        (await restarted.configureProject(
+          east.service,
+          archived: false,
+        )).platforms.length,
+        2,
+      );
+    },
+  );
+
+  test(
+    'failed verification keeps the cached directory and signed revocation clears it',
+    () async {
+      _mockPoolNative((_) => null);
+      final store = MapSecretStore({});
+      final connection = _connection();
+      var reply = _platformReply(['shop']);
+      var timedOut = false;
+      final pools = OmniAddressPools(
+        WalletVault(store: store, useMacWalletDatabase: true),
+        clientFactory: () => MockClient((_) async {
+          if (timedOut) throw TimeoutException('Test timeout');
+          return reply;
+        }),
+      );
+      final initial = await pools.addProject('East', connection);
+      timedOut = true;
+      final offline = await pools.refreshProject(initial);
+      expect(offline.failure, 'network');
+      expect(offline.platforms.single.code, 'shop');
+      expect(offline.verifiedAt, initial.verifiedAt);
+      timedOut = false;
+      reply = _platformReply([], status: 403, signed: false);
+      final failed = await pools.refreshProject(initial);
+      expect(failed.status, OmniPoolProjectStatus.unavailable);
+      expect(failed.failure, 'signature');
+      expect(failed.verifiedAt, initial.verifiedAt);
+      expect(failed.platforms.single.code, 'shop');
+      await expectLater(
+        pools.addProject('Invalid', _connection('https://new.example')),
+        throwsA(
+          isA<AddressPoolException>().having(
+            (e) => e.code,
+            'code',
+            'signature',
+          ),
+        ),
+      );
+      expect((await pools.projects()).length, 1);
+      expect(
+        () =>
+            OmniPoolConnection(_uri, 'device', connection.publicKey, '0' * 64),
+        throwsA(
+          isA<AddressPoolException>().having(
+            (e) => e.code,
+            'code',
+            'connection',
+          ),
+        ),
+      );
+      reply = _platformReply([], status: 403);
+      final pending = await pools.refreshProject(initial);
+      expect(pending.status, OmniPoolProjectStatus.pending);
+      expect(pending.platforms, isEmpty);
+      expect((await pools.projects()).single.platforms, isEmpty);
+      final waiting = await pools.addProject(
+        'Waiting',
+        _connection('https://new.example'),
+      );
+      expect(waiting.status, OmniPoolProjectStatus.pending);
+    },
+  );
+
+  for (final width in [1200.0, 640.0]) {
+    testWidgets(
+      'project switch keeps cached inventory scoped at width $width',
+      (tester) async {
+        final east = _connection(), west = _connection('https://west.example');
+        final store = MapSecretStore({});
+        final vault = WalletVault(store: store, useMacWalletDatabase: true);
+        final pendingEast = Completer<http.Response>();
+        var requestCount = 0;
+        var delayingEast = false, revokeWest = false;
+        _mockPoolNative((call) {
+          final args = (call.arguments as Map?) ?? const {};
+          switch (call.method) {
+            case 'needsMigration':
+              return false;
+            case 'initialNetwork':
+              return null;
+            case 'summary':
+              return {
+                'groups_count': 1,
+                'accounts_count': 1,
+                'active_id': 'test:0',
+                'selected': {
+                  'id': 'test:0',
+                  'group_id': 'test',
+                  'group_name': 'Fixture',
+                  'group_count': 1,
+                  'kind': 'privateKey',
+                  'name': 'Account',
+                  'network_id': 56,
+                  'account_index': 0,
+                  'evm': '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf',
+                  'tron': 'TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC',
+                  'secret': '1'.padLeft(64, '0'),
+                },
+              };
+            case 'pool.hasSeed':
+              return false;
+            case 'pool.list':
+              return [];
+            case 'pool.snapshot':
+              expect(args['platform'], 'shop');
+              return jsonEncode({
+                'inventory': [
+                  {
+                    'chain': 'bsc',
+                    'available': args['service'] == east.service ? 91 : 82,
+                    'allocated': 0,
+                    'threshold': 5,
+                  },
+                ],
+                'addresses': [],
+                'synced_at': '2026-11-18T12:00:00Z',
+              });
+            default:
+              throw StateError(call.method);
+          }
+        });
+        final pools = OmniAddressPools(
+          vault,
+          clientFactory: () => MockClient((r) async {
+            requestCount++;
+            if (delayingEast && r.url.host == east.origin.host) {
+              return pendingEast.future;
+            }
+            if (revokeWest && r.url.host == west.origin.host) {
+              return _platformReply([], status: 403);
+            }
+            return _platformReply(['shop']);
+          }),
+        );
+        await pools.addProject('East', east);
+        await pools.addProject('West', west);
+        delayingEast = true;
+        await start(
+          tester,
+          vault,
+          RpcFixture(),
+          size: Size(width, 800),
+          omniAddressPools: pools,
+        );
+        await tap(
+          tester,
+          find.byKey(
+            ValueKey(
+              width >= 760 ? 'wallet-nav-addressPool' : 'open-address-pool',
+            ),
+          ),
+        );
+        expect(requestCount, 2);
+        Finder platform(OmniPoolConnection c) =>
+            find.byKey(ValueKey(('omni-platform-entry', c.service, 'shop')));
+        await tap(tester, platform(east));
+        expect(find.text('East / Platform shop'), findsOneWidget);
+        expect(find.textContaining('可用 91'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tap(tester, platform(west));
+        expect(find.text('West / Platform shop'), findsOneWidget);
+        expect(find.textContaining('可用 82'), findsOneWidget);
+        pendingEast.complete(_platformReply([], status: 403));
+        await tester.pumpAndSettle();
+        expect(find.text('West / Platform shop'), findsOneWidget);
+        expect(find.textContaining('可用 91'), findsNothing);
+        await tap(tester, find.byType(BackButton));
+        expect(platform(east), findsNothing);
+        revokeWest = true;
+        await tap(tester, platform(west));
+        expect(platform(west), findsNothing);
+        expect(find.textContaining('待授权'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   test(
     'pool branches are deterministic and distinct from ordinary accounts',

@@ -331,6 +331,15 @@ final class RunnerTests: XCTestCase {
         _ = try database!.call("pool.create", scope.merging(create) { _, b in b })
         XCTAssertThrowsError(try database!.call("pool.create", sibling.merging(create) { _, b in b }))
         XCTAssertEqual(try database!.call("pool.hasSeed", sibling) as? Bool, false)
+        _ = try database!.call("pool.saveSnapshot", sibling.merging([
+            "payload": "{}",
+        ]) { _, other in other })
+        XCTAssertEqual(try database!.call("pool.localPlatforms", [
+            "service": "https://example.test",
+        ]) as? [String], ["other", "shop"])
+        XCTAssertEqual(try database!.call("pool.localPlatforms", [
+            "service": "https://different.test",
+        ]) as? [String], [])
         let batch = scope.merging([
             "id": "batch", "seed": "seed", "chain": "bsc", "first_index": 0,
             "count": 2, "payload": "{\"addresses\":[]}",

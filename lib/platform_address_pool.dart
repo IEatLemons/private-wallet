@@ -2,6 +2,7 @@ part of 'wallet_core.dart';
 
 const _poolChains = ['bsc', 'tron'];
 const _poolServiceKey = 'stone_wallet.v1.omni_connection';
+const _poolProjectsKey = 'stone_wallet.v1.omni_projects';
 const _poolBackupLimit = 64 * 1024 * 1024;
 const _poolWireLimit = 4 * 1024 * 1024;
 const _poolBackupHeader = 'asterkeel-omni-pool-backup-v1';
@@ -17,7 +18,7 @@ class OmniPoolConnection {
     this.device,
     String publicKey,
     String fingerprint,
-  ) : origin = Uri.parse(url.trim()),
+  ) : origin = Uri.tryParse(url.trim()) ?? Uri(),
       publicKey = publicKey.trim(),
       fingerprint = fingerprint.replaceAll(':', '').trim().toLowerCase() {
     if (origin.scheme != 'https' ||
@@ -44,6 +45,99 @@ class OmniPoolConnection {
     'device': device,
     'public_key': publicKey,
     'fingerprint': fingerprint,
+  };
+
+  factory OmniPoolConnection.fromJson(Map<String, Object?> data) =>
+      OmniPoolConnection(
+        data['url'] as String,
+        data['device'] as String,
+        data['public_key'] as String,
+        data['fingerprint'] as String,
+      );
+}
+
+enum OmniPoolProjectStatus { unchecked, connected, pending, unavailable }
+
+class OmniPoolPlatform {
+  const OmniPoolPlatform(this.code, this.name);
+
+  factory OmniPoolPlatform.fromJson(Map<String, Object?> data) {
+    final code = data['code'], name = data['name'];
+    if (code is! String ||
+        code.trim().isEmpty ||
+        name is! String ||
+        name.trim().isEmpty) {
+      throw const AddressPoolException('response');
+    }
+    return OmniPoolPlatform(code, name);
+  }
+
+  final String code, name;
+  Map<String, Object> toJson() => {'code': code, 'name': name};
+}
+
+class OmniPoolProject {
+  const OmniPoolProject({
+    required this.connection,
+    required this.name,
+    this.archived = false,
+    this.platforms = const [],
+    this.status = OmniPoolProjectStatus.unchecked,
+    this.checkedAt,
+    this.verifiedAt,
+    this.failure,
+  });
+
+  factory OmniPoolProject.fromJson(Map<String, Object?> data) =>
+      OmniPoolProject(
+        connection: OmniPoolConnection.fromJson(
+          _poolObject(data['connection']),
+        ),
+        name: data['name'] as String,
+        archived: data['archived'] as bool,
+        platforms: List.unmodifiable(
+          _poolRows(data['platforms']).map(OmniPoolPlatform.fromJson),
+        ),
+        status: OmniPoolProjectStatus.values.byName(data['status'] as String),
+        checkedAt: _date(data['checked_at']),
+        verifiedAt: _date(data['verified_at']),
+        failure: data['failure'] as String?,
+      );
+
+  static DateTime? _date(Object? value) =>
+      value is String ? DateTime.parse(value) : null;
+
+  final OmniPoolConnection connection;
+  final String name;
+  final bool archived;
+  final List<OmniPoolPlatform> platforms;
+  final OmniPoolProjectStatus status;
+  final DateTime? checkedAt, verifiedAt;
+  final String? failure;
+
+  String get id => connection.service;
+
+  OmniPoolProject withSettings({String? name, bool? archived}) =>
+      OmniPoolProject(
+        connection: connection,
+        name: name ?? this.name,
+        archived: archived ?? this.archived,
+        platforms: platforms,
+        status: status,
+        checkedAt: checkedAt,
+        verifiedAt: verifiedAt,
+        failure: failure,
+      );
+
+  Map<String, Object?> toJson() => {
+    'connection': connection.toJson(),
+    'name': name,
+    'archived': archived,
+    'platforms': platforms.map((p) => p.toJson()).toList(),
+    'status': status.name,
+    'checked_at': checkedAt?.toIso8601String(),
+    'verified_at': verifiedAt?.toIso8601String(),
+    'failure': failure,
   };
 }
 
@@ -243,8 +337,10 @@ class OmniPoolClient {
       )) {
         throw const AddressPoolException('signature');
       }
-      final data = (jsonDecode(utf8.decode(received)) as Map)
-          .cast<String, Object?>();
+      final data = jsonDecode(utf8.decode(received));
+      if (data is! Map<String, Object?>) {
+        throw const AddressPoolException('response');
+      }
       if (response.statusCode == 404 && data['error'] == 'BATCH_NOT_FOUND') {
         throw const AddressPoolException('batch_missing');
       }
@@ -345,8 +441,11 @@ String _poolCanonical(String chain, Object? address) {
 }
 
 class OmniAddressPools {
-  OmniAddressPools(this._vault);
+  OmniAddressPools(this._vault, {http.Client Function()? clientFactory})
+    : _clientFactory = clientFactory;
   final WalletVault _vault;
+  final http.Client Function()? _clientFactory;
+  final _refreshes = <String, Future<OmniPoolProject>>{};
 
   Map<String, Object?> _scope(OmniPoolConnection connection, String platform) =>
       {'service': connection.service, 'platform': platform};
@@ -376,21 +475,164 @@ class OmniAddressPools {
     );
   }
 
-  Future<OmniPoolConnection?> connection() async {
+  Future<List<OmniPoolProject>> projects() => _vault._serialize(_loadProjects);
+
+  Future<List<OmniPoolProject>> _loadProjects() async {
+    final saved = await _vault._store.read(_poolProjectsKey);
+    if (saved != null) {
+      final data = _poolObject(jsonDecode(saved));
+      if (data['version'] != 1) throw const AddressPoolException('storage');
+      return _poolRows(data['projects']).map(OmniPoolProject.fromJson).toList();
+    }
     final raw = await _vault._store.read(_poolServiceKey);
-    if (raw == null) return null;
-    final data = _poolObject(jsonDecode(raw));
-    return OmniPoolConnection(
-      data['url'] as String,
-      data['device'] as String,
-      data['public_key'] as String,
-      data['fingerprint'] as String,
+    if (raw == null) return [];
+    final connection = OmniPoolConnection.fromJson(
+      _poolObject(jsonDecode(raw)),
     );
+    final localCodes =
+        await _db<List<Object?>>('localPlatforms', {
+          'service': connection.service,
+        }) ??
+        const [];
+    final migrated = [
+      OmniPoolProject(
+        connection: connection,
+        name: connection.origin.host,
+        platforms: List.unmodifiable(
+          localCodes.cast<String>().map((code) => OmniPoolPlatform(code, code)),
+        ),
+      ),
+    ];
+    await _saveProjects(migrated);
+    return migrated;
   }
 
-  Future<void> connect(OmniPoolConnection connection) async {
-    await platforms(connection);
-    await _vault._store.write(_poolServiceKey, jsonEncode(connection));
+  Future<void> _saveProjects(List<OmniPoolProject> projects) =>
+      _vault._store.write(
+        _poolProjectsKey,
+        jsonEncode({'version': 1, 'projects': projects}),
+      );
+
+  String _projectName(String name) {
+    final value = name.trim();
+    if (value.isEmpty ||
+        value.length > 64 ||
+        value.runes.any((c) => c < 32 || c >= 127 && c <= 159)) {
+      throw const AddressPoolException('project_name');
+    }
+    return value;
+  }
+
+  /// A duplicate returns the existing record, including its archived state.
+  Future<OmniPoolProject> addProject(
+    String name,
+    OmniPoolConnection connection,
+  ) async {
+    final clean = _projectName(name);
+    final duplicate = (await projects())
+        .where((p) => p.id == connection.service)
+        .firstOrNull;
+    if (duplicate != null) return duplicate;
+    final checked = await _checkProject(
+      OmniPoolProject(connection: connection, name: clean),
+    );
+    if (checked.status == OmniPoolProjectStatus.unavailable) {
+      throw AddressPoolException(checked.failure ?? 'network');
+    }
+    return _vault._serialize(() async {
+      final current = await _loadProjects();
+      final existing = current.where((p) => p.id == checked.id).firstOrNull;
+      if (existing != null) return existing;
+      await _saveProjects([...current, checked]);
+      return checked;
+    });
+  }
+
+  Future<OmniPoolProject> _updateProject(
+    String id,
+    OmniPoolProject Function(OmniPoolProject) change,
+  ) => _vault._serialize(() async {
+    final current = await _loadProjects();
+    final index = current.indexWhere((p) => p.id == id);
+    if (index < 0) throw const AddressPoolException('storage');
+    current[index] = change(current[index]);
+    await _saveProjects(current);
+    return current[index];
+  });
+
+  Future<OmniPoolProject> configureProject(
+    String id, {
+    String? name,
+    bool? archived,
+  }) => _updateProject(
+    id,
+    (current) => current.withSettings(
+      name: name == null ? null : _projectName(name),
+      archived: archived,
+    ),
+  );
+
+  Future<OmniPoolProject> refreshProject(OmniPoolProject project) =>
+      _refreshes.putIfAbsent(project.id, () async {
+        try {
+          final checked = await _checkProject(project);
+          return await _updateProject(project.id, (current) {
+            if (checked.status == OmniPoolProjectStatus.unavailable) {
+              return OmniPoolProject(
+                connection: current.connection,
+                name: current.name,
+                archived: current.archived,
+                platforms: current.platforms,
+                status: checked.status,
+                checkedAt: checked.checkedAt,
+                verifiedAt: current.verifiedAt,
+                failure: checked.failure,
+              );
+            }
+            return checked.withSettings(
+              name: current.name,
+              archived: current.archived,
+            );
+          });
+        } finally {
+          _refreshes.remove(project.id);
+        }
+      });
+
+  Future<OmniPoolProject> _checkProject(OmniPoolProject project) async {
+    final connection = project.connection;
+    var status = OmniPoolProjectStatus.pending;
+    var directory = const <OmniPoolPlatform>[];
+    String? failure;
+    try {
+      final entries = (await platforms(
+        connection,
+      )).map(OmniPoolPlatform.fromJson).toList();
+      if (entries.map((p) => p.code).toSet().length != entries.length) {
+        throw const AddressPoolException('response');
+      }
+      directory = List.unmodifiable(entries);
+      if (directory.isNotEmpty) status = OmniPoolProjectStatus.connected;
+    } on AddressPoolException catch (error) {
+      failure = error.code;
+      if (error.code != 'access') {
+        status = OmniPoolProjectStatus.unavailable;
+        directory = project.platforms;
+      }
+    }
+    final now = DateTime.now().toUtc();
+    return OmniPoolProject(
+      connection: connection,
+      name: project.name,
+      archived: project.archived,
+      platforms: directory,
+      status: status,
+      checkedAt: now,
+      verifiedAt: status == OmniPoolProjectStatus.unavailable
+          ? project.verifiedAt
+          : now,
+      failure: failure,
+    );
   }
 
   Future<T> _remote<T>(
@@ -400,6 +642,7 @@ class OmniAddressPools {
     final identity = await device();
     final client = OmniPoolClient(
       c,
+      client: _clientFactory?.call(),
       deviceKey: identity.fingerprint,
       sign: (message) async =>
           (await _db<Uint8List>('sign', {'message': message}))!,
@@ -418,11 +661,14 @@ class OmniAddressPools {
     }
   }
 
-  Future<List<Map<String, Object?>>> platforms(OmniPoolConnection c) => _remote(
-    c,
-    (client) async =>
-        _poolRows((await client.request('GET', 'platforms'))['platforms']),
-  );
+  Future<List<Map<String, Object?>>> platforms(OmniPoolConnection c) =>
+      _remote(c, (client) async {
+        final rows = (await client.request('GET', 'platforms'))['platforms'];
+        if (rows is! List || rows.any((row) => row is! Map)) {
+          throw const AddressPoolException('response');
+        }
+        return _poolRows(rows);
+      });
 
   Future<bool> hasSeed(OmniPoolConnection c, String platform) async =>
       await _db<bool>('hasSeed', _scope(c, platform)) == true;

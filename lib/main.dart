@@ -116,6 +116,7 @@ class StoneWalletApp extends StatefulWidget {
     this.networkServiceBuilder,
     this.quoteService,
     this.discoveryServiceBuilder,
+    this.omniAddressPools,
     super.key,
   });
 
@@ -123,6 +124,7 @@ class StoneWalletApp extends StatefulWidget {
   final EvmNetworkService Function(EvmNetwork)? networkServiceBuilder;
   final QuoteService? quoteService;
   final AssetDiscoveryService Function(IndexerConfig)? discoveryServiceBuilder;
+  final OmniAddressPools? omniAddressPools;
 
   @override
   State<StoneWalletApp> createState() => _StoneWalletAppState();
@@ -260,6 +262,7 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                       networkServiceBuilder: widget.networkServiceBuilder,
                       quoteService: widget.quoteService,
                       discoveryServiceBuilder: widget.discoveryServiceBuilder,
+                      omniAddressPools: widget.omniAddressPools,
                     );
             },
           ),
@@ -278,6 +281,7 @@ class WalletShell extends StatefulWidget {
     this.networkServiceBuilder,
     this.quoteService,
     this.discoveryServiceBuilder,
+    this.omniAddressPools,
     super.key,
   });
 
@@ -288,6 +292,7 @@ class WalletShell extends StatefulWidget {
   final EvmNetworkService Function(EvmNetwork)? networkServiceBuilder;
   final QuoteService? quoteService;
   final AssetDiscoveryService Function(IndexerConfig)? discoveryServiceBuilder;
+  final OmniAddressPools? omniAddressPools;
 
   @override
   State<WalletShell> createState() => _WalletShellState();
@@ -311,6 +316,9 @@ class _WalletShellState extends State<WalletShell> {
   bool _walletManagementOpen = false;
   bool _walletManagementVisited = false;
   bool _addressPoolOpen = false;
+  final _omniPoolPage = GlobalKey<_OmniPoolPageState>();
+  late final _omniAddressPools =
+      widget.omniAddressPools ?? OmniAddressPools(vault);
   bool _recoveryOpen = false;
   late final AddressRecoveryController addressRecovery;
   late final AppLifecycleListener _recoveryLifecycle;
@@ -363,6 +371,7 @@ class _WalletShellState extends State<WalletShell> {
   final Map<int, WalletMessage> networkErrors = {};
   int balanceRequest = 0;
   WalletMessage? walletError;
+  WalletMessage? walletStartupError;
   String? lastTxHash;
   EvmNetwork? lastTxNetwork;
   bool lastTxUncertain = false;
@@ -478,6 +487,7 @@ class _WalletShellState extends State<WalletShell> {
       if (!mounted) return;
       _updateView(() {
         portfolio = loaded;
+        walletStartupError = null;
         account = loaded.selected?.account;
         walletName =
             loaded.selected?.displayName ?? tr(context, MessageCode.msgWallet);
@@ -504,7 +514,7 @@ class _WalletShellState extends State<WalletShell> {
     } catch (error) {
       if (!mounted) return;
       _updateView(() {
-        walletError = walletMessage(error);
+        walletStartupError = walletMessage(error);
         isLoadingWallet = false;
       });
     }
@@ -1452,6 +1462,50 @@ class _WalletShellState extends State<WalletShell> {
         body: Center(child: CircularProgressIndicator(color: theme.primary)),
       );
     }
+    final failure = walletStartupError;
+    if (account == null && failure != null) {
+      final strings = AppLocalizations.of(context);
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      strings.msgCannotReadTheWalletBookCheckSecureStorage,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    if (failure.code !=
+                        MessageCode
+                            .msgCannotReadTheWalletBookCheckSecureStorage) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        localized(context, failure),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      key: const ValueKey('retry-wallet-startup'),
+                      onPressed: () {
+                        _updateView(() => isLoadingWallet = true);
+                        unawaited(_loadWallet());
+                      },
+                      child: Text(strings.omniPoolRetry),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (account == null && _recoveryOpen) {
       return PopScope(
         canPop: false,
@@ -1473,11 +1527,17 @@ class _WalletShellState extends State<WalletShell> {
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _goToAssets();
+          if (!didPop && _omniPoolPage.currentState?.back() != true) {
+            _goToAssets();
+          }
         },
         child: Scaffold(
           body: SafeArea(
-            child: _OmniPoolPage(vault: vault, onBack: _goToAssets),
+            child: _OmniPoolPage(
+              key: _omniPoolPage,
+              pools: _omniAddressPools,
+              onBack: _goToAssets,
+            ),
           ),
         ),
       );
@@ -1517,7 +1577,9 @@ class _WalletShellState extends State<WalletShell> {
       canPop: page == WalletPage.assets,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_walletManagementOpen || _addressPoolOpen || _recoveryOpen) {
+        if (_addressPoolOpen) {
+          if (_omniPoolPage.currentState?.back() != true) _goToAssets();
+        } else if (_walletManagementOpen || _recoveryOpen) {
           _goToAssets();
         } else {
           _settingsHub.currentState?.back();
@@ -1561,7 +1623,8 @@ class _WalletShellState extends State<WalletShell> {
                     ),
                     if (vault.supportsOmniVaultImport)
                       _OmniPoolPage(
-                        vault: vault,
+                        key: _omniPoolPage,
+                        pools: _omniAddressPools,
                         active: _addressPoolOpen,
                         onBack: layout.mobile ? _goToAssets : null,
                       )

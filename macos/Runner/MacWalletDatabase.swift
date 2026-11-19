@@ -387,6 +387,13 @@ final class MacWalletDatabase {
             guard let publicKey = SecKeyCreateWithData(key.data as CFData, attrs as CFDictionary, nil),
                   SecKeyGetBlockSize(publicKey) >= 384 else { return false }
             return SecKeyVerifySignature(publicKey, .rsaSignatureMessagePSSSHA256, message.data as CFData, signature.data as CFData, nil)
+        case "pool.localPlatforms":
+            let service = try args.string("service")
+            return try query("""
+                SELECT platform FROM pool_seeds WHERE service = ?
+                UNION SELECT platform FROM pool_snapshots WHERE service = ?
+                ORDER BY platform
+                """, [service, service]).map { try $0.string("platform") }
         default:
             break
         }

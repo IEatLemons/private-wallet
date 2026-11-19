@@ -937,6 +937,49 @@
     }
   },
   "omniPoolTitle": "OmniVault address pools",
+  "omniProjectAdd": "Add connection",
+  "omniProjectName": "Connection name",
+  "omniProjectNameError": "Enter a name of 1–64 characters.",
+  "omniProjectRename": "Rename connection",
+  "omniProjectArchive": "Archive connection",
+  "omniProjectRestore": "Restore connection",
+  "omniProjectArchiveList": "Archived connections",
+  "omniProjectActive": "Active connections",
+  "omniProjectArchived": "Connection archived.",
+  "omniProjectRestored": "Connection restored.",
+  "omniProjectExists": "This connection is already saved.",
+  "omniProjectExistsArchived": "This connection is archived. Use Restore connection to show it in the project list.",
+  "omniProjectSearch": "Search by connection, host, platform name or code",
+  "omniProjectEmpty": "Add an OmniVault connection to view its platforms.",
+  "omniProjectNoResults": "No matching connections or platforms.",
+  "omniProjectUnchecked": "Not checked",
+  "omniProjectConnected": "Connected",
+  "omniProjectPending": "Awaiting authorization",
+  "omniProjectUnavailable": "Connection check failed",
+  "omniProjectCheckTime": "Checked {time}",
+  "@omniProjectCheckTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "omniProjectCacheTime": "Platform list verified {time}",
+  "@omniProjectCacheTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "omniProjectInventoryTime": "Inventory synced {time}",
+  "@omniProjectInventoryTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolSetupHelp": "Register this device in OmniVault under Address pools → Inventory and devices, then grant access to its platforms. Check the server fingerprint through a separate trusted channel.",
   "omniPoolDevice": "Device ID",
   "omniPoolFingerprint": "SHA-256 fingerprint",

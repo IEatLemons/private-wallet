@@ -1,8 +1,13 @@
 part of '../main.dart';
 
 class _OmniPoolPage extends StatefulWidget {
-  const _OmniPoolPage({required this.vault, this.active = true, this.onBack});
-  final WalletVault vault;
+  const _OmniPoolPage({
+    required this.pools,
+    this.active = true,
+    this.onBack,
+    super.key,
+  });
+  final OmniAddressPools pools;
   final bool active;
   final VoidCallback? onBack;
 
@@ -11,12 +16,20 @@ class _OmniPoolPage extends StatefulWidget {
 }
 
 class _OmniPoolPageState extends State<_OmniPoolPage> {
-  late final pools = OmniAddressPools(widget.vault);
+  OmniAddressPools get pools => widget.pools;
   bool started = false;
   AppLocalizations get strings => AppLocalizations.of(context);
-  OmniPoolConnection? connection;
+  List<OmniPoolProject> projects = [];
+  String? projectId;
+  OmniPoolProject? get project =>
+      projects.where((p) => p.id == projectId).firstOrNull;
+  OmniPoolConnection? get connection => project?.connection;
   OmniPoolDevice? device;
-  List<Map<String, Object?>> platforms = [];
+  final checking = <String>{};
+  int selection = 0;
+  bool authorized = false, showArchived = false;
+  String projectQuery = '';
+  String? notice;
   List<Map<String, Object?>> batches = [];
   Map<String, Object?> snapshot = {};
   String? platform;
@@ -33,6 +46,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   bool setup = false;
   String? error;
   final url = TextEditingController();
+  final name = TextEditingController();
   final key = TextEditingController();
   final fingerprint = TextEditingController();
   final count = TextEditingController(text: '100');
@@ -59,7 +73,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   @override
   void dispose() {
-    for (final field in [url, key, fingerprint, count, addressSearch]) {
+    for (final field in [name, url, key, fingerprint, count, addressSearch]) {
       field.dispose();
     }
     super.dispose();
@@ -74,7 +88,10 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     try {
       await action();
     } on AddressPoolException catch (failure) {
-      if (mounted) error = failure.code;
+      if (mounted) {
+        error = failure.code;
+        if (platform != null && failure.code == 'access') authorized = false;
+      }
     } catch (_) {
       if (mounted) error = 'unknown';
     } finally {
@@ -83,31 +100,25 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   }
 
   Future<void> load() async {
-    device = await pools.device();
-    final saved = await pools.connection();
+    final saved = await pools.projects();
     if (!mounted) return;
-    connection = saved;
-    setup = saved == null;
-    if (saved != null) {
-      url.text = saved.origin.origin;
-      key.text = saved.publicKey;
-      fingerprint.text = saved.fingerprint;
-      await loadPlatforms(saved);
-    }
+    projects = saved;
+    final identity = await pools.device();
+    if (mounted) device = identity;
   }
 
-  Future<void> loadPlatforms(OmniPoolConnection saved) async {
-    final result = await pools.platforms(saved);
-    if (!mounted) return;
-    platforms = result;
-    if (!platforms.any((row) => row['code'] == platform)) {
-      selectPlatform(platforms.firstOrNull?['code'] as String?);
+  void updateProject(OmniPoolProject next) {
+    final index = projects.indexWhere((p) => p.id == next.id);
+    if (index < 0) {
+      projects.add(next);
+    } else {
+      projects[index] = next;
     }
-    await readLocal();
-    await syncIfNeeded();
   }
 
   void selectPlatform(String? value) {
+    selection++;
+    authorized = false;
     platform = value;
     hasSeed = false;
     batches = [];
@@ -117,12 +128,74 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     page = 0;
     batchPage = 0;
     showBatches = false;
+    chain = '';
+    filter = '';
+    generationChain = 'bsc';
+    count.text = '100';
   }
 
-  Future<void> syncIfNeeded() async {
-    final c = connection, p = platform;
-    if (!mounted || c == null || p == null || snapshot.isNotEmpty) return;
-    await sync(c, p);
+  bool back() {
+    if (busy) return true;
+    if (!setup && projectId == null) return false;
+    setState(() {
+      setup = false;
+      projectId = null;
+      selectPlatform(null);
+      error = null;
+      notice = null;
+    });
+    return true;
+  }
+
+  void openPlatform(OmniPoolProject next, OmniPoolPlatform target) {
+    setState(() {
+      projectId = next.id;
+      selectPlatform(target.code);
+      error = null;
+      notice = null;
+    });
+    unawaited(checkProject(next, openDetail: true));
+  }
+
+  Future<void> checkProject(
+    OmniPoolProject next, {
+    bool openDetail = false,
+  }) async {
+    final ticket = selection;
+    if (openDetail) setState(() => authorized = false);
+    setState(() => checking.add(next.id));
+    try {
+      if (openDetail) {
+        await readLocal();
+      }
+      if (!mounted) return;
+      final result = await pools.refreshProject(next);
+      if (!mounted) return;
+      setState(() => updateProject(result));
+      if (!openDetail || ticket != selection) return;
+      if (result.status == OmniPoolProjectStatus.unavailable) {
+        setState(() => error = result.failure ?? 'network');
+        return;
+      }
+      if (!result.platforms.any((p) => p.code == platform)) {
+        setState(() {
+          projectId = null;
+          selectPlatform(null);
+          error = 'access';
+        });
+        return;
+      }
+      setState(() {
+        authorized = true;
+        error = null;
+      });
+    } on AddressPoolException catch (failure) {
+      if (mounted && ticket == selection) setState(() => error = failure.code);
+    } catch (_) {
+      if (mounted && ticket == selection) setState(() => error = 'unknown');
+    } finally {
+      if (mounted) setState(() => checking.remove(next.id));
+    }
   }
 
   Future<void> sync(OmniPoolConnection c, String p) async {
@@ -133,6 +206,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   Future<void> readLocal() async {
     final c = connection, p = platform;
+    final ticket = selection;
     if (c == null || p == null) {
       batches = [];
       snapshot = {};
@@ -142,23 +216,74 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     final exists = await pools.hasSeed(c, p);
     final list = await pools.batches(c, p);
     final data = await pools.snapshot(c, p);
-    if (!mounted) return;
-    hasSeed = exists;
-    batches = list;
-    snapshot = data;
+    if (!mounted || ticket != selection) return;
+    setState(() {
+      hasSeed = exists;
+      batches = list;
+      snapshot = data;
+    });
+  }
+
+  void addConnection() {
+    name.clear();
+    url.clear();
+    key.clear();
+    fingerprint.clear();
+    setState(() {
+      setup = true;
+      error = null;
+      notice = null;
+    });
   }
 
   Future<void> saveConnection() => run(() async {
     final id = device?.id;
     if (id == null) return;
     final next = OmniPoolConnection(url.text, id, key.text, fingerprint.text);
-    await pools.connect(next);
+    final found = projects.any((p) => p.id == next.service);
+    final saved = await pools.addProject(name.text, next);
     if (!mounted) return;
-    connection = next;
+    updateProject(saved);
     setup = false;
-    selectPlatform(null);
-    await loadPlatforms(next);
+    showArchived = saved.archived;
+    projectQuery = found ? saved.name : '';
+    notice = saved.archived
+        ? strings.omniProjectExistsArchived
+        : found
+        ? strings.omniProjectExists
+        : null;
   });
+
+  Future<void> configure(OmniPoolProject next, {bool? archived}) =>
+      run(() async {
+        String? label;
+        if (archived == null) {
+          label = await showWalletPanel<String>(
+            context: context,
+            width: 440,
+            builder: (_) => WalletNamePanel(
+              theme: Theme.of(context).brightness == Brightness.dark
+                  ? WalletTheme.dark
+                  : WalletTheme.light,
+              title: strings.omniProjectRename,
+              initialName: next.name,
+            ),
+          );
+          if (!mounted || label == null) return;
+        }
+        final updated = await pools.configureProject(
+          next.id,
+          name: label,
+          archived: archived,
+        );
+        if (!mounted) return;
+        updateProject(updated);
+        notice = archived == true
+            ? strings.omniProjectArchived
+            : archived == false
+            ? strings.omniProjectRestored
+            : null;
+      });
 
   Future<void> initialize({required bool create}) => run(() async {
     final c = connection!, p = platform!;
@@ -209,6 +334,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     'network' => strings.omniPoolNetworkError,
     'binding' || 'signature' || 'response' => strings.omniPoolVerificationError,
     'range' || 'input' => strings.omniPoolInputError,
+    'project_name' => strings.omniProjectNameError,
     _ => strings.omniPoolError,
   };
 
@@ -235,11 +361,21 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           ),
         ),
       ],
+      const SizedBox(height: 16),
+      TextField(
+        enabled: !busy,
+        controller: name,
+        maxLength: 64,
+        textInputAction: TextInputAction.next,
+        decoration: InputDecoration(labelText: strings.omniProjectName),
+      ),
+      const SizedBox(height: 12),
       TextField(
         enabled: !busy,
         controller: url,
         decoration: const InputDecoration(labelText: 'HTTPS URL'),
       ),
+      const SizedBox(height: 12),
       TextField(
         enabled: !busy,
         controller: key,
@@ -247,6 +383,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         maxLines: 4,
         decoration: InputDecoration(labelText: strings.omniPoolServerKey),
       ),
+      const SizedBox(height: 12),
       TextField(
         enabled: !busy,
         controller: fingerprint,
@@ -260,93 +397,267 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             onPressed: busy ? null : saveConnection,
             child: Text(strings.omniPoolConnect),
           ),
-          if (connection != null)
-            TextButton(
-              onPressed: busy ? null : () => setState(() => setup = false),
-              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-            ),
+          TextButton(
+            onPressed: busy ? null : back,
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
         ],
       ),
     ],
   );
 
-  Widget platformView() {
-    final c = connection, p = platform;
+  String? dateLabel(Object? value) {
+    final date = switch (value) {
+      final DateTime date => date,
+      final String text => DateTime.tryParse(text),
+      _ => null,
+    };
+    return date == null
+        ? null
+        : DateFormat.yMd(
+            Localizations.localeOf(context).toLanguageTag(),
+          ).add_Hm().format(date.toLocal());
+  }
+
+  String statusLabel(OmniPoolProject item) => switch (item.status) {
+    OmniPoolProjectStatus.unchecked => strings.omniProjectUnchecked,
+    OmniPoolProjectStatus.connected => strings.omniProjectConnected,
+    OmniPoolProjectStatus.pending => strings.omniProjectPending,
+    OmniPoolProjectStatus.unavailable => strings.omniProjectUnavailable,
+  };
+
+  Widget projectList() {
     final theme = Theme.of(context);
+    final visible = projects.where((p) => p.archived == showArchived);
+    final query = projectQuery.trim().toLowerCase();
+    bool matches(String value) => value.toLowerCase().contains(query);
+    final groups =
+        [
+          for (final item in visible)
+            (
+              item,
+              matches(item.name) || matches(item.connection.origin.origin)
+                  ? item.platforms
+                  : item.platforms
+                        .where((p) => matches(p.code) || matches(p.name))
+                        .toList(),
+            ),
+        ].where(
+          (group) =>
+              matches(group.$1.name) ||
+              matches(group.$1.connection.origin.origin) ||
+              group.$2.isNotEmpty,
+        );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
-          spacing: 8,
+          spacing: 12,
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (platforms.isNotEmpty)
-              SizedBox(
-                width: 280,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey(('omni-platform', platform)),
-                  initialValue: platform,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: strings.omniPoolPlatform,
-                  ),
-                  items: [
-                    for (final item in platforms)
-                      DropdownMenuItem(
-                        value: item['code'] as String,
-                        child: Text(
-                          "${item['name']} · ${item['code']}",
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: busy
-                      ? null
-                      : (value) => run(() async {
-                          if (value == platform) return;
-                          selectPlatform(value);
-                          await readLocal();
-                          await syncIfNeeded();
-                        }),
+            FilledButton.icon(
+              key: const ValueKey('omni-add-project'),
+              onPressed: busy || device == null ? null : addConnection,
+              icon: const Icon(Icons.add),
+              label: Text(strings.omniProjectAdd),
+            ),
+            if (projects.any((p) => p.archived))
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        showArchived = !showArchived;
+                        notice = null;
+                      }),
+                child: Text(
+                  showArchived
+                      ? strings.omniProjectActive
+                      : strings.omniProjectArchiveList,
                 ),
-              )
-            else
-              Text(strings.omniPoolNoPlatforms),
-            if (c != null && p != null)
-              OutlinedButton.icon(
-                onPressed: busy ? null : () => run(() => sync(c, p)),
-                icon: const Icon(Icons.sync),
-                label: Text(strings.omniPoolSync),
               ),
-            if (c != null)
-              PopupMenuButton<String>(
-                tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-                enabled: !busy,
-                onSelected: (action) {
-                  if (action == 'connect') {
-                    setState(() => setup = true);
-                  } else {
-                    unawaited(run(() => loadPlatforms(c)));
-                  }
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'refresh',
-                    child: Text(strings.omniPoolRefreshPlatforms),
-                  ),
-                  PopupMenuItem(
-                    value: 'connect',
-                    child: Text(strings.omniPoolConnection),
-                  ),
-                ],
+            if (device == null && !busy)
+              OutlinedButton(
+                onPressed: () => run(load),
+                child: Text(strings.omniPoolRetry),
               ),
           ],
         ),
+        if (projects.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          TextFormField(
+            key: ValueKey(('omni-project-search', showArchived)),
+            initialValue: projectQuery,
+            onChanged: (value) => setState(() => projectQuery = value),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: strings.omniProjectSearch,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (groups.isEmpty && !busy)
+          Text(
+            projects.isEmpty
+                ? strings.omniProjectEmpty
+                : strings.omniProjectNoResults,
+          ),
+        for (final (item, platforms) in groups)
+          Card.outlined(
+            key: ValueKey(('omni-project', item.id)),
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.dns_outlined),
+                  title: Text(item.name),
+                  subtitle: Text(
+                    [
+                      item.connection.origin.origin,
+                      if (checking.contains(item.id))
+                        strings.msgSyncing
+                      else
+                        statusLabel(item),
+                      if (dateLabel(item.checkedAt) case final time?)
+                        strings.omniProjectCheckTime(time),
+                      if (item.status == OmniPoolProjectStatus.unavailable)
+                        if (dateLabel(item.verifiedAt) case final time?)
+                          strings.omniProjectCacheTime(time),
+                    ].join(' · '),
+                  ),
+                  trailing: PopupMenuButton<String>(
+                    key: ValueKey(('omni-project-menu', item.id)),
+                    enabled: !busy,
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'refresh':
+                          unawaited(checkProject(item));
+                        case 'rename':
+                          unawaited(configure(item));
+                        case 'archive':
+                          unawaited(configure(item, archived: true));
+                        case 'restore':
+                          unawaited(configure(item, archived: false));
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (!item.archived && !checking.contains(item.id))
+                        PopupMenuItem(
+                          value: 'refresh',
+                          child: Text(strings.omniPoolRefreshPlatforms),
+                        ),
+                      PopupMenuItem(
+                        value: 'rename',
+                        child: Text(strings.omniProjectRename),
+                      ),
+                      PopupMenuItem(
+                        value: item.archived ? 'restore' : 'archive',
+                        child: Text(
+                          item.archived
+                              ? strings.omniProjectRestore
+                              : strings.omniProjectArchive,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (item.platforms.isEmpty && !item.archived)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (item.status == OmniPoolProjectStatus.pending)
+                          Text(
+                            strings.omniPoolNoPlatforms,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        TextButton.icon(
+                          onPressed: busy || checking.contains(item.id)
+                              ? null
+                              : () => checkProject(item),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: Text(strings.omniPoolRefreshPlatforms),
+                        ),
+                      ],
+                    ),
+                  ),
+                for (final target in platforms) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    key: ValueKey((
+                      'omni-platform-entry',
+                      item.id,
+                      target.code,
+                    )),
+                    leading: const Icon(Icons.inventory_2_outlined),
+                    title: Text(target.name),
+                    subtitle: target.name == target.code
+                        ? null
+                        : Text(target.code),
+                    trailing: item.archived
+                        ? null
+                        : const Icon(Icons.chevron_right),
+                    onTap: busy || item.archived
+                        ? null
+                        : () => openPlatform(item, target),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget platformView() {
+    final c = connection, p = platform;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (c != null && p != null) ...[
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (project case final current?)
+                Text(current.connection.origin.origin),
+              if (authorized)
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => run(() => sync(c, p)),
+                  icon: const Icon(Icons.sync),
+                  label: Text(strings.omniPoolSync),
+                )
+              else if (project case final current?)
+                OutlinedButton.icon(
+                  onPressed: busy || checking.contains(current.id)
+                      ? null
+                      : () => checkProject(current, openDetail: true),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(strings.omniPoolRetry),
+                ),
+            ],
+          ),
+          if (dateLabel(snapshot['synced_at']) case final synced?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(strings.omniProjectInventoryTime(synced)),
+            ),
           ...inventorySummary(),
           const SizedBox(height: 20),
-          if (!hasSeed)
+          if (!authorized) ...[
+            if (hasSeed)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  onPressed: busy ? null : () => backup(restore: false),
+                  child: Text(strings.omniPoolBackup),
+                ),
+              ),
+          ] else if (!hasSeed)
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -446,14 +757,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           ),
           const SizedBox(height: 12),
           if (showBatches) ...batchList(c, p) else ...inventory(),
-        ] else if (!busy)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              strings.omniPoolSetupHelp,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
+        ],
       ],
     );
   }
@@ -512,7 +816,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           trailing: item['uploaded'] == 1
               ? null
               : TextButton(
-                  onPressed: busy || item['backed_up'] != 1
+                  onPressed: busy || !authorized || item['backed_up'] != 1
                       ? null
                       : () => run(() async {
                           await pools.upload(c, p, item['id'] as String);
@@ -644,6 +948,15 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   @override
   Widget build(BuildContext context) {
     final gutter = WalletLayout.of(context).gutter;
+    final current = project;
+    final currentPlatform = current?.platforms
+        .where((p) => p.code == platform)
+        .firstOrNull;
+    final title = setup
+        ? strings.omniProjectAdd
+        : current != null && platform != null
+        ? '${current.name} / ${currentPlatform?.name ?? platform}'
+        : strings.omniPoolTitle;
     return ExcludeFocus(
       excluding: !widget.active,
       child: Column(
@@ -653,10 +966,15 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             padding: EdgeInsets.fromLTRB(gutter, gutter, gutter, 8),
             child: Row(
               children: [
-                if (widget.onBack != null) BackButton(onPressed: widget.onBack),
+                if (widget.onBack != null || setup || projectId != null)
+                  BackButton(
+                    onPressed: () {
+                      if (!back()) widget.onBack?.call();
+                    },
+                  ),
                 Flexible(
                   child: Text(
-                    strings.omniPoolTitle,
+                    title,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
@@ -678,15 +996,16 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                if (device == null)
-                  OutlinedButton(
-                    onPressed: busy ? null : () => run(load),
-                    child: Text(strings.omniPoolRetry),
-                  )
-                else if (setup)
+                if (notice case final message?) ...[
+                  Text(message),
+                  const SizedBox(height: 12),
+                ],
+                if (setup)
                   connectionForm()
+                else if (projectId != null)
+                  platformView()
                 else
-                  platformView(),
+                  projectList(),
               ],
             ),
           ),

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stone_wallet/main.dart';
 import 'package:stone_wallet/wallet_core.dart';
 import 'package:web3dart/crypto.dart' as crypto;
 import 'package:web3dart/web3dart.dart' show EthereumAddress;
@@ -50,6 +51,42 @@ Future<void> _pumpUntil(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'wallet database startup failure offers retry instead of onboarding',
+    (tester) async {
+      var databaseAvailable = false;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(_database, (call) async {
+        switch (call.method) {
+          case 'needsMigration':
+            return false;
+          case 'summary':
+            if (!databaseAvailable) {
+              throw PlatformException(code: 'wallet_database');
+            }
+            return {'groups_count': 0, 'accounts_count': 0};
+          case 'initialNetwork':
+            return null;
+          default:
+            throw StateError(call.method);
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(_database, null));
+      final vault = WalletVault(
+        store: MapSecretStore({}),
+        useMacWalletDatabase: true,
+      );
+      await start(tester, vault, RpcFixture());
+      expect(find.byType(OnboardingPage), findsNothing);
+      final retry = find.byKey(const ValueKey('retry-wallet-startup'));
+      expect(retry, findsOneWidget);
+      databaseAvailable = true;
+      await tap(tester, retry);
+      expect(find.byType(OnboardingPage), findsOneWidget);
+      expect(retry, findsNothing);
+    },
+  );
+
   for (final width in [1200.0, 640.0]) {
     testWidgets('macOS address pools open directly at width $width', (
       tester,
@@ -107,8 +144,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(Dialog), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('omni-add-project')));
+      await tester.pumpAndSettle();
       expect(find.text('HTTPS URL'), findsOneWidget);
       expect(deviceCalls, 1);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
       if (width >= 760) {
         await tester.tap(find.byKey(const ValueKey('wallet-nav-assets')));
       } else {

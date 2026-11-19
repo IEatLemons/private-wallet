@@ -1858,6 +1858,81 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolTitle => 'OmniVault address pools';
 
   @override
+  String get omniProjectAdd => 'Add connection';
+
+  @override
+  String get omniProjectName => 'Connection name';
+
+  @override
+  String get omniProjectNameError => 'Enter a name of 1–64 characters.';
+
+  @override
+  String get omniProjectRename => 'Rename connection';
+
+  @override
+  String get omniProjectArchive => 'Archive connection';
+
+  @override
+  String get omniProjectRestore => 'Restore connection';
+
+  @override
+  String get omniProjectArchiveList => 'Archived connections';
+
+  @override
+  String get omniProjectActive => 'Active connections';
+
+  @override
+  String get omniProjectArchived => 'Connection archived.';
+
+  @override
+  String get omniProjectRestored => 'Connection restored.';
+
+  @override
+  String get omniProjectExists => 'This connection is already saved.';
+
+  @override
+  String get omniProjectExistsArchived =>
+      'This connection is archived. Use Restore connection to show it in the project list.';
+
+  @override
+  String get omniProjectSearch =>
+      'Search by connection, host, platform name or code';
+
+  @override
+  String get omniProjectEmpty =>
+      'Add an OmniVault connection to view its platforms.';
+
+  @override
+  String get omniProjectNoResults => 'No matching connections or platforms.';
+
+  @override
+  String get omniProjectUnchecked => 'Not checked';
+
+  @override
+  String get omniProjectConnected => 'Connected';
+
+  @override
+  String get omniProjectPending => 'Awaiting authorization';
+
+  @override
+  String get omniProjectUnavailable => 'Connection check failed';
+
+  @override
+  String omniProjectCheckTime(String time) {
+    return 'Checked $time';
+  }
+
+  @override
+  String omniProjectCacheTime(String time) {
+    return 'Platform list verified $time';
+  }
+
+  @override
+  String omniProjectInventoryTime(String time) {
+    return 'Inventory synced $time';
+  }
+
+  @override
   String get omniPoolSetupHelp =>
       'Register this device in OmniVault under Address pools → Inventory and devices, then grant access to its platforms. Check the server fingerprint through a separate trusted channel.';
 
