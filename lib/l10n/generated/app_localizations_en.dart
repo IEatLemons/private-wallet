@@ -1982,6 +1982,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolUpload => 'Upload';
 
   @override
+  String omniPoolUploadAll(int count) {
+    return 'Upload all ready batches ($count)';
+  }
+
+  @override
+  String omniPoolUploadProgress(int uploaded, int total) {
+    return 'Uploading batches ($uploaded/$total)…';
+  }
+
+  @override
+  String omniPoolUploadResult(int uploaded, int total) {
+    return 'Uploaded $uploaded of $total batches.';
+  }
+
+  @override
   String get omniPoolUploaded => 'Uploaded';
 
   @override

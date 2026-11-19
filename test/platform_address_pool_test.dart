@@ -334,6 +334,169 @@ void main() {
     );
   }
 
+  testWidgets(
+    'upload all picks verified batches across both chains and pages',
+    (tester) async {
+      final connection = _connection();
+      final vault = WalletVault(
+        store: MapSecretStore({}),
+        useMacWalletDatabase: true,
+      );
+      final bsc = '1' * 48, tron = '2' * 48, unverified = '3' * 48;
+      final uploaded = {
+        for (var i = 4; i < 23; i++) i.toString().padLeft(48, '0'),
+      };
+      final chains = {
+        bsc: 'bsc',
+        for (final id in uploaded) id: 'bsc',
+        tron: 'tron',
+        unverified: 'tron',
+      };
+      var backupVerified = false;
+      var failTron = true;
+      var syncs = 0;
+      final attempts = <String>[];
+      _mockPoolNative((call) {
+        final args = (call.arguments as Map?) ?? const {};
+        if (call.method.startsWith('pool.')) {
+          expect(args['service'], connection.service);
+          expect(args['platform'], 'shop');
+        }
+        switch (call.method) {
+          case 'needsMigration':
+            return false;
+          case 'summary':
+            return {'groups_count': 0, 'accounts_count': 0};
+          case 'initialNetwork' || 'pool.snapshot' || 'pool.saveSnapshot':
+            return null;
+          case 'pool.hasSeed':
+            return true;
+          case 'pool.list':
+            return [
+              for (final entry in chains.entries)
+                {
+                  'id': entry.key,
+                  'chain': entry.value,
+                  'backed_up':
+                      uploaded.contains(entry.key) ||
+                          backupVerified && entry.key != unverified
+                      ? 1
+                      : 0,
+                  'uploaded': uploaded.contains(entry.key) ? 1 : 0,
+                },
+            ];
+          case 'pool.batch':
+            final id = args['id'] as String;
+            expect(id, isIn([bsc, tron]));
+            expect(uploaded, isNot(contains(id)));
+            return {
+              'backed_up': 1,
+              'payload': jsonEncode({
+                'id': id,
+                'platform': 'shop',
+                'addresses': [
+                  {
+                    'chain': chains[id],
+                    'address': 'synthetic',
+                    'wallet_id': 'test',
+                  },
+                ],
+              }),
+            };
+          case 'pool.markUploaded':
+            uploaded.addAll(
+              (args['ids'] as List).map((item) => item['id'] as String),
+            );
+            return null;
+          default:
+            throw StateError(call.method);
+        }
+      });
+      http.Response reply(Map<String, Object?> body, [int status = 200]) =>
+          http.Response(
+            jsonEncode(body),
+            status,
+            headers: {'x-vault-signature': 'Cg=='},
+          );
+      final pools = OmniAddressPools(
+        vault,
+        clientFactory: () => MockClient((request) async {
+          final route = request.url.pathSegments.last;
+          if (route == 'platforms') return _platformReply(['shop', 'other']);
+          if (request.method == 'GET') {
+            expect(request.url.queryParameters['platform'], 'shop');
+          }
+          switch (route) {
+            case 'batches':
+              if (request.method == 'GET') {
+                return reply({'error': 'BATCH_NOT_FOUND'}, 404);
+              }
+              final payload = jsonDecode(request.body) as Map;
+              final id = payload['id'] as String;
+              expect(payload['platform'], 'shop');
+              expect(
+                (payload['addresses'] as List).single['chain'],
+                chains[id],
+              );
+              attempts.add(id);
+              if (id == tron && failTron) {
+                throw http.ClientException('Test network interruption');
+              }
+              return reply({'id': id});
+            case 'inventory':
+              syncs++;
+              return reply({
+                'inventory': [
+                  for (final chain in ['bsc', 'tron'])
+                    {
+                      'chain': chain,
+                      'available': 0,
+                      'allocated': 0,
+                      'threshold': 5,
+                    },
+                ],
+              });
+            case 'addresses':
+              return reply({'addresses': [], 'next': ''});
+            default:
+              throw StateError(route);
+          }
+        }),
+      );
+      await pools.addProject('Test', connection);
+      await start(tester, vault, RpcFixture(), omniAddressPools: pools);
+      await tap(tester, find.text('OmniVault 地址库'));
+      await tap(
+        tester,
+        find.byKey(
+          ValueKey(('omni-platform-entry', connection.service, 'shop')),
+        ),
+      );
+      final uploadAll = find.textContaining('上传全部待上传批次');
+      expect(uploadAll, findsNothing);
+      backupVerified = true;
+      await tap(tester, find.text('同步库存和地址'));
+      expect(syncs, 1);
+      expect(find.text('上传全部待上传批次（2）'), findsOneWidget);
+      await tap(tester, find.text('本地批次'));
+
+      await tap(tester, uploadAll);
+      expect(attempts, [bsc, tron]);
+      expect(find.text('已上传 1/2 个批次。'), findsOneWidget);
+      expect(find.text('上传全部待上传批次（1）'), findsOneWidget);
+      expect(syncs, 1);
+
+      failTron = false;
+      await tap(tester, uploadAll);
+      expect(attempts, [bsc, tron, tron]);
+      expect(uploaded, containsAll([bsc, tron]));
+      expect(uploaded, isNot(contains(unverified)));
+      expect(find.text('已上传 1/1 个批次。'), findsOneWidget);
+      expect(uploadAll, findsNothing);
+      expect(syncs, 2);
+    },
+  );
+
   test(
     'pool branches are deterministic and distinct from ordinary accounts',
     () {

@@ -3335,6 +3335,24 @@ abstract class AppLocalizations {
   /// **'Upload'**
   String get omniPoolUpload;
 
+  /// No description provided for @omniPoolUploadAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload all ready batches ({count})'**
+  String omniPoolUploadAll(int count);
+
+  /// No description provided for @omniPoolUploadProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading batches ({uploaded}/{total})…'**
+  String omniPoolUploadProgress(int uploaded, int total);
+
+  /// No description provided for @omniPoolUploadResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded {uploaded} of {total} batches.'**
+  String omniPoolUploadResult(int uploaded, int total);
+
   /// No description provided for @omniPoolUploaded.
   ///
   /// In en, this message translates to:

@@ -1796,6 +1796,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolUpload => '上传';
 
   @override
+  String omniPoolUploadAll(int count) {
+    return '上传全部待上传批次（$count）';
+  }
+
+  @override
+  String omniPoolUploadProgress(int uploaded, int total) {
+    return '正在上传批次（$uploaded/$total）…';
+  }
+
+  @override
+  String omniPoolUploadResult(int uploaded, int total) {
+    return '已上传 $uploaded/$total 个批次。';
+  }
+
+  @override
   String get omniPoolUploaded => '已上传';
 
   @override
@@ -3896,6 +3911,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniPoolUpload => '上傳';
+
+  @override
+  String omniPoolUploadAll(int count) {
+    return '上傳全部待上傳批次（$count）';
+  }
+
+  @override
+  String omniPoolUploadProgress(int uploaded, int total) {
+    return '正在上傳批次（$uploaded/$total）…';
+  }
+
+  @override
+  String omniPoolUploadResult(int uploaded, int total) {
+    return '已上傳 $uploaded/$total 個批次。';
+  }
 
   @override
   String get omniPoolUploaded => '已上傳';

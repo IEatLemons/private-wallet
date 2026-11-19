@@ -204,6 +204,33 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     page = 0;
   }
 
+  Future<void> uploadPending(
+    OmniPoolConnection connection,
+    String platform,
+    List<String> ids,
+  ) => run(() async {
+    var uploaded = 0;
+    notice = strings.omniPoolUploadProgress(uploaded, ids.length);
+    try {
+      for (final id in ids) {
+        await pools.upload(connection, platform, id);
+        uploaded++;
+        if (mounted) {
+          setState(() {
+            notice = strings.omniPoolUploadProgress(uploaded, ids.length);
+          });
+        }
+      }
+      await pools.sync(connection, platform);
+      page = 0;
+    } finally {
+      if (mounted) {
+        notice = strings.omniPoolUploadResult(uploaded, ids.length);
+        await readLocal();
+      }
+    }
+  });
+
   Future<void> readLocal() async {
     final c = connection, p = platform;
     final ticket = selection;
@@ -614,6 +641,11 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   Widget platformView() {
     final c = connection, p = platform;
+    final pending = [
+      for (final item in batches)
+        if (item['backed_up'] == 1 && item['uploaded'] != 1)
+          item['id'] as String,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -683,10 +715,11 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 SizedBox(
-                  width: 120,
+                  width: 136,
                   child: DropdownButtonFormField<String>(
                     key: ValueKey(('omni-batch-chain', generationChain)),
                     initialValue: generationChain,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: strings.omniPoolChain,
                     ),
@@ -731,7 +764,18 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   onPressed: busy ? null : () => backup(restore: false),
                   child: Text(strings.omniPoolBackup),
                 ),
+                if (pending.isNotEmpty)
+                  FilledButton.icon(
+                    onPressed: busy ? null : () => uploadPending(c, p, pending),
+                    icon: const Icon(Icons.upload),
+                    label: Text(strings.omniPoolUploadAll(pending.length)),
+                  ),
               ],
+            ),
+          if (notice case final message?)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(message),
             ),
           const SizedBox(height: 20),
           Align(
@@ -996,7 +1040,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                if (notice case final message?) ...[
+                if (notice case final message? when projectId == null) ...[
                   Text(message),
                   const SizedBox(height: 12),
                 ],
