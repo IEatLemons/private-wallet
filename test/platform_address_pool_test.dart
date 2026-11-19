@@ -335,7 +335,7 @@ void main() {
   }
 
   testWidgets(
-    'upload all picks verified batches across both chains and pages',
+    'upload all sends only public addresses and reconciles a lost receipt',
     (tester) async {
       final connection = _connection();
       final vault = WalletVault(
@@ -352,10 +352,20 @@ void main() {
         tron: 'tron',
         unverified: 'tron',
       };
+      final walletId = 'a' * 48;
+      final addresses = {
+        bsc: '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf',
+        tron: 'TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC',
+      };
+      Map<String, Object?> publicAddress(String id) => {
+        'chain': chains[id],
+        'address': addresses[id],
+        'wallet_id': walletId,
+      };
       var backupVerified = false;
-      var failTron = true;
       var syncs = 0;
       final attempts = <String>[];
+      final accepted = <String, Map<String, Object?>>{};
       _mockPoolNative((call) {
         final args = (call.arguments as Map?) ?? const {};
         if (call.method.startsWith('pool.')) {
@@ -391,14 +401,18 @@ void main() {
             expect(uploaded, isNot(contains(id)));
             return {
               'backed_up': 1,
+              'chain': chains[id],
+              'seed': walletId,
               'payload': jsonEncode({
                 'id': id,
                 'platform': 'shop',
+                'private_key': 'synthetic-private-key-marker',
+                'backup': {'mnemonic': _phrase},
                 'addresses': [
                   {
-                    'chain': chains[id],
-                    'address': 'synthetic',
-                    'wallet_id': 'test',
+                    ...publicAddress(id),
+                    'private_key': 'synthetic-nested-private-key-marker',
+                    'mnemonic': _phrase,
                   },
                 ],
               }),
@@ -429,17 +443,21 @@ void main() {
           switch (route) {
             case 'batches':
               if (request.method == 'GET') {
-                return reply({'error': 'BATCH_NOT_FOUND'}, 404);
+                final stored = accepted[request.url.queryParameters['id']];
+                return stored == null
+                    ? reply({'error': 'BATCH_NOT_FOUND'}, 404)
+                    : reply(stored);
               }
-              final payload = jsonDecode(request.body) as Map;
+              final payload = jsonDecode(request.body) as Map<String, Object?>;
               final id = payload['id'] as String;
-              expect(payload['platform'], 'shop');
-              expect(
-                (payload['addresses'] as List).single['chain'],
-                chains[id],
-              );
+              expect(payload, {
+                'id': id,
+                'platform': 'shop',
+                'addresses': [publicAddress(id)],
+              });
+              accepted[id] = payload;
               attempts.add(id);
-              if (id == tron && failTron) {
+              if (id == tron) {
                 throw http.ClientException('Test network interruption');
               }
               return reply({'id': id});
@@ -473,6 +491,8 @@ void main() {
         ),
       );
       final uploadAll = find.textContaining('上传全部待上传批次');
+      expect(find.textContaining('上传仅发送公开地址'), findsOneWidget);
+      expect(find.text('保存本地加密备份'), findsOneWidget);
       expect(uploadAll, findsNothing);
       backupVerified = true;
       await tap(tester, find.text('同步库存和地址'));
@@ -486,14 +506,44 @@ void main() {
       expect(find.text('上传全部待上传批次（1）'), findsOneWidget);
       expect(syncs, 1);
 
-      failTron = false;
       await tap(tester, uploadAll);
-      expect(attempts, [bsc, tron, tron]);
+      expect(attempts, [bsc, tron]);
       expect(uploaded, containsAll([bsc, tron]));
       expect(uploaded, isNot(contains(unverified)));
       expect(find.text('已上传 1/1 个批次。'), findsOneWidget);
       expect(uploadAll, findsNothing);
       expect(syncs, 2);
+    },
+  );
+
+  test(
+    'upload rejects a private-key-shaped value in an address field',
+    () async {
+      final id = '1' * 48, walletId = 'a' * 48;
+      _mockPoolNative((call) {
+        expect(call.method, 'pool.batch');
+        return {
+          'backed_up': 1,
+          'chain': 'bsc',
+          'seed': walletId,
+          'payload': jsonEncode({
+            'id': id,
+            'platform': 'shop',
+            'addresses': [
+              {'chain': 'bsc', 'address': '01' * 32, 'wallet_id': walletId},
+            ],
+          }),
+        };
+      });
+      final pools = OmniAddressPools(
+        WalletVault(store: MapSecretStore({}), useMacWalletDatabase: true),
+        clientFactory: () =>
+            throw StateError('Malformed batch must stay local'),
+      );
+      await expectLater(
+        pools.upload(_connection(), 'shop', id),
+        throwsA(isA<AddressPoolException>()),
+      );
     },
   );
 

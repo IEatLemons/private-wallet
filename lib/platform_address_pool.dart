@@ -6,6 +6,7 @@ const _poolProjectsKey = 'stone_wallet.v1.omni_projects';
 const _poolBackupLimit = 64 * 1024 * 1024;
 const _poolWireLimit = 4 * 1024 * 1024;
 const _poolBackupHeader = 'asterkeel-omni-pool-backup-v1';
+final _poolRecordId = RegExp(r'^[0-9a-f]{48}$');
 
 class AddressPoolException implements Exception {
   const AddressPoolException(this.code);
@@ -739,7 +740,7 @@ class OmniAddressPools {
         if (batch == null || batch['backed_up'] != 1) {
           throw const AddressPoolException('backup_required');
         }
-        final payload = _poolObject(jsonDecode(batch['payload'] as String));
+        final payload = _publicUploadPayload(batch, platform, id);
         await _remote(c, (client) async {
           Map<String, Object?>? existing;
           try {
@@ -773,6 +774,46 @@ class OmniAddressPools {
           ],
         });
       });
+
+  Map<String, Object?> _publicUploadPayload(
+    Map<Object?, Object?> batch,
+    String platform,
+    String id,
+  ) {
+    const invalid = AddressPoolException('binding');
+    final stored = _poolObject(jsonDecode(batch['payload'] as String));
+    final chain = batch['chain'];
+    final walletId = batch['seed'];
+    final addresses = _poolRows(stored['addresses']);
+    if (!_poolRecordId.hasMatch(id) ||
+        stored['id'] != id ||
+        stored['platform'] != platform ||
+        chain is! String ||
+        !_poolChains.contains(chain) ||
+        walletId is! String ||
+        !_poolRecordId.hasMatch(walletId) ||
+        addresses.isEmpty ||
+        addresses.length > 1000) {
+      throw invalid;
+    }
+
+    // Restored batches can contain extra local fields. Build the wire payload
+    // from the public address protocol instead of forwarding the stored JSON.
+    return {
+      'id': id,
+      'platform': platform,
+      'addresses': addresses.map((entry) {
+        if (entry['chain'] != chain || entry['wallet_id'] != walletId) {
+          throw invalid;
+        }
+        return {
+          'chain': chain,
+          'address': _poolCanonical(chain, entry['address']),
+          'wallet_id': walletId,
+        };
+      }).toList(),
+    };
+  }
 
   bool _sameBatch(Map<String, Object?> a, Map<String, Object?> b) {
     if (a['id'] != b['id'] || a['platform'] != b['platform']) return false;
@@ -1061,7 +1102,7 @@ void _verifyPoolBackup(
     final mnemonic = seed['mnemonic'] as String;
     final id = seed['id'] as String;
     final identity = _digest(_poolBytes(mnemonic));
-    if (!RegExp(r'^[0-9a-f]{48}$').hasMatch(id) ||
+    if (!_poolRecordId.hasMatch(id) ||
         seeds.containsKey(id) ||
         !bip39.validateMnemonic(mnemonic) ||
         seed['identity'] != identity ||
@@ -1082,7 +1123,7 @@ void _verifyPoolBackup(
     final first = batch['first_index'];
     final id = batch['id'] as String;
     final key = (seed, chain);
-    if (!RegExp(r'^[0-9a-f]{48}$').hasMatch(id) ||
+    if (!_poolRecordId.hasMatch(id) ||
         !ids.add(id) ||
         !indices.containsKey(key) ||
         first is! int ||

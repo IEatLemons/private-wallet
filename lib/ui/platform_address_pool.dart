@@ -772,6 +772,14 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   ),
               ],
             ),
+          if (hasSeed)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                strings.omniPoolUploadPublicHelp,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           if (notice case final message?)
             Padding(
               padding: const EdgeInsets.only(top: 12),

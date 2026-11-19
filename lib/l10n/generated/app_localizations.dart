@@ -3335,6 +3335,12 @@ abstract class AppLocalizations {
   /// **'Upload'**
   String get omniPoolUpload;
 
+  /// No description provided for @omniPoolUploadPublicHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload sends only public addresses and their inventory identifiers. Your private keys and recovery phrases stay on this device.'**
+  String get omniPoolUploadPublicHelp;
+
   /// No description provided for @omniPoolUploadAll.
   ///
   /// In en, this message translates to:
@@ -3380,7 +3386,7 @@ abstract class AppLocalizations {
   /// No description provided for @omniPoolBackup.
   ///
   /// In en, this message translates to:
-  /// **'Create encrypted backup'**
+  /// **'Save local encrypted backup'**
   String get omniPoolBackup;
 
   /// No description provided for @omniPoolRestore.

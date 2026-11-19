@@ -1796,6 +1796,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolUpload => '上传';
 
   @override
+  String get omniPoolUploadPublicHelp => '上传仅发送公开地址和入库所需的标识。私钥和助记词保留在本机。';
+
+  @override
   String omniPoolUploadAll(int count) {
     return '上传全部待上传批次（$count）';
   }
@@ -1823,7 +1826,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolNeedsBackup => '需要已验证的备份';
 
   @override
-  String get omniPoolBackup => '创建加密备份';
+  String get omniPoolBackup => '保存本地加密备份';
 
   @override
   String get omniPoolRestore => '恢复加密备份';
@@ -3913,6 +3916,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniPoolUpload => '上傳';
 
   @override
+  String get omniPoolUploadPublicHelp => '上傳僅傳送公開地址和入庫所需的識別資料。私鑰和助記詞保留在本機。';
+
+  @override
   String omniPoolUploadAll(int count) {
     return '上傳全部待上傳批次（$count）';
   }
@@ -3940,7 +3946,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniPoolNeedsBackup => '需要已驗證的備份';
 
   @override
-  String get omniPoolBackup => '建立加密備份';
+  String get omniPoolBackup => '儲存本機加密備份';
 
   @override
   String get omniPoolRestore => '還原加密備份';

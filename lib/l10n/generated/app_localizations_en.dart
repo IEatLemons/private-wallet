@@ -1982,6 +1982,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolUpload => 'Upload';
 
   @override
+  String get omniPoolUploadPublicHelp =>
+      'Upload sends only public addresses and their inventory identifiers. Your private keys and recovery phrases stay on this device.';
+
+  @override
   String omniPoolUploadAll(int count) {
     return 'Upload all ready batches ($count)';
   }
@@ -2009,7 +2013,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolNeedsBackup => 'Verified backup required';
 
   @override
-  String get omniPoolBackup => 'Create encrypted backup';
+  String get omniPoolBackup => 'Save local encrypted backup';
 
   @override
   String get omniPoolRestore => 'Restore encrypted backup';
