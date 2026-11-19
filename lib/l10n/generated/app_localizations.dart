@@ -3356,8 +3356,98 @@ abstract class AppLocalizations {
   /// No description provided for @omniPoolUploadResult.
   ///
   /// In en, this message translates to:
-  /// **'Uploaded {uploaded} of {total} batches.'**
+  /// **'Upload confirmed for {uploaded} of {total} batches.'**
   String omniPoolUploadResult(int uploaded, int total);
+
+  /// No description provided for @omniPoolCheckLocalBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Check local batch and backup'**
+  String get omniPoolCheckLocalBatch;
+
+  /// No description provided for @omniPoolCheckRemoteBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Check whether OmniVault already has the batch'**
+  String get omniPoolCheckRemoteBatch;
+
+  /// No description provided for @omniPoolSendBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Send public addresses and wait for confirmation'**
+  String get omniPoolSendBatch;
+
+  /// No description provided for @omniPoolSaveReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the upload confirmation locally'**
+  String get omniPoolSaveReceipt;
+
+  /// No description provided for @omniPoolStepFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed step · {step}'**
+  String omniPoolStepFailed(String step);
+
+  /// No description provided for @omniPoolRequestTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out waiting for a response from OmniVault.'**
+  String get omniPoolRequestTimeout;
+
+  /// No description provided for @omniPoolRequestRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault rejected the request.'**
+  String get omniPoolRequestRejected;
+
+  /// No description provided for @omniPoolReceiptUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch receipt unconfirmed. Retrying checks whether this batch is already in inventory first.'**
+  String get omniPoolReceiptUnconfirmed;
+
+  /// No description provided for @omniPoolRequestId.
+  ///
+  /// In en, this message translates to:
+  /// **'Request ID {id}'**
+  String omniPoolRequestId(String id);
+
+  /// No description provided for @omniPoolBackupVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'The local encrypted backup was saved and verified.'**
+  String get omniPoolBackupVerified;
+
+  /// No description provided for @omniPoolGenerated.
+  ///
+  /// In en, this message translates to:
+  /// **'Generated {count} public addresses on {chain}.'**
+  String omniPoolGenerated(int count, String chain);
+
+  /// No description provided for @omniPoolViewBatchAddresses.
+  ///
+  /// In en, this message translates to:
+  /// **'View addresses'**
+  String get omniPoolViewBatchAddresses;
+
+  /// No description provided for @omniPoolBatchAddressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 address} other{{count} addresses}}'**
+  String omniPoolBatchAddressCount(int count);
+
+  /// No description provided for @omniPoolBatchReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the public addresses in this local batch.'**
+  String get omniPoolBatchReadError;
+
+  /// No description provided for @omniPoolBatchId.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch ID {id}'**
+  String omniPoolBatchId(String id);
 
   /// No description provided for @omniPoolUploaded.
   ///

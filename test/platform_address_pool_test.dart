@@ -387,6 +387,7 @@ void main() {
                 {
                   'id': entry.key,
                   'chain': entry.value,
+                  'address_count': 1,
                   'backed_up':
                       uploaded.contains(entry.key) ||
                           backupVerified && entry.key != unverified
@@ -458,7 +459,7 @@ void main() {
               accepted[id] = payload;
               attempts.add(id);
               if (id == tron) {
-                throw http.ClientException('Test network interruption');
+                throw TimeoutException('Synthetic transport exception');
               }
               return reply({'id': id});
             case 'inventory':
@@ -499,10 +500,34 @@ void main() {
       expect(syncs, 1);
       expect(find.text('上传全部待上传批次（2）'), findsOneWidget);
       await tap(tester, find.text('本地批次'));
+      final bscBatch = find.widgetWithText(
+        ListTile,
+        'BSC · 1 个地址 · ${bsc.substring(0, 12)}',
+      );
+      await tap(
+        tester,
+        find.descendant(of: bscBatch, matching: find.text('查看地址')),
+      );
+      expect(find.text('批次 ID $bsc'), findsOneWidget);
+      expect(find.text(addresses[bsc]!), findsOneWidget);
+      expect(find.text(_phrase), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
 
       await tap(tester, uploadAll);
       expect(attempts, [bsc, tron]);
-      expect(find.text('已上传 1/2 个批次。'), findsOneWidget);
+      expect(find.text('已确认上传 1/2 个批次。'), findsOneWidget);
+      expect(find.text('失败步骤 · 发送公开地址并等待入库回执'), findsOneWidget);
+      expect(find.text('等待 OmniVault 响应超时。'), findsOneWidget);
+      expect(
+        find.text('TRON · 1 个地址 · ${tron.substring(0, 12)}'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('请求 ID '), findsOneWidget);
+      expect(
+        find.textContaining('Synthetic transport exception'),
+        findsNothing,
+      );
       expect(find.text('上传全部待上传批次（1）'), findsOneWidget);
       expect(syncs, 1);
 
@@ -510,7 +535,7 @@ void main() {
       expect(attempts, [bsc, tron]);
       expect(uploaded, containsAll([bsc, tron]));
       expect(uploaded, isNot(contains(unverified)));
-      expect(find.text('已上传 1/1 个批次。'), findsOneWidget);
+      expect(find.text('已确认上传 1/1 个批次。'), findsOneWidget);
       expect(uploadAll, findsNothing);
       expect(syncs, 2);
     },
@@ -632,7 +657,10 @@ void main() {
     await expectLater(
       client.request('GET', 'platforms'),
       throwsA(
-        isA<AddressPoolException>().having((e) => e.code, 'code', 'signature'),
+        isA<AddressPoolException>()
+            .having((e) => e.code, 'code', 'signature')
+            .having((e) => e.httpStatus, 'httpStatus', 200)
+            .having((e) => e.requestId, 'requestId', id),
       ),
     );
   });

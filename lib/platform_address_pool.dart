@@ -9,8 +9,24 @@ const _poolBackupHeader = 'asterkeel-omni-pool-backup-v1';
 final _poolRecordId = RegExp(r'^[0-9a-f]{48}$');
 
 class AddressPoolException implements Exception {
-  const AddressPoolException(this.code);
+  const AddressPoolException(
+    this.code, {
+    this.httpStatus,
+    this.requestId,
+    this.timedOut = false,
+  });
   final String code;
+  final int? httpStatus;
+  final String? requestId;
+  final bool timedOut;
+}
+
+enum OmniPoolUploadStage {
+  localBatch,
+  remoteCheck,
+  send,
+  saveReceipt,
+  inventory,
 }
 
 class OmniPoolConnection {
@@ -305,22 +321,31 @@ class OmniPoolClient {
         'X-Vault-Request': id,
         'X-Vault-Signature': signature,
       });
+    int? status;
+    AddressPoolException failure(String code, {bool timedOut = false}) =>
+        AddressPoolException(
+          code,
+          httpStatus: status,
+          requestId: id,
+          timedOut: timedOut,
+        );
     try {
       final response = await _client
           .send(request)
           .timeout(const Duration(seconds: 30));
+      status = response.statusCode;
       final raw = BytesBuilder(copy: false);
       await (() async {
         await for (final chunk in response.stream) {
           if (raw.length + chunk.length > _poolWireLimit) {
-            throw const AddressPoolException('response');
+            throw failure('response');
           }
           raw.add(chunk);
         }
       })().timeout(const Duration(seconds: 30));
       final received = raw.takeBytes();
       final proof = response.headers['x-vault-signature'];
-      if (proof == null) throw const AddressPoolException('signature');
+      if (proof == null) throw failure('signature');
       final responseMessage = _poolBytes(
         [
           'omnivault-vault-response',
@@ -336,30 +361,30 @@ class OmniPoolClient {
         responseMessage,
         base64.decode(proof),
       )) {
-        throw const AddressPoolException('signature');
+        throw failure('signature');
       }
       final data = jsonDecode(utf8.decode(received));
       if (data is! Map<String, Object?>) {
-        throw const AddressPoolException('response');
+        throw failure('response');
       }
       if (response.statusCode == 404 && data['error'] == 'BATCH_NOT_FOUND') {
-        throw const AddressPoolException('batch_missing');
+        throw failure('batch_missing');
       }
       if (response.statusCode == 403) {
-        throw const AddressPoolException('access');
+        throw failure('access');
       }
       if (response.statusCode != 200) {
-        throw const AddressPoolException('rejected');
+        throw failure('rejected');
       }
       return data;
     } on FormatException {
-      throw const AddressPoolException('response');
+      throw failure('response');
     } on TimeoutException {
-      throw const AddressPoolException('network');
+      throw failure('network', timedOut: true);
     } on IOException {
-      throw const AddressPoolException('network');
+      throw failure('network');
     } on http.ClientException {
-      throw const AddressPoolException('network');
+      throw failure('network');
     }
   }
 }
@@ -730,50 +755,74 @@ class OmniAddressPools {
     String platform,
   ) async => _poolRows(await _db<List<Object?>>('list', _scope(c, platform)));
 
-  Future<void> upload(OmniPoolConnection c, String platform, String id) =>
-      _vault._serialize(() async {
-        final scope = _scope(c, platform);
-        final batch = await _db<Map<Object?, Object?>>('batch', {
-          ...scope,
-          'id': id,
-        });
-        if (batch == null || batch['backed_up'] != 1) {
-          throw const AddressPoolException('backup_required');
+  Future<Map<Object?, Object?>?> _loadBatch(
+    OmniPoolConnection c,
+    String platform,
+    String id,
+  ) => _db<Map<Object?, Object?>>('batch', {..._scope(c, platform), 'id': id});
+
+  Future<List<String>> batchAddresses(
+    OmniPoolConnection c,
+    String platform,
+    String id,
+  ) async {
+    final batch = await _loadBatch(c, platform, id);
+    if (batch == null) throw const AddressPoolException('binding');
+    final payload = _publicUploadPayload(batch, platform, id);
+    return _poolRows(
+      payload['addresses'],
+    ).map((row) => row['address'] as String).toList();
+  }
+
+  Future<void> upload(
+    OmniPoolConnection c,
+    String platform,
+    String id, {
+    void Function(OmniPoolUploadStage)? onStage,
+  }) => _vault._serialize(() async {
+    onStage?.call(OmniPoolUploadStage.localBatch);
+    final scope = _scope(c, platform);
+    final batch = await _loadBatch(c, platform, id);
+    if (batch == null || batch['backed_up'] != 1) {
+      throw const AddressPoolException('backup_required');
+    }
+    final payload = _publicUploadPayload(batch, platform, id);
+    onStage?.call(OmniPoolUploadStage.remoteCheck);
+    await _remote(c, (client) async {
+      Map<String, Object?>? existing;
+      try {
+        existing = await client.request(
+          'GET',
+          'batches',
+          query: {'platform': platform, 'id': id},
+        );
+      } on AddressPoolException catch (e) {
+        if (e.code != 'batch_missing') rethrow;
+      }
+      if (existing != null) {
+        if (!_sameBatch(existing, payload)) {
+          throw const AddressPoolException('binding');
         }
-        final payload = _publicUploadPayload(batch, platform, id);
-        await _remote(c, (client) async {
-          Map<String, Object?>? existing;
-          try {
-            existing = await client.request(
-              'GET',
-              'batches',
-              query: {'platform': platform, 'id': id},
-            );
-          } on AddressPoolException catch (e) {
-            if (e.code != 'batch_missing') rethrow;
-          }
-          if (existing != null) {
-            if (!_sameBatch(existing, payload)) {
-              throw const AddressPoolException('binding');
-            }
-          } else {
-            final receipt = await client.request(
-              'POST',
-              'batches',
-              payload: payload,
-            );
-            if (receipt['id'] != id) {
-              throw const AddressPoolException('response');
-            }
-          }
-        });
-        await _db<void>('markUploaded', {
-          ...scope,
-          'ids': [
-            {'id': id},
-          ],
-        });
-      });
+      } else {
+        onStage?.call(OmniPoolUploadStage.send);
+        final receipt = await client.request(
+          'POST',
+          'batches',
+          payload: payload,
+        );
+        if (receipt['id'] != id) {
+          throw const AddressPoolException('response');
+        }
+      }
+    });
+    onStage?.call(OmniPoolUploadStage.saveReceipt);
+    await _db<void>('markUploaded', {
+      ...scope,
+      'ids': [
+        {'id': id},
+      ],
+    });
+  });
 
   Map<String, Object?> _publicUploadPayload(
     Map<Object?, Object?> batch,

@@ -427,7 +427,9 @@ final class MacWalletDatabase {
             }
         case "pool.list":
             return try query("""
-                SELECT b.id,b.chain,b.backed_up,b.uploaded FROM pool_batches b JOIN pool_seeds s ON s.id=b.seed
+                SELECT b.id,b.chain,b.backed_up,b.uploaded,
+                    CASE WHEN json_valid(b.payload) THEN json_array_length(b.payload, '$.addresses') END AS address_count
+                FROM pool_batches b JOIN pool_seeds s ON s.id=b.seed
                 WHERE s.service=? AND s.platform=? ORDER BY b.rowid DESC
                 """, scope)
         case "pool.batch":

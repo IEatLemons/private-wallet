@@ -30,6 +30,8 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   bool authorized = false, showArchived = false;
   String projectQuery = '';
   String? notice;
+  ({String? id, OmniPoolUploadStage stage})? uploadStep;
+  AddressPoolException? uploadFailure;
   List<Map<String, Object?>> batches = [];
   Map<String, Object?> snapshot = {};
   String? platform;
@@ -122,6 +124,8 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     platform = value;
     hasSeed = false;
     batches = [];
+    uploadStep = null;
+    uploadFailure = null;
     snapshot = {};
     search = '';
     addressSearch.clear();
@@ -210,10 +214,17 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     List<String> ids,
   ) => run(() async {
     var uploaded = 0;
+    uploadStep = null;
+    uploadFailure = null;
     notice = strings.omniPoolUploadProgress(uploaded, ids.length);
     try {
       for (final id in ids) {
-        await pools.upload(connection, platform, id);
+        await pools.upload(
+          connection,
+          platform,
+          id,
+          onStage: (stage) => showUploadStep(id, stage),
+        );
         uploaded++;
         if (mounted) {
           setState(() {
@@ -221,8 +232,17 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           });
         }
       }
+      showUploadStep(null, OmniPoolUploadStage.inventory);
       await pools.sync(connection, platform);
       page = 0;
+      uploadStep = null;
+    } on AddressPoolException catch (failure) {
+      if (mounted) {
+        uploadFailure = failure;
+        if (failure.code == 'access') authorized = false;
+      }
+    } catch (_) {
+      if (mounted) uploadFailure = const AddressPoolException('unknown');
     } finally {
       if (mounted) {
         notice = strings.omniPoolUploadResult(uploaded, ids.length);
@@ -230,6 +250,55 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       }
     }
   });
+
+  void showUploadStep(String? id, OmniPoolUploadStage stage) {
+    if (mounted) setState(() => uploadStep = (id: id, stage: stage));
+  }
+
+  String uploadStageName(OmniPoolUploadStage stage) => switch (stage) {
+    OmniPoolUploadStage.localBatch => strings.omniPoolCheckLocalBatch,
+    OmniPoolUploadStage.remoteCheck => strings.omniPoolCheckRemoteBatch,
+    OmniPoolUploadStage.send => strings.omniPoolSendBatch,
+    OmniPoolUploadStage.saveReceipt => strings.omniPoolSaveReceipt,
+    OmniPoolUploadStage.inventory => strings.omniPoolSync,
+  };
+
+  Widget uploadStatus() {
+    final step = uploadStep!;
+    final failure = uploadFailure;
+    final batch = batches.where((row) => row['id'] == step.id).firstOrNull;
+    final stage = uploadStageName(step.stage);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            failure == null ? stage : strings.omniPoolStepFailed(stage),
+            style: failure == null
+                ? null
+                : TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+          if (batch != null) Text(batchLabel(batch)),
+          if (failure != null) ...[
+            Text(
+              failure.timedOut
+                  ? strings.omniPoolRequestTimeout
+                  : failure.code == 'rejected'
+                  ? strings.omniPoolRequestRejected
+                  : errorText(failure.code),
+            ),
+            if (step.stage == OmniPoolUploadStage.send &&
+                failure.code == 'network')
+              Text(strings.omniPoolReceiptUnconfirmed),
+            if (failure.httpStatus case final status?) Text('HTTP $status'),
+            if (failure.requestId case final id?)
+              SelectableText(strings.omniPoolRequestId(id)),
+          ],
+        ],
+      ),
+    );
+  }
 
   Future<void> readLocal() async {
     final c = connection, p = platform;
@@ -349,6 +418,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       );
       if (path == null || !mounted) return;
       await pools.backup(c, p, File(path), passphrase);
+      if (mounted) notice = strings.omniPoolBackupVerified;
     }
     await readLocal();
   });
@@ -748,11 +818,13 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   onPressed: busy
                       ? null
                       : () => run(() async {
-                          await pools.generate(
-                            c,
-                            p,
-                            generationChain,
-                            int.tryParse(count.text) ?? 0,
+                          final selectedChain = generationChain;
+                          final amount = int.tryParse(count.text) ?? 0;
+                          await pools.generate(c, p, selectedChain, amount);
+                          if (!mounted) return;
+                          notice = strings.omniPoolGenerated(
+                            amount,
+                            selectedChain.toUpperCase(),
                           );
                           showBatches = true;
                           batchPage = 0;
@@ -785,6 +857,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(message),
             ),
+          if (uploadStep != null) uploadStatus(),
           const SizedBox(height: 20),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -855,9 +928,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       for (final item in batches.skip(batchPage * perPage).take(perPage))
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(
-            "${item['chain'].toString().toUpperCase()} · ${(item['id'] as String).substring(0, 12)}",
-          ),
+          title: Text(batchLabel(item)),
           subtitle: Text(
             item['uploaded'] == 1
                 ? strings.omniPoolUploaded
@@ -865,20 +936,87 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                 ? strings.omniPoolReady
                 : strings.omniPoolNeedsBackup,
           ),
-          trailing: item['uploaded'] == 1
-              ? null
-              : TextButton(
+          trailing: Wrap(
+            children: [
+              TextButton(
+                onPressed: () => showBatch(c, p, item),
+                child: Text(strings.omniPoolViewBatchAddresses),
+              ),
+              if (item['uploaded'] != 1)
+                TextButton(
                   onPressed: busy || !authorized || item['backed_up'] != 1
                       ? null
-                      : () => run(() async {
-                          await pools.upload(c, p, item['id'] as String);
-                          await readLocal();
-                          await sync(c, p);
-                        }),
+                      : () => uploadPending(c, p, [item['id'] as String]),
                   child: Text(strings.omniPoolUpload),
                 ),
+            ],
+          ),
         ),
     ];
+  }
+
+  String batchLabel(Map<String, Object?> item) {
+    final id = (item['id'] as String).substring(0, 12);
+    final chain = item['chain'].toString().toUpperCase();
+    final count = item['address_count'];
+    return count is int
+        ? '$chain · ${strings.omniPoolBatchAddressCount(count)} · $id'
+        : '$chain · $id';
+  }
+
+  Future<void> showBatch(
+    OmniPoolConnection c,
+    String platform,
+    Map<String, Object?> item,
+  ) async {
+    final id = item['id'] as String;
+    late final addresses = pools.batchAddresses(c, platform, id);
+    final theme = Theme.of(context).brightness == Brightness.dark
+        ? WalletTheme.dark
+        : WalletTheme.light;
+    await showWalletPanel<void>(
+      context: context,
+      width: 600,
+      builder: (_) => WalletPanel(
+        theme: theme,
+        title: strings.omniPoolViewBatchAddresses,
+        subtitle: batchLabel(item),
+        scrollBody: false,
+        child: FutureBuilder<List<String>>(
+          future: addresses,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text(strings.omniPoolBatchReadError);
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final rows = snapshot.requireData;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(strings.omniPoolBatchId(id)),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: SizedBox(
+                    height: 320,
+                    child: ListView.builder(
+                      itemCount: rows.length,
+                      itemBuilder: (context, index) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: SelectableText(rows[index]),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
 
   Widget pagination(

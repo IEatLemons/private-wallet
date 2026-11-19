@@ -1997,7 +1997,74 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String omniPoolUploadResult(int uploaded, int total) {
-    return 'Uploaded $uploaded of $total batches.';
+    return 'Upload confirmed for $uploaded of $total batches.';
+  }
+
+  @override
+  String get omniPoolCheckLocalBatch => 'Check local batch and backup';
+
+  @override
+  String get omniPoolCheckRemoteBatch =>
+      'Check whether OmniVault already has the batch';
+
+  @override
+  String get omniPoolSendBatch =>
+      'Send public addresses and wait for confirmation';
+
+  @override
+  String get omniPoolSaveReceipt => 'Save the upload confirmation locally';
+
+  @override
+  String omniPoolStepFailed(String step) {
+    return 'Failed step · $step';
+  }
+
+  @override
+  String get omniPoolRequestTimeout =>
+      'Timed out waiting for a response from OmniVault.';
+
+  @override
+  String get omniPoolRequestRejected => 'OmniVault rejected the request.';
+
+  @override
+  String get omniPoolReceiptUnconfirmed =>
+      'Batch receipt unconfirmed. Retrying checks whether this batch is already in inventory first.';
+
+  @override
+  String omniPoolRequestId(String id) {
+    return 'Request ID $id';
+  }
+
+  @override
+  String get omniPoolBackupVerified =>
+      'The local encrypted backup was saved and verified.';
+
+  @override
+  String omniPoolGenerated(int count, String chain) {
+    return 'Generated $count public addresses on $chain.';
+  }
+
+  @override
+  String get omniPoolViewBatchAddresses => 'View addresses';
+
+  @override
+  String omniPoolBatchAddressCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count addresses',
+      one: '1 address',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get omniPoolBatchReadError =>
+      'Could not read the public addresses in this local batch.';
+
+  @override
+  String omniPoolBatchId(String id) {
+    return 'Batch ID $id';
   }
 
   @override

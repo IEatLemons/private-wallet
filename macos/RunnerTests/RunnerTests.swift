@@ -342,7 +342,7 @@ final class RunnerTests: XCTestCase {
         ]) as? [String], [])
         let batch = scope.merging([
             "id": "batch", "seed": "seed", "chain": "bsc", "first_index": 0,
-            "count": 2, "payload": "{\"addresses\":[]}",
+            "count": 2, "payload": #"{"addresses":[{"address":"fixture-1"},{"address":"fixture-2"}]}"#,
         ]) { _, b in b }
         _ = try database!.call("pool.generate", batch)
         XCTAssertThrowsError(try database!.call("pool.generate", batch))
@@ -363,6 +363,7 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(reopened.data, publicKey.data)
         let list = try XCTUnwrap(database!.call("pool.list", scope) as? [[String: Any]])
         XCTAssertEqual(list.first?["backed_up"] as? Int, 0)
+        XCTAssertEqual(list.first?["address_count"] as? Int, 2)
         XCTAssertEqual(list.count, 1)
         let bytes = try Data(contentsOf: directory.appendingPathComponent("wallet.db"))
         XCTAssertNil(bytes.range(of: Data(mnemonic.utf8)))

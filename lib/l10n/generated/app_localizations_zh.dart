@@ -1810,7 +1810,62 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String omniPoolUploadResult(int uploaded, int total) {
-    return '已上传 $uploaded/$total 个批次。';
+    return '已确认上传 $uploaded/$total 个批次。';
+  }
+
+  @override
+  String get omniPoolCheckLocalBatch => '检查本地批次和备份';
+
+  @override
+  String get omniPoolCheckRemoteBatch => '查询批次是否已入库';
+
+  @override
+  String get omniPoolSendBatch => '发送公开地址并等待入库回执';
+
+  @override
+  String get omniPoolSaveReceipt => '在本地记录上传确认';
+
+  @override
+  String omniPoolStepFailed(String step) {
+    return '失败步骤 · $step';
+  }
+
+  @override
+  String get omniPoolRequestTimeout => '等待 OmniVault 响应超时。';
+
+  @override
+  String get omniPoolRequestRejected => 'OmniVault 拒绝了请求。';
+
+  @override
+  String get omniPoolReceiptUnconfirmed => '这批地址的入库结果还未确认。重试时会先查询同一批次是否已入库。';
+
+  @override
+  String omniPoolRequestId(String id) {
+    return '请求 ID $id';
+  }
+
+  @override
+  String get omniPoolBackupVerified => '本地加密备份已保存并验证。';
+
+  @override
+  String omniPoolGenerated(int count, String chain) {
+    return '已生成 $count 个 $chain 公开地址。';
+  }
+
+  @override
+  String get omniPoolViewBatchAddresses => '查看地址';
+
+  @override
+  String omniPoolBatchAddressCount(int count) {
+    return '$count 个地址';
+  }
+
+  @override
+  String get omniPoolBatchReadError => '无法读取此本地批次的公开地址。';
+
+  @override
+  String omniPoolBatchId(String id) {
+    return '批次 ID $id';
   }
 
   @override
@@ -3930,7 +3985,62 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String omniPoolUploadResult(int uploaded, int total) {
-    return '已上傳 $uploaded/$total 個批次。';
+    return '已確認上傳 $uploaded/$total 個批次。';
+  }
+
+  @override
+  String get omniPoolCheckLocalBatch => '檢查本機批次與備份';
+
+  @override
+  String get omniPoolCheckRemoteBatch => '查詢批次是否已入庫';
+
+  @override
+  String get omniPoolSendBatch => '傳送公開地址並等待入庫回執';
+
+  @override
+  String get omniPoolSaveReceipt => '在本機記錄上傳確認';
+
+  @override
+  String omniPoolStepFailed(String step) {
+    return '失敗步驟 · $step';
+  }
+
+  @override
+  String get omniPoolRequestTimeout => '等待 OmniVault 回應逾時。';
+
+  @override
+  String get omniPoolRequestRejected => 'OmniVault 拒絕了請求。';
+
+  @override
+  String get omniPoolReceiptUnconfirmed => '這批地址的入庫結果尚未確認。重試時會先查詢同一批次是否已入庫。';
+
+  @override
+  String omniPoolRequestId(String id) {
+    return '請求 ID $id';
+  }
+
+  @override
+  String get omniPoolBackupVerified => '本機加密備份已儲存並驗證。';
+
+  @override
+  String omniPoolGenerated(int count, String chain) {
+    return '已產生 $count 個 $chain 公開地址。';
+  }
+
+  @override
+  String get omniPoolViewBatchAddresses => '查看地址';
+
+  @override
+  String omniPoolBatchAddressCount(int count) {
+    return '$count 個地址';
+  }
+
+  @override
+  String get omniPoolBatchReadError => '無法讀取此本機批次的公開地址。';
+
+  @override
+  String omniPoolBatchId(String id) {
+    return '批次 ID $id';
   }
 
   @override
