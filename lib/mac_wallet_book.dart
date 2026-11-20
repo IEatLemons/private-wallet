@@ -62,6 +62,14 @@ extension MacWalletBook on WalletVault {
     try {
       return await _database!.invokeMethod<T>(method, arguments);
     } on PlatformException catch (error) {
+      if (method == 'pool.exportMnemonic' &&
+          const {
+            'seed_auth_cancelled',
+            'seed_auth_failed',
+            'seed_auth_unavailable',
+          }.contains(error.code)) {
+        throw AddressPoolException(error.code);
+      }
       throw WalletInputException(switch (error.code) {
         'wallet_keychain' =>
           MessageCode.msgCannotAccessSecureDeviceStorageCheckThatKeychain,

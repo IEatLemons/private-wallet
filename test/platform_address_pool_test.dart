@@ -92,6 +92,10 @@ void _mockPoolNative(FutureOr<Object?> Function(MethodCall) extra) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  Finder section(String label) => find.descendant(
+    of: find.byKey(const ValueKey('omni-platform-sections')),
+    matching: find.text(label),
+  );
 
   test(
     'legacy connection migration, multiple servers and archived duplicates',
@@ -224,7 +228,10 @@ void main() {
       'project switch keeps cached inventory scoped at width $width',
       (tester) async {
         final east = _connection(), west = _connection('https://west.example');
-        final store = MapSecretStore({});
+        final store = MapSecretStore({
+          if (width < 760)
+            WalletVault.appPreferencesKey: jsonEncode({'appearance': 'dark'}),
+        });
         final vault = WalletVault(store: store, useMacWalletDatabase: true);
         final pendingEast = Completer<http.Response>();
         var requestCount = 0;
@@ -311,18 +318,22 @@ void main() {
         expect(requestCount, 2);
         Finder platform(OmniPoolConnection c) =>
             find.byKey(ValueKey(('omni-platform-entry', c.service, 'shop')));
+        Finder bscStock(String value) => find.descendant(
+          of: find.byKey(const ValueKey(('omni-chain-metric', 'bsc'))),
+          matching: find.text(value),
+        );
         await tap(tester, platform(east));
         expect(find.text('East / Platform shop'), findsOneWidget);
-        expect(find.textContaining('可用 91'), findsOneWidget);
+        expect(bscStock('91'), findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         await tap(tester, platform(west));
         expect(find.text('West / Platform shop'), findsOneWidget);
-        expect(find.textContaining('可用 82'), findsOneWidget);
+        expect(bscStock('82'), findsOneWidget);
         pendingEast.complete(_platformReply([], status: 403));
         await tester.pumpAndSettle();
         expect(find.text('West / Platform shop'), findsOneWidget);
-        expect(find.textContaining('可用 91'), findsNothing);
+        expect(bscStock('91'), findsNothing);
         await tap(tester, find.byType(BackButton));
         expect(platform(east), findsNothing);
         revokeWest = true;
@@ -333,6 +344,134 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'platform phrase export requires verification for each selected phrase',
+    (tester) async {
+      final connection = _connection();
+      final vault = WalletVault(
+        store: MapSecretStore({}),
+        useMacWalletDatabase: true,
+      );
+      final active = 'a' * 48, historical = 'b' * 48;
+      final verificationAttempts = <String>[];
+      final copies = <String>[];
+      String? authenticationError;
+      int summaries = 0, requests = 0;
+      _mockPoolNative((call) {
+        switch (call.method) {
+          case 'needsMigration':
+            return false;
+          case 'summary':
+            return {'groups_count': 0, 'accounts_count': 0};
+          case 'initialNetwork' || 'pool.snapshot':
+            return null;
+          case 'pool.hasSeed':
+            return true;
+          case 'pool.list':
+            return [];
+          case 'pool.seedSummaries' || 'pool.exportMnemonic':
+            final args = (call.arguments as Map).cast<String, Object?>();
+            expect(args['service'], connection.service);
+            expect(args['platform'], 'shop');
+            if (call.method == 'pool.seedSummaries') {
+              summaries++;
+              return [
+                {'id': active, 'active': 1, 'bsc_next': 0, 'tron_next': 0},
+                {
+                  'id': historical,
+                  'active': 0,
+                  'bsc_next': 100,
+                  'tron_next': 150,
+                },
+              ];
+            }
+            expect(args['authentication_reason'], '显示平台助记词');
+            verificationAttempts.add(args['seed_id'] as String);
+            if (authenticationError case final code?) {
+              throw PlatformException(code: code);
+            }
+            return _phrase;
+          default:
+            throw StateError(call.method);
+        }
+      });
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copies.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final pools = OmniAddressPools(
+        vault,
+        clientFactory: () => MockClient((request) async {
+          requests++;
+          expect(request.url.pathSegments.last, 'platforms');
+          return _platformReply(['shop']);
+        }),
+      );
+      await pools.addProject('Test', connection);
+      await start(tester, vault, RpcFixture(), omniAddressPools: pools);
+      pools.maintenance.stop();
+      await tap(tester, find.text('OmniVault 地址库'));
+      await tap(
+        tester,
+        find.byKey(
+          ValueKey(('omni-platform-entry', connection.service, 'shop')),
+        ),
+      );
+      final before = requests;
+      final export = find.text('导出平台助记词');
+      expect(export, findsNothing);
+      await tap(tester, section('操作'));
+      expect(summaries, 0);
+      await tap(tester, export);
+      expect(summaries, 1);
+      expect(verificationAttempts, isEmpty);
+      await tap(tester, find.text('关闭'));
+      expect(verificationAttempts, isEmpty);
+
+      await tap(tester, export);
+      await tap(tester, find.textContaining('当前 · '));
+      await tap(tester, find.textContaining('历史 · ').last);
+      expect(verificationAttempts, isEmpty);
+      final verify = find.text('验证身份并显示');
+      for (final (code, message) in [
+        ('seed_auth_cancelled', null),
+        ('seed_auth_failed', '身份验证未通过，请重试。'),
+        ('seed_auth_unavailable', '当前无法进行 macOS 身份验证。'),
+      ]) {
+        authenticationError = code;
+        await tap(tester, verify);
+        expect(verificationAttempts.last, historical);
+        expect(find.textContaining('12. about'), findsNothing);
+        expect(find.text('复制助记词'), findsNothing);
+        if (message != null) expect(find.text(message), findsOneWidget);
+      }
+      authenticationError = null;
+      await tap(tester, verify);
+      expect(verificationAttempts, List.filled(4, historical));
+      expect(find.textContaining('12. about'), findsOneWidget);
+      expect(copies, isEmpty);
+      await tap(tester, find.text('复制助记词'));
+      expect(copies, [_phrase]);
+      expect(find.text('助记词已复制'), findsOneWidget);
+      await tap(tester, find.textContaining('历史 · '));
+      await tap(tester, find.textContaining('当前 · ').last);
+      expect(find.textContaining('12. about'), findsNothing);
+      expect(find.text('复制助记词'), findsNothing);
+      await tap(tester, verify);
+      expect(verificationAttempts, [...List.filled(4, historical), active]);
+      expect(find.textContaining('12. about'), findsOneWidget);
+      await tap(tester, find.text('关闭'));
+      expect(find.textContaining('12. about'), findsNothing);
+      expect(requests, before);
+    },
+  );
 
   testWidgets(
     'upload all sends only public addresses and reconciles a lost receipt',
@@ -363,7 +502,9 @@ void main() {
         'wallet_id': walletId,
       };
       var backupVerified = false;
+      var hideTronReceipt = true;
       var syncs = 0;
+      String? savedSnapshot;
       final attempts = <String>[];
       final accepted = <String, Map<String, Object?>>{};
       final logRuns = <Map<String, Object?>>[];
@@ -379,7 +520,12 @@ void main() {
             return false;
           case 'summary':
             return {'groups_count': 0, 'accounts_count': 0};
-          case 'initialNetwork' || 'pool.snapshot' || 'pool.saveSnapshot':
+          case 'initialNetwork':
+            return null;
+          case 'pool.snapshot':
+            return savedSnapshot;
+          case 'pool.saveSnapshot':
+            savedSnapshot = args['payload'] as String;
             return null;
           case 'pool.hasSeed':
             return true;
@@ -475,7 +621,10 @@ void main() {
           switch (route) {
             case 'batches':
               if (request.method == 'GET') {
-                final stored = accepted[request.url.queryParameters['id']];
+                final id = request.url.queryParameters['id'];
+                final stored = id == tron && hideTronReceipt
+                    ? null
+                    : accepted[id];
                 return stored == null
                     ? reply({'error': 'BATCH_NOT_FOUND'}, 404)
                     : reply(stored);
@@ -489,7 +638,7 @@ void main() {
               });
               accepted[id] = payload;
               attempts.add(id);
-              if (id == tron) {
+              if (id == bsc || id == tron) {
                 throw TimeoutException('Synthetic transport exception');
               }
               return reply({'id': id});
@@ -507,7 +656,37 @@ void main() {
                 ],
               });
             case 'addresses':
-              return reply({'addresses': [], 'next': ''});
+              final query = request.url.queryParameters;
+              final after = query['after'];
+              if (query['chain'] == 'tron') {
+                expect(after, isNull);
+                return reply({
+                  'addresses': [
+                    {
+                      'chain': 'tron',
+                      'address': addresses[tron],
+                      'state': 'allocated',
+                      'kind': 'collection_order',
+                      'owner': 'fixture-order',
+                      'batch_id': 'fixture-tron-batch',
+                      'platform': 'shop',
+                    },
+                  ],
+                  'next': '',
+                });
+              }
+              final first = '0x${'0' * 39}1';
+              if (after != null) expect(after, first);
+              return reply({
+                'addresses': [
+                  {
+                    'chain': 'bsc',
+                    'address': after == null ? first : '0x${'0' * 39}2',
+                    'state': 'available',
+                  },
+                ],
+                'next': after == null ? first : '',
+              });
             default:
               throw StateError(route);
           }
@@ -515,6 +694,7 @@ void main() {
       );
       await pools.addProject('Test', connection);
       await start(tester, vault, RpcFixture(), omniAddressPools: pools);
+      pools.maintenance.stop();
       await tap(tester, find.text('OmniVault 地址库'));
       await tap(
         tester,
@@ -523,18 +703,70 @@ void main() {
         ),
       );
       final uploadAll = find.textContaining('上传全部待上传批次');
+      expect(find.text('同步日志'), findsOneWidget);
+      expect(find.text('本地批次'), findsOneWidget);
+      expect(find.text('保存本地加密备份'), findsNothing);
+      expect(find.text('立即检查'), findsNothing);
+      expect(find.text('同步库存和地址'), findsNothing);
+      await tap(tester, section('操作'));
+      expect(find.text('同步日志'), findsNothing);
+      expect(find.text('本地批次'), findsNothing);
+      expect(find.text('生成地址'), findsOneWidget);
+      expect(find.text('立即检查'), findsOneWidget);
       expect(find.textContaining('上传仅发送公开地址'), findsOneWidget);
       expect(find.text('保存本地加密备份'), findsOneWidget);
       expect(uploadAll, findsNothing);
       backupVerified = true;
       await tap(tester, find.text('同步库存和地址'));
       expect(syncs, 1);
+      expect(find.text('库存和地址已同步。'), findsOneWidget);
       expect(find.text('上传全部待上传批次（2）'), findsOneWidget);
-      await tap(tester, find.text('本地批次'));
-      final bscBatch = find.widgetWithText(
-        ListTile,
-        'BSC · 1 个地址 · ${bsc.substring(0, 12)}',
+      await tap(tester, section('查看'));
+      expect(uploadAll, findsNothing);
+      final tronMetric = find.byKey(
+        const ValueKey(('omni-chain-metric', 'tron')),
       );
+      await tap(tester, tronMetric);
+      final tronRow = find.byKey(
+        ValueKey(('omni-address-row', 'TRON', addresses[tron]!)),
+      );
+      final bscRow = find.byKey(
+        ValueKey(('omni-address-row', 'BSC', '0x${'0' * 39}1')),
+      );
+      expect(tronRow, findsOneWidget);
+      expect(bscRow, findsNothing);
+      await tap(tester, tronMetric);
+      expect(bscRow, findsOneWidget);
+      final search = find.byKey(const ValueKey('omni-address-search'));
+      await tester.enterText(search, 'fixture-tron-batch');
+      await tester.pumpAndSettle();
+      await tap(tester, section('操作'));
+      expect(search, findsNothing);
+      await tap(tester, section('查看'));
+      expect(tronRow, findsOneWidget);
+      expect(bscRow, findsNothing);
+      tester.view.physicalSize = const Size(390, 800);
+      await tester.pumpAndSettle();
+      await tap(tester, section('操作'));
+      expect(find.text('备份与助记词'), findsOneWidget);
+      expect(tronRow, findsNothing);
+      await tap(tester, section('查看'));
+      await tap(tester, tronRow);
+      expect(find.text('批次 ID fixture-tron-batch'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(1200, 800);
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('清空搜索'));
+      expect(bscRow, findsOneWidget);
+      await tap(tester, find.text('本地批次'));
+      final bscBatch = find.byKey(ValueKey(('omni-batch-row', bsc)));
+      expect(find.text('上传'), findsNothing);
+      await tap(tester, find.byTooltip('下一页'));
+      await tap(tester, section('操作'));
+      await tap(tester, section('查看'));
+      expect(find.text('第 21–22 条，共 22 条'), findsOneWidget);
+      await tap(tester, find.byTooltip('上一页'));
       await tap(
         tester,
         find.descendant(of: bscBatch, matching: find.text('查看地址')),
@@ -545,10 +777,18 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
+      await tap(tester, section('操作'));
+      await tap(tester, find.text('逐个上传批次'));
+      final bscUpload = find.byKey(ValueKey(('omni-upload-row', bsc)));
+      expect(
+        find.descendant(of: bscUpload, matching: find.text('上传')),
+        findsOneWidget,
+      );
+      expect(find.text('查看地址'), findsNothing);
       await tap(tester, uploadAll);
       expect(attempts, [bsc, tron]);
       expect(find.text('已确认上传 1/2 个批次。'), findsOneWidget);
-      expect(find.text('失败步骤 · 发送公开地址并等待入库回执'), findsOneWidget);
+      expect(find.text('失败步骤 · 核对原批次是否已入库'), findsOneWidget);
       expect(find.text('等待 OmniVault 响应超时。'), findsOneWidget);
       expect(
         find.text('TRON · 1 个地址 · ${tron.substring(0, 12)}'),
@@ -562,6 +802,7 @@ void main() {
       expect(find.text('上传全部待上传批次（1）'), findsOneWidget);
       expect(syncs, 1);
 
+      hideTronReceipt = false;
       await tap(tester, uploadAll);
       expect(attempts, [bsc, tron]);
       expect(uploaded, containsAll([bsc, tron]));
@@ -580,16 +821,22 @@ void main() {
           .toList();
       expect(responses.first['http_status'], 404);
       expect(responses.first['error_code'], 'batch_missing');
-      expect(responses.last['method'], 'POST');
-      expect(responses.last['request_id'], isA<String>());
-      expect(responses.last['elapsed_ms'], isA<int>());
-      expect(responses.last['error_code'], 'timeout');
+      final post = responses.singleWhere((event) => event['method'] == 'POST');
+      expect(post['request_id'], isA<String>());
+      expect(post['elapsed_ms'], isA<int>());
+      expect(post['timeout_ms'], 90000);
+      expect(post['error_code'], 'timeout');
+      expect(responses.last['method'], 'GET');
+      expect(responses.last['request_id'], isNot(post['request_id']));
       final allLogText = logEvents.values.expand((events) => events).join('\n');
       expect(allLogText, isNot(contains(_phrase)));
       expect(allLogText, isNot(contains('synthetic-private-key-marker')));
       expect(allLogText, isNot(contains(addresses[tron]!)));
       expect(allLogText, isNot(contains('X-Vault-Signature')));
 
+      await tap(tester, section('查看'));
+      expect(find.text('本地批次'), findsOneWidget);
+      expect(find.byKey(ValueKey(('omni-batch-row', bsc))), findsOneWidget);
       await tap(tester, find.text('同步日志'));
       expect(find.text('同步库存和地址 · 成功'), findsWidgets);
       await tap(tester, find.text('上传 · 失败'));
@@ -659,6 +906,8 @@ void main() {
     const contents = '{"platforms":[]}';
     final observed = <String>[];
     var valid = true;
+    var status = 200;
+    var responseBody = contents;
     final client = OmniPoolClient(
       connection,
       deviceKey: 'device-key',
@@ -677,8 +926,8 @@ void main() {
         expect(request.followRedirects, isFalse);
         expect(request.headers['X-Vault-Signature'], 'AQID');
         return http.Response(
-          contents,
-          200,
+          responseBody,
+          status,
           headers: {'x-vault-signature': 'Cg=='},
         );
       }),
@@ -723,6 +972,74 @@ void main() {
             .having((e) => e.requestId, 'requestId', id),
       ),
     );
+    status = 400;
+    responseBody = '{"error":"address already in inventory"}';
+    await expectLater(
+      client.request('POST', 'batches', payload: {'id': 'fixture'}),
+      throwsA(
+        isA<AddressPoolException>().having((e) => e.code, 'code', 'signature'),
+      ),
+    );
+    valid = true;
+    await expectLater(
+      client.request('POST', 'batches', payload: {'id': 'fixture'}),
+      throwsA(
+        isA<AddressPoolException>().having(
+          (e) => e.code,
+          'code',
+          'address_in_inventory',
+        ),
+      ),
+    );
+  });
+
+  test('temporary read failures retry with a fresh request ID', () async {
+    final ids = <String>[];
+    final client = OmniPoolClient(
+      _connection(),
+      deviceKey: 'device-key',
+      sign: (_) async => Uint8List(1),
+      verify: (_, _, _) async => true,
+      client: MockClient((request) async {
+        ids.add(request.headers['X-Vault-Request']!);
+        return ids.length == 1
+            ? http.Response('gateway unavailable', 503)
+            : _platformReply(['shop']);
+      }),
+    );
+    addTearDown(client.close);
+    final result = await client.read('platforms');
+    expect((result['platforms'] as List).single['code'], 'shop');
+    expect(ids.toSet(), hasLength(2));
+  });
+
+  testWidgets('a valid upload receipt can arrive after 35 seconds', (
+    tester,
+  ) async {
+    final client = OmniPoolClient(
+      _connection(),
+      deviceKey: 'device-key',
+      sign: (_) async => Uint8List(1),
+      verify: (_, _, _) async => true,
+      client: MockClient((request) async {
+        await Future<void>.delayed(const Duration(seconds: 35));
+        return http.Response(
+          '{"id":"fixture"}',
+          200,
+          headers: {'x-vault-signature': 'Cg=='},
+        );
+      }),
+    );
+    addTearDown(client.close);
+    final receipt = client.request(
+      'POST',
+      'batches',
+      payload: {'id': 'fixture'},
+    );
+    final checked = expectLater(receipt, completion({'id': 'fixture'}));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 35));
+    await checked;
   });
 
   test(
@@ -776,7 +1093,9 @@ void main() {
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      final pools = OmniAddressPools(WalletVault(useMacWalletDatabase: true));
+      final pools = OmniAddressPools(
+        WalletVault(store: MapSecretStore({}), useMacWalletDatabase: true),
+      );
       await pools.initialize(connection, 'shop', _phrase);
       await expectLater(
         pools.generate(connection, 'shop', 'bsc', 1),

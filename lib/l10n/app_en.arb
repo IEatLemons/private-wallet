@@ -851,7 +851,13 @@
   "omniImportTitle": "Preview OmniVault import",
   "omniImportResult": "OmniVault import results",
   "omniReading": "Checking {count} rows…",
-  "@omniReading": {"placeholders": {"count": {"type": "int"}}},
+  "@omniReading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniConfirm": "Confirm import",
   "omniNewWallet": "New wallets",
   "omniAliasesAdded": "New aliases",
@@ -861,14 +867,26 @@
   "omniAllRows": "All rows",
   "omniNoRows": "No rows in this category",
   "omniLine": "Line {line}",
-  "@omniLine": {"placeholders": {"line": {"type": "int"}}},
+  "@omniLine": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
   "omniPreviousPage": "Previous page",
   "omniNextPage": "Next page",
   "omniWalletAliases": "Wallet aliases",
   "omniHeader": "The OmniVault CSV must include all seven required columns without duplicate headers.",
   "omniInvalidEncoding": "The file must use UTF-8 encoding.",
   "omniMalformedCsv": "Invalid CSV quoting at line {line}.",
-  "@omniMalformedCsv": {"placeholders": {"line": {"type": "int"}}},
+  "@omniMalformedCsv": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
   "omniColumnCount": "The number of columns does not match the header.",
   "omniInvalidStatus": "Unrecognized private-key export status.",
   "omniInvalidIdentity": "Platform and UID must each contain 1–256 characters without control characters.",
@@ -897,7 +915,11 @@
   "walletBalancesTitle": "All wallet balances",
   "walletBalancesStarted": "Scan started {time}",
   "@walletBalancesStarted": {
-    "placeholders": {"time": {"type": "String"}}
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
   },
   "walletBalancesChecking": "Checking",
   "walletBalancesPaused": "Paused",
@@ -990,6 +1012,19 @@
   "omniPoolNoPlatforms": "This device has no platform grants.",
   "omniPoolRefreshPlatforms": "Refresh platforms",
   "omniPoolCreate": "Create platform recovery phrase",
+  "omniPoolExportMnemonic": "Export platform recovery phrase",
+  "omniPoolExportHelp": "Anyone with this phrase can control the addresses it generated. Keep it offline.",
+  "omniPoolSeedLabel": "Recovery phrase",
+  "omniPoolActiveSeed": "Active",
+  "omniPoolHistoricalSeed": "Historical",
+  "omniPoolRevealMnemonic": "Verify and show phrase",
+  "omniPoolExportAuthReason": "Show the platform recovery phrase",
+  "omniPoolExportAuthFailed": "Identity verification failed. Try again.",
+  "omniPoolExportAuthUnavailable": "macOS identity verification is currently unavailable.",
+  "omniPoolCopyMnemonic": "Copy recovery phrase",
+  "omniPoolSeedCopied": "Recovery phrase copied",
+  "omniPoolExportError": "Could not read the platform recovery phrase.",
+  "omniPoolCopySeedError": "Could not copy the recovery phrase.",
   "omniPoolWriteWords": "Keep these words offline and enter words 3 and 18 to continue.",
   "omniPoolWord": "Word {index}",
   "omniPoolCount": "Count (1–1,000)",
@@ -997,31 +1032,95 @@
   "omniPoolUpload": "Upload",
   "omniPoolUploadPublicHelp": "Upload sends only public addresses and their inventory identifiers. Your private keys and recovery phrases stay on this device.",
   "omniPoolUploadAll": "Upload all ready batches ({count})",
-  "@omniPoolUploadAll": {"placeholders": {"count": {"type": "int"}}},
+  "@omniPoolUploadAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolUploadProgress": "Uploading batches ({uploaded}/{total})…",
-  "@omniPoolUploadProgress": {"placeholders": {"uploaded": {"type": "int"}, "total": {"type": "int"}}},
+  "@omniPoolUploadProgress": {
+    "placeholders": {
+      "uploaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolUploadResult": "Upload confirmed for {uploaded} of {total} batches.",
-  "@omniPoolUploadResult": {"placeholders": {"uploaded": {"type": "int"}, "total": {"type": "int"}}},
+  "@omniPoolUploadResult": {
+    "placeholders": {
+      "uploaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolCheckLocalBatch": "Check local batch and backup",
   "omniPoolCheckRemoteBatch": "Check whether OmniVault already has the batch",
   "omniPoolSendBatch": "Send public addresses and wait for confirmation",
   "omniPoolSaveReceipt": "Save the upload confirmation locally",
   "omniPoolStepFailed": "Failed step · {step}",
-  "@omniPoolStepFailed": {"placeholders": {"step": {"type": "String"}}},
+  "@omniPoolStepFailed": {
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolRequestTimeout": "Timed out waiting for a response from OmniVault.",
   "omniPoolRequestRejected": "OmniVault rejected the request.",
+  "omniPoolRecheckReceipt": "Check whether OmniVault received the batch",
+  "omniPoolBatchConflict": "OmniVault already has a batch with this ID and different contents.",
+  "omniPoolAddressReserved": "An address in this batch is already reserved by OmniVault.",
+  "omniPoolAddressIssued": "An address in this batch has already been issued by OmniVault.",
+  "omniPoolAddressInInventory": "An address in this batch is already in OmniVault inventory.",
+  "omniPoolInvalidBatch": "OmniVault rejected the batch format. Check the batch ID, chain, addresses and wallet identifiers.",
+  "omniPoolReplayError": "OmniVault reported a duplicate request ID or unavailable replay protection.",
   "omniPoolReceiptUnconfirmed": "Batch receipt unconfirmed. Retrying checks whether this batch is already in inventory first.",
   "omniPoolRequestId": "Request ID {id}",
-  "@omniPoolRequestId": {"placeholders": {"id": {"type": "String"}}},
+  "@omniPoolRequestId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolBackupVerified": "The local encrypted backup was saved and verified.",
   "omniPoolGenerated": "Generated {count} public addresses on {chain}.",
-  "@omniPoolGenerated": {"placeholders": {"count": {"type": "int"}, "chain": {"type": "String"}}},
+  "@omniPoolGenerated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "chain": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolViewBatchAddresses": "View addresses",
   "omniPoolBatchAddressCount": "{count, plural, one{1 address} other{{count} addresses}}",
-  "@omniPoolBatchAddressCount": {"placeholders": {"count": {"type": "int"}}},
+  "@omniPoolBatchAddressCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolBatchReadError": "Could not read the public addresses in this local batch.",
   "omniPoolBatchId": "Batch ID {id}",
-  "@omniPoolBatchId": {"placeholders": {"id": {"type": "String"}}},
+  "@omniPoolBatchId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolUploaded": "Uploaded",
   "omniPoolReady": "Ready to upload",
   "omniPoolBatches": "Local batches",
@@ -1041,9 +1140,24 @@
   "omniPoolLogBatchMissing": "Batch was not yet in inventory",
   "omniPoolLogRequest": "Request",
   "omniPoolLogPage": "Address page {page} · {count} addresses",
-  "@omniPoolLogPage": {"placeholders": {"page": {"type": "int"}, "count": {"type": "int"}}},
+  "@omniPoolLogPage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolLogSnapshot": "Saved local inventory snapshot · {count} addresses",
-  "@omniPoolLogSnapshot": {"placeholders": {"count": {"type": "int"}}},
+  "@omniPoolLogSnapshot": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolLogCopy": "Copy log",
   "omniPoolLogCopied": "Log copied",
   "omniPoolAvailable": "Available",
@@ -1070,7 +1184,44 @@
   "omniPoolChain": "Chain",
   "omniPoolAddresses": "Addresses",
   "omniPoolAllChains": "All chains",
-  "omniPoolSearchAddress": "Search address, UID or order",
+  "omniDashboardNotSynced": "Inventory not synced yet",
+  "omniDashboardAuthorized": "Device authorized",
+  "omniDashboardLowStock": "Low inventory",
+  "omniDashboardBatchOverview": "Batch overview",
+  "omniDashboardBatchUnit": "Local batches",
+  "omniDashboardNeedsBackup": "Awaiting backup",
+  "omniDashboardBatchActions": "Manual generation",
+  "omniDashboardViewTab": "View",
+  "omniDashboardOperationsTab": "Operations",
+  "omniDashboardBackupActions": "Backup and recovery phrases",
+  "omniDashboardSyncActions": "Sync and upload",
+  "omniDashboardSyncComplete": "Inventory and addresses synced.",
+  "omniDashboardOperationStatus": "Operation status",
+  "omniDashboardUploadQueue": "Upload individual batches",
+  "omniDashboardBatchDetails": "Details",
+  "omniDashboardCount": "Quantity",
+  "omniDashboardBatchId": "Batch ID",
+  "omniDashboardAddress": "Public address",
+  "omniDashboardOwner": "Assigned to",
+  "omniDashboardStatus": "Status",
+  "omniDashboardActions": "Actions",
+  "omniDashboardCopyAddress": "Copy address",
+  "omniDashboardClearSearch": "Clear search",
+  "omniDashboardRange": "{from}–{to} of {total}",
+  "@omniDashboardRange": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "omniPoolSearchAddress": "Search address, UID, order or batch",
   "invalidDerivationPath": "Enter a full path such as m/44'/60'/0'/0/1. Each index must be between 0 and 2147483647, with at most 255 levels.",
   "duplicateDerivationPath": "An account in this wallet already uses one of these derivation paths. Choose unused paths for both chains.",
   "derivedAccountHint": "Enter the full derivation path for each chain. EVM networks share the EVM path. The new account will use these paths to derive addresses and sign transactions.",
@@ -1144,5 +1295,19 @@
   "recoveryInvalidTarget": "Invalid target address. Check the full address.",
   "recoveryInvalidRange": "Invalid range or load setting. Indices must be between 0 and 2147483647.",
   "recoveryInvalidPath": "Invalid base path. Use a full path such as m/44'/60'/0'/0.",
-  "recoverySavedHint": "Select a paused task to resume. Start a new task when changing search inputs; previous tasks and matches are retained."
+  "recoverySavedHint": "Select a paused task to resume. Start a new task when changing search inputs; previous tasks and matches are retained.",
+  "omniAutoTitle": "Health checks and automatic refill",
+  "omniAutoDescription": "Check server policies on a schedule. When enabled, generate locally, verify an encrypted backup, then upload public addresses. Checks continue while the app is running.",
+  "omniAutoKeychain": "Only a derived backup encryption key is kept in this device’s secure storage. Your backup password is not saved. Keep the password to restore backups on another device.",
+  "omniAutoMonitoring": "Health monitoring only",
+  "omniAutoEnabled": "Automatic refill enabled",
+  "omniAutoReady": "Wallet ready",
+  "omniAutoUnsupported": "Update OmniVault to enable health and refill APIs.",
+  "omniAutoFailed": "Health/refill check failed. Review the sync logs and backup folder.",
+  "omniAutoLastCheck": "Last check",
+  "omniAutoDirectory": "Automatic backup folder",
+  "omniAutoConfigure": "Enable automatic refill",
+  "omniAutoDisable": "Disable automatic refill",
+  "omniAutoCheck": "Check now",
+  "omniAutoAbandoned": "Task ended"
 }

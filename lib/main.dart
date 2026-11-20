@@ -33,7 +33,9 @@ part 'ui/wallet_manager.dart';
 part 'ui/wallet_management.dart';
 part 'ui/omnivault_import.dart';
 part 'ui/platform_address_pool.dart';
+part 'ui/omni_pool_dashboard.dart';
 part 'ui/omni_pool_sync_log.dart';
+part 'ui/omni_pool_maintenance.dart';
 part 'ui/address_recovery.dart';
 part 'ui/transfers.dart';
 part 'ui/stablecoins.dart';
@@ -433,8 +435,12 @@ class _WalletShellState extends State<WalletShell> {
     super.initState();
     vault = widget.vault ?? WalletVault();
     addressRecovery = AddressRecoveryController(vault);
+    _omniAddressPools.maintenance.start();
     _recoveryLifecycle = AppLifecycleListener(
+      onResume: () => _omniAddressPools.maintenance.start(),
+      onDetach: () => _omniAddressPools.maintenance.stop(),
       onExitRequested: () async {
+        _omniAddressPools.maintenance.stop();
         await addressRecovery.pause();
         return AppExitResponse.exit;
       },
@@ -450,6 +456,7 @@ class _WalletShellState extends State<WalletShell> {
   @override
   void dispose() {
     _recoveryLifecycle.dispose();
+    _omniAddressPools.maintenance.stop();
     addressRecovery.dispose();
     _walletBalanceScan?.dispose();
     clearDiscovery();

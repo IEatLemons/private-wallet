@@ -1964,6 +1964,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolCreate => 'Create platform recovery phrase';
 
   @override
+  String get omniPoolExportMnemonic => 'Export platform recovery phrase';
+
+  @override
+  String get omniPoolExportHelp =>
+      'Anyone with this phrase can control the addresses it generated. Keep it offline.';
+
+  @override
+  String get omniPoolSeedLabel => 'Recovery phrase';
+
+  @override
+  String get omniPoolActiveSeed => 'Active';
+
+  @override
+  String get omniPoolHistoricalSeed => 'Historical';
+
+  @override
+  String get omniPoolRevealMnemonic => 'Verify and show phrase';
+
+  @override
+  String get omniPoolExportAuthReason => 'Show the platform recovery phrase';
+
+  @override
+  String get omniPoolExportAuthFailed =>
+      'Identity verification failed. Try again.';
+
+  @override
+  String get omniPoolExportAuthUnavailable =>
+      'macOS identity verification is currently unavailable.';
+
+  @override
+  String get omniPoolCopyMnemonic => 'Copy recovery phrase';
+
+  @override
+  String get omniPoolSeedCopied => 'Recovery phrase copied';
+
+  @override
+  String get omniPoolExportError =>
+      'Could not read the platform recovery phrase.';
+
+  @override
+  String get omniPoolCopySeedError => 'Could not copy the recovery phrase.';
+
+  @override
   String get omniPoolWriteWords =>
       'Keep these words offline and enter words 3 and 18 to continue.';
 
@@ -2025,6 +2068,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get omniPoolRequestRejected => 'OmniVault rejected the request.';
+
+  @override
+  String get omniPoolRecheckReceipt =>
+      'Check whether OmniVault received the batch';
+
+  @override
+  String get omniPoolBatchConflict =>
+      'OmniVault already has a batch with this ID and different contents.';
+
+  @override
+  String get omniPoolAddressReserved =>
+      'An address in this batch is already reserved by OmniVault.';
+
+  @override
+  String get omniPoolAddressIssued =>
+      'An address in this batch has already been issued by OmniVault.';
+
+  @override
+  String get omniPoolAddressInInventory =>
+      'An address in this batch is already in OmniVault inventory.';
+
+  @override
+  String get omniPoolInvalidBatch =>
+      'OmniVault rejected the batch format. Check the batch ID, chain, addresses and wallet identifiers.';
+
+  @override
+  String get omniPoolReplayError =>
+      'OmniVault reported a duplicate request ID or unavailable replay protection.';
 
   @override
   String get omniPoolReceiptUnconfirmed =>
@@ -2197,7 +2268,81 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolAllChains => 'All chains';
 
   @override
-  String get omniPoolSearchAddress => 'Search address, UID or order';
+  String get omniDashboardNotSynced => 'Inventory not synced yet';
+
+  @override
+  String get omniDashboardAuthorized => 'Device authorized';
+
+  @override
+  String get omniDashboardLowStock => 'Low inventory';
+
+  @override
+  String get omniDashboardBatchOverview => 'Batch overview';
+
+  @override
+  String get omniDashboardBatchUnit => 'Local batches';
+
+  @override
+  String get omniDashboardNeedsBackup => 'Awaiting backup';
+
+  @override
+  String get omniDashboardBatchActions => 'Manual generation';
+
+  @override
+  String get omniDashboardViewTab => 'View';
+
+  @override
+  String get omniDashboardOperationsTab => 'Operations';
+
+  @override
+  String get omniDashboardBackupActions => 'Backup and recovery phrases';
+
+  @override
+  String get omniDashboardSyncActions => 'Sync and upload';
+
+  @override
+  String get omniDashboardSyncComplete => 'Inventory and addresses synced.';
+
+  @override
+  String get omniDashboardOperationStatus => 'Operation status';
+
+  @override
+  String get omniDashboardUploadQueue => 'Upload individual batches';
+
+  @override
+  String get omniDashboardBatchDetails => 'Details';
+
+  @override
+  String get omniDashboardCount => 'Quantity';
+
+  @override
+  String get omniDashboardBatchId => 'Batch ID';
+
+  @override
+  String get omniDashboardAddress => 'Public address';
+
+  @override
+  String get omniDashboardOwner => 'Assigned to';
+
+  @override
+  String get omniDashboardStatus => 'Status';
+
+  @override
+  String get omniDashboardActions => 'Actions';
+
+  @override
+  String get omniDashboardCopyAddress => 'Copy address';
+
+  @override
+  String get omniDashboardClearSearch => 'Clear search';
+
+  @override
+  String omniDashboardRange(int from, int to, int total) {
+    return '$from–$to of $total';
+  }
+
+  @override
+  String get omniPoolSearchAddress => 'Search address, UID, order or batch';
 
   @override
   String get invalidDerivationPath =>
@@ -2446,4 +2591,50 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get recoverySavedHint =>
       'Select a paused task to resume. Start a new task when changing search inputs; previous tasks and matches are retained.';
+
+  @override
+  String get omniAutoTitle => 'Health checks and automatic refill';
+
+  @override
+  String get omniAutoDescription =>
+      'Check server policies on a schedule. When enabled, generate locally, verify an encrypted backup, then upload public addresses. Checks continue while the app is running.';
+
+  @override
+  String get omniAutoKeychain =>
+      'Only a derived backup encryption key is kept in this device’s secure storage. Your backup password is not saved. Keep the password to restore backups on another device.';
+
+  @override
+  String get omniAutoMonitoring => 'Health monitoring only';
+
+  @override
+  String get omniAutoEnabled => 'Automatic refill enabled';
+
+  @override
+  String get omniAutoReady => 'Wallet ready';
+
+  @override
+  String get omniAutoUnsupported =>
+      'Update OmniVault to enable health and refill APIs.';
+
+  @override
+  String get omniAutoFailed =>
+      'Health/refill check failed. Review the sync logs and backup folder.';
+
+  @override
+  String get omniAutoLastCheck => 'Last check';
+
+  @override
+  String get omniAutoDirectory => 'Automatic backup folder';
+
+  @override
+  String get omniAutoConfigure => 'Enable automatic refill';
+
+  @override
+  String get omniAutoDisable => 'Disable automatic refill';
+
+  @override
+  String get omniAutoCheck => 'Check now';
+
+  @override
+  String get omniAutoAbandoned => 'Task ended';
 }

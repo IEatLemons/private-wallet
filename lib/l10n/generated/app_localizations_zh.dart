@@ -1779,6 +1779,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolCreate => '创建平台助记词';
 
   @override
+  String get omniPoolExportMnemonic => '导出平台助记词';
+
+  @override
+  String get omniPoolExportHelp => '持有助记词即可控制它生成的地址，请离线保管。';
+
+  @override
+  String get omniPoolSeedLabel => '助记词';
+
+  @override
+  String get omniPoolActiveSeed => '当前';
+
+  @override
+  String get omniPoolHistoricalSeed => '历史';
+
+  @override
+  String get omniPoolRevealMnemonic => '验证身份并显示';
+
+  @override
+  String get omniPoolExportAuthReason => '显示平台助记词';
+
+  @override
+  String get omniPoolExportAuthFailed => '身份验证未通过，请重试。';
+
+  @override
+  String get omniPoolExportAuthUnavailable => '当前无法进行 macOS 身份验证。';
+
+  @override
+  String get omniPoolCopyMnemonic => '复制助记词';
+
+  @override
+  String get omniPoolSeedCopied => '助记词已复制';
+
+  @override
+  String get omniPoolExportError => '无法读取平台助记词。';
+
+  @override
+  String get omniPoolCopySeedError => '无法复制助记词。';
+
+  @override
   String get omniPoolWriteWords => '请离线保存这些助记词，并填写第 3 和第 18 个词。';
 
   @override
@@ -1835,6 +1874,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omniPoolRequestRejected => 'OmniVault 拒绝了请求。';
+
+  @override
+  String get omniPoolRecheckReceipt => '核对原批次是否已入库';
+
+  @override
+  String get omniPoolBatchConflict => 'OmniVault 已有同一批次 ID，但内容不同。';
+
+  @override
+  String get omniPoolAddressReserved => '本批次有地址已被 OmniVault 预留。';
+
+  @override
+  String get omniPoolAddressIssued => '本批次有地址已被 OmniVault 分配。';
+
+  @override
+  String get omniPoolAddressInInventory => '本批次有地址已存在于 OmniVault 库存中。';
+
+  @override
+  String get omniPoolInvalidBatch => 'OmniVault 拒绝了批次格式，请核对批次 ID、链、地址和钱包标识。';
+
+  @override
+  String get omniPoolReplayError => 'OmniVault 报告请求 ID 重复，或防重放服务暂不可用。';
 
   @override
   String get omniPoolReceiptUnconfirmed => '这批地址的入库结果还未确认。重试时会先查询同一批次是否已入库。';
@@ -1990,7 +2050,81 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolAllChains => '全部链';
 
   @override
-  String get omniPoolSearchAddress => '搜索地址、UID 或订单';
+  String get omniDashboardNotSynced => '库存尚未同步';
+
+  @override
+  String get omniDashboardAuthorized => '设备已授权';
+
+  @override
+  String get omniDashboardLowStock => '库存偏低';
+
+  @override
+  String get omniDashboardBatchOverview => '批次概览';
+
+  @override
+  String get omniDashboardBatchUnit => '个本地批次';
+
+  @override
+  String get omniDashboardNeedsBackup => '待备份';
+
+  @override
+  String get omniDashboardBatchActions => '手动生成';
+
+  @override
+  String get omniDashboardViewTab => '查看';
+
+  @override
+  String get omniDashboardOperationsTab => '操作';
+
+  @override
+  String get omniDashboardBackupActions => '备份与助记词';
+
+  @override
+  String get omniDashboardSyncActions => '同步与上传';
+
+  @override
+  String get omniDashboardSyncComplete => '库存和地址已同步。';
+
+  @override
+  String get omniDashboardOperationStatus => '操作状态';
+
+  @override
+  String get omniDashboardUploadQueue => '逐个上传批次';
+
+  @override
+  String get omniDashboardBatchDetails => '详情';
+
+  @override
+  String get omniDashboardCount => '数量';
+
+  @override
+  String get omniDashboardBatchId => '批次 ID';
+
+  @override
+  String get omniDashboardAddress => '公开地址';
+
+  @override
+  String get omniDashboardOwner => '分配给';
+
+  @override
+  String get omniDashboardStatus => '状态';
+
+  @override
+  String get omniDashboardActions => '操作';
+
+  @override
+  String get omniDashboardCopyAddress => '复制地址';
+
+  @override
+  String get omniDashboardClearSearch => '清空搜索';
+
+  @override
+  String omniDashboardRange(int from, int to, int total) {
+    return '第 $from–$to 条，共 $total 条';
+  }
+
+  @override
+  String get omniPoolSearchAddress => '搜索地址、UID、订单或批次';
 
   @override
   String get invalidDerivationPath =>
@@ -2217,6 +2351,50 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recoverySavedHint => '暂停后可选择任务继续；修改搜索条件时请开始新任务，原任务和匹配结果会保留。';
+
+  @override
+  String get omniAutoTitle => '健康检查与自动补库';
+
+  @override
+  String get omniAutoDescription =>
+      '按后台策略定期检查；启用后在本地生成地址，验证加密备份后再上传公开地址。应用运行期间持续检查。';
+
+  @override
+  String get omniAutoKeychain =>
+      '仅将自动备份的派生加密密钥保存在本机安全存储中，不保存备份密码。请保留密码，用于在其他设备恢复备份。';
+
+  @override
+  String get omniAutoMonitoring => '仅健康监测';
+
+  @override
+  String get omniAutoEnabled => '自动补库已启用';
+
+  @override
+  String get omniAutoReady => '钱包可用';
+
+  @override
+  String get omniAutoUnsupported => '请升级 OmniVault 服务端以启用健康与补库接口。';
+
+  @override
+  String get omniAutoFailed => '健康或补库检查失败，请查看同步日志和备份目录。';
+
+  @override
+  String get omniAutoLastCheck => '最近检查';
+
+  @override
+  String get omniAutoDirectory => '自动备份目录';
+
+  @override
+  String get omniAutoConfigure => '启用自动补库';
+
+  @override
+  String get omniAutoDisable => '关闭自动补库';
+
+  @override
+  String get omniAutoCheck => '立即检查';
+
+  @override
+  String get omniAutoAbandoned => '任务已终止';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3994,6 +4172,45 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniPoolCreate => '建立平台助記詞';
 
   @override
+  String get omniPoolExportMnemonic => '匯出平台助記詞';
+
+  @override
+  String get omniPoolExportHelp => '持有助記詞即可控制它產生的地址，請離線保管。';
+
+  @override
+  String get omniPoolSeedLabel => '助記詞';
+
+  @override
+  String get omniPoolActiveSeed => '目前';
+
+  @override
+  String get omniPoolHistoricalSeed => '歷史';
+
+  @override
+  String get omniPoolRevealMnemonic => '驗證身分並顯示';
+
+  @override
+  String get omniPoolExportAuthReason => '顯示平台助記詞';
+
+  @override
+  String get omniPoolExportAuthFailed => '身分驗證未通過，請重試。';
+
+  @override
+  String get omniPoolExportAuthUnavailable => '目前無法進行 macOS 身分驗證。';
+
+  @override
+  String get omniPoolCopyMnemonic => '複製助記詞';
+
+  @override
+  String get omniPoolSeedCopied => '助記詞已複製';
+
+  @override
+  String get omniPoolExportError => '無法讀取平台助記詞。';
+
+  @override
+  String get omniPoolCopySeedError => '無法複製助記詞。';
+
+  @override
   String get omniPoolWriteWords => '請離線保存這些助記詞，並填寫第 3 和第 18 個詞。';
 
   @override
@@ -4050,6 +4267,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniPoolRequestRejected => 'OmniVault 拒絕了請求。';
+
+  @override
+  String get omniPoolRecheckReceipt => '核對原批次是否已入庫';
+
+  @override
+  String get omniPoolBatchConflict => 'OmniVault 已有相同的批次 ID，但內容不同。';
+
+  @override
+  String get omniPoolAddressReserved => '本批次有地址已被 OmniVault 預留。';
+
+  @override
+  String get omniPoolAddressIssued => '本批次有地址已被 OmniVault 分配。';
+
+  @override
+  String get omniPoolAddressInInventory => '本批次有地址已存在於 OmniVault 庫存中。';
+
+  @override
+  String get omniPoolInvalidBatch => 'OmniVault 拒絕了批次格式，請核對批次 ID、鏈、地址和錢包識別碼。';
+
+  @override
+  String get omniPoolReplayError => 'OmniVault 回報請求 ID 重複，或防重放服務暫不可用。';
 
   @override
   String get omniPoolReceiptUnconfirmed => '這批地址的入庫結果尚未確認。重試時會先查詢同一批次是否已入庫。';
@@ -4205,7 +4443,81 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniPoolAllChains => '全部鏈';
 
   @override
-  String get omniPoolSearchAddress => '搜尋地址、UID 或訂單';
+  String get omniDashboardNotSynced => '庫存尚未同步';
+
+  @override
+  String get omniDashboardAuthorized => '裝置已授權';
+
+  @override
+  String get omniDashboardLowStock => '庫存偏低';
+
+  @override
+  String get omniDashboardBatchOverview => '批次概覽';
+
+  @override
+  String get omniDashboardBatchUnit => '個本機批次';
+
+  @override
+  String get omniDashboardNeedsBackup => '待備份';
+
+  @override
+  String get omniDashboardBatchActions => '手動產生';
+
+  @override
+  String get omniDashboardViewTab => '查看';
+
+  @override
+  String get omniDashboardOperationsTab => '操作';
+
+  @override
+  String get omniDashboardBackupActions => '備份與助記詞';
+
+  @override
+  String get omniDashboardSyncActions => '同步與上傳';
+
+  @override
+  String get omniDashboardSyncComplete => '庫存和地址已同步。';
+
+  @override
+  String get omniDashboardOperationStatus => '操作狀態';
+
+  @override
+  String get omniDashboardUploadQueue => '逐個上傳批次';
+
+  @override
+  String get omniDashboardBatchDetails => '詳細資料';
+
+  @override
+  String get omniDashboardCount => '數量';
+
+  @override
+  String get omniDashboardBatchId => '批次 ID';
+
+  @override
+  String get omniDashboardAddress => '公開地址';
+
+  @override
+  String get omniDashboardOwner => '分配給';
+
+  @override
+  String get omniDashboardStatus => '狀態';
+
+  @override
+  String get omniDashboardActions => '操作';
+
+  @override
+  String get omniDashboardCopyAddress => '複製地址';
+
+  @override
+  String get omniDashboardClearSearch => '清除搜尋';
+
+  @override
+  String omniDashboardRange(int from, int to, int total) {
+    return '第 $from–$to 筆，共 $total 筆';
+  }
+
+  @override
+  String get omniPoolSearchAddress => '搜尋地址、UID、訂單或批次';
 
   @override
   String get invalidDerivationPath =>
@@ -4432,4 +4744,48 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get recoverySavedHint => '暫停後可選擇任務繼續；修改搜尋條件時請開始新任務，原任務和符合结果會保留。';
+
+  @override
+  String get omniAutoTitle => '健康檢查與自動補庫';
+
+  @override
+  String get omniAutoDescription =>
+      '按後台策略定期檢查；啟用後在本機產生地址，驗證加密備份後再上傳公開地址。應用程式執行期間持續檢查。';
+
+  @override
+  String get omniAutoKeychain =>
+      '僅將自動備份的衍生加密金鑰保存在本機安全儲存中，不保存備份密碼。請保留密碼，以便在其他裝置還原備份。';
+
+  @override
+  String get omniAutoMonitoring => '僅健康監測';
+
+  @override
+  String get omniAutoEnabled => '自動補庫已啟用';
+
+  @override
+  String get omniAutoReady => '錢包可用';
+
+  @override
+  String get omniAutoUnsupported => '請升級 OmniVault 伺服器以啟用健康與補庫介面。';
+
+  @override
+  String get omniAutoFailed => '健康或補庫檢查失敗，請查看同步日誌與備份目錄。';
+
+  @override
+  String get omniAutoLastCheck => '最近檢查';
+
+  @override
+  String get omniAutoDirectory => '自動備份目錄';
+
+  @override
+  String get omniAutoConfigure => '啟用自動補庫';
+
+  @override
+  String get omniAutoDisable => '關閉自動補庫';
+
+  @override
+  String get omniAutoCheck => '立即檢查';
+
+  @override
+  String get omniAutoAbandoned => '任務已終止';
 }

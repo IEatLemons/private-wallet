@@ -1,4 +1,5 @@
 import Foundation
+import FlutterMacOS
 import Security
 import XCTest
 @testable import Asterkeel_Wallet
@@ -305,6 +306,19 @@ final class RunnerTests: XCTestCase {
         XCTAssertNil(bytes.range(of: Data(phrase.utf8)))
     }
 
+    func testUnauthenticatedPoolExportDoesNotOpenDatabase() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let database = MacWalletDatabase(directory: directory, keychainService: directory.lastPathComponent)
+        let fakeApproval: [String: Any] = [
+            "service": "https://example.test", "platform": "shop", "seed_id": "seed",
+            "mnemonicExportAuthenticated": true,
+        ]
+        XCTAssertThrowsError(try database.call("pool.exportMnemonic", fakeApproval)) { error in
+            XCTAssertEqual((error as? WalletDatabaseError)?.code, "seed_auth_failed")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+    }
+
     func testPlatformPoolsUseIndependentIndicesAndPersistentDeviceKey() throws {
         let token = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("asterkeel-pools-" + token)
@@ -351,6 +365,32 @@ final class RunnerTests: XCTestCase {
         let active = try XCTUnwrap(database!.call("pool.active", scope) as? [String: Any])
         XCTAssertEqual(active["bsc_next"] as? Int, 2)
         XCTAssertEqual(active["tron_next"] as? Int, 0)
+        let seedIndex = try XCTUnwrap(database!.call("pool.seedSummaries", scope) as? [[String: Any]])
+        XCTAssertEqual(seedIndex.first?["id"] as? String, "seed")
+        XCTAssertNil(seedIndex.first?["mnemonic"])
+        let export = scope.merging(["seed_id": "seed"]) { _, new in new }
+        XCTAssertEqual(try database!.call("pool.exportMnemonic", export, mnemonicExportAuthenticated: true) as? String, mnemonic)
+        let wrongPlatform = sibling.merging(["seed_id": "seed"]) { _, new in new }
+        XCTAssertNil(try database!.call("pool.exportMnemonic", wrongPlatform, mnemonicExportAuthenticated: true))
+        let otherService: [String: Any] = ["service": "https://different.test", "platform": "shop", "seed_id": "seed"]
+        XCTAssertNil(try database!.call("pool.exportMnemonic", otherService, mnemonicExportAuthenticated: true))
+        let historicalPhrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        let historicalSeed = create.merging([
+            "id": "previous-seed", "identity": "previous-identity", "mnemonic": historicalPhrase,
+            "tron_next": 99,
+        ]) { _, new in new }
+        let replacement = create.merging([
+            "id": "replacement-seed", "identity": "replacement-identity",
+        ]) { _, new in new }
+        _ = try database!.call("pool.restore", sibling.merging([
+            "seeds": [historicalSeed], "batches": [[String: Any]](), "active": replacement,
+        ]) { _, new in new })
+        let restoredSeedIndex = try XCTUnwrap(database!.call("pool.seedSummaries", sibling) as? [[String: Any]])
+        XCTAssertEqual(restoredSeedIndex.compactMap { $0["id"] as? String }, ["replacement-seed", "previous-seed"])
+        XCTAssertEqual(restoredSeedIndex.last?["tron_next"] as? Int, 99)
+        XCTAssertEqual(try database!.call("pool.exportMnemonic", sibling.merging([
+            "seed_id": "previous-seed",
+        ]) { _, new in new }, mnemonicExportAuthenticated: true) as? String, historicalPhrase)
         let publicKey = try XCTUnwrap(database!.call("pool.device", [:]) as? FlutterStandardTypedData)
         let input = FlutterStandardTypedData(bytes: Data("synthetic request".utf8))
         let proof = try XCTUnwrap(database!.call("pool.sign", ["message": input]) as? FlutterStandardTypedData)

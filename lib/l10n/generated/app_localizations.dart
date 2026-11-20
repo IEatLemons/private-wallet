@@ -3305,6 +3305,84 @@ abstract class AppLocalizations {
   /// **'Create platform recovery phrase'**
   String get omniPoolCreate;
 
+  /// No description provided for @omniPoolExportMnemonic.
+  ///
+  /// In en, this message translates to:
+  /// **'Export platform recovery phrase'**
+  String get omniPoolExportMnemonic;
+
+  /// No description provided for @omniPoolExportHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with this phrase can control the addresses it generated. Keep it offline.'**
+  String get omniPoolExportHelp;
+
+  /// No description provided for @omniPoolSeedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase'**
+  String get omniPoolSeedLabel;
+
+  /// No description provided for @omniPoolActiveSeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get omniPoolActiveSeed;
+
+  /// No description provided for @omniPoolHistoricalSeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Historical'**
+  String get omniPoolHistoricalSeed;
+
+  /// No description provided for @omniPoolRevealMnemonic.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and show phrase'**
+  String get omniPoolRevealMnemonic;
+
+  /// No description provided for @omniPoolExportAuthReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the platform recovery phrase'**
+  String get omniPoolExportAuthReason;
+
+  /// No description provided for @omniPoolExportAuthFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity verification failed. Try again.'**
+  String get omniPoolExportAuthFailed;
+
+  /// No description provided for @omniPoolExportAuthUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS identity verification is currently unavailable.'**
+  String get omniPoolExportAuthUnavailable;
+
+  /// No description provided for @omniPoolCopyMnemonic.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy recovery phrase'**
+  String get omniPoolCopyMnemonic;
+
+  /// No description provided for @omniPoolSeedCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase copied'**
+  String get omniPoolSeedCopied;
+
+  /// No description provided for @omniPoolExportError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the platform recovery phrase.'**
+  String get omniPoolExportError;
+
+  /// No description provided for @omniPoolCopySeedError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy the recovery phrase.'**
+  String get omniPoolCopySeedError;
+
   /// No description provided for @omniPoolWriteWords.
   ///
   /// In en, this message translates to:
@@ -3400,6 +3478,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OmniVault rejected the request.'**
   String get omniPoolRequestRejected;
+
+  /// No description provided for @omniPoolRecheckReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Check whether OmniVault received the batch'**
+  String get omniPoolRecheckReceipt;
+
+  /// No description provided for @omniPoolBatchConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault already has a batch with this ID and different contents.'**
+  String get omniPoolBatchConflict;
+
+  /// No description provided for @omniPoolAddressReserved.
+  ///
+  /// In en, this message translates to:
+  /// **'An address in this batch is already reserved by OmniVault.'**
+  String get omniPoolAddressReserved;
+
+  /// No description provided for @omniPoolAddressIssued.
+  ///
+  /// In en, this message translates to:
+  /// **'An address in this batch has already been issued by OmniVault.'**
+  String get omniPoolAddressIssued;
+
+  /// No description provided for @omniPoolAddressInInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'An address in this batch is already in OmniVault inventory.'**
+  String get omniPoolAddressInInventory;
+
+  /// No description provided for @omniPoolInvalidBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault rejected the batch format. Check the batch ID, chain, addresses and wallet identifiers.'**
+  String get omniPoolInvalidBatch;
+
+  /// No description provided for @omniPoolReplayError.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault reported a duplicate request ID or unavailable replay protection.'**
+  String get omniPoolReplayError;
 
   /// No description provided for @omniPoolReceiptUnconfirmed.
   ///
@@ -3683,10 +3803,154 @@ abstract class AppLocalizations {
   /// **'All chains'**
   String get omniPoolAllChains;
 
+  /// No description provided for @omniDashboardNotSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory not synced yet'**
+  String get omniDashboardNotSynced;
+
+  /// No description provided for @omniDashboardAuthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Device authorized'**
+  String get omniDashboardAuthorized;
+
+  /// No description provided for @omniDashboardLowStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Low inventory'**
+  String get omniDashboardLowStock;
+
+  /// No description provided for @omniDashboardBatchOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch overview'**
+  String get omniDashboardBatchOverview;
+
+  /// No description provided for @omniDashboardBatchUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Local batches'**
+  String get omniDashboardBatchUnit;
+
+  /// No description provided for @omniDashboardNeedsBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting backup'**
+  String get omniDashboardNeedsBackup;
+
+  /// No description provided for @omniDashboardBatchActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual generation'**
+  String get omniDashboardBatchActions;
+
+  /// No description provided for @omniDashboardViewTab.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get omniDashboardViewTab;
+
+  /// No description provided for @omniDashboardOperationsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Operations'**
+  String get omniDashboardOperationsTab;
+
+  /// No description provided for @omniDashboardBackupActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup and recovery phrases'**
+  String get omniDashboardBackupActions;
+
+  /// No description provided for @omniDashboardSyncActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync and upload'**
+  String get omniDashboardSyncActions;
+
+  /// No description provided for @omniDashboardSyncComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory and addresses synced.'**
+  String get omniDashboardSyncComplete;
+
+  /// No description provided for @omniDashboardOperationStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Operation status'**
+  String get omniDashboardOperationStatus;
+
+  /// No description provided for @omniDashboardUploadQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload individual batches'**
+  String get omniDashboardUploadQueue;
+
+  /// No description provided for @omniDashboardBatchDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get omniDashboardBatchDetails;
+
+  /// No description provided for @omniDashboardCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantity'**
+  String get omniDashboardCount;
+
+  /// No description provided for @omniDashboardBatchId.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch ID'**
+  String get omniDashboardBatchId;
+
+  /// No description provided for @omniDashboardAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Public address'**
+  String get omniDashboardAddress;
+
+  /// No description provided for @omniDashboardOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigned to'**
+  String get omniDashboardOwner;
+
+  /// No description provided for @omniDashboardStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get omniDashboardStatus;
+
+  /// No description provided for @omniDashboardActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get omniDashboardActions;
+
+  /// No description provided for @omniDashboardCopyAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy address'**
+  String get omniDashboardCopyAddress;
+
+  /// No description provided for @omniDashboardClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get omniDashboardClearSearch;
+
+  /// No description provided for @omniDashboardRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to} of {total}'**
+  String omniDashboardRange(int from, int to, int total);
+
   /// No description provided for @omniPoolSearchAddress.
   ///
   /// In en, this message translates to:
-  /// **'Search address, UID or order'**
+  /// **'Search address, UID, order or batch'**
   String get omniPoolSearchAddress;
 
   /// No description provided for @invalidDerivationPath.
@@ -4132,6 +4396,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select a paused task to resume. Start a new task when changing search inputs; previous tasks and matches are retained.'**
   String get recoverySavedHint;
+
+  /// No description provided for @omniAutoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Health checks and automatic refill'**
+  String get omniAutoTitle;
+
+  /// No description provided for @omniAutoDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Check server policies on a schedule. When enabled, generate locally, verify an encrypted backup, then upload public addresses. Checks continue while the app is running.'**
+  String get omniAutoDescription;
+
+  /// No description provided for @omniAutoKeychain.
+  ///
+  /// In en, this message translates to:
+  /// **'Only a derived backup encryption key is kept in this device’s secure storage. Your backup password is not saved. Keep the password to restore backups on another device.'**
+  String get omniAutoKeychain;
+
+  /// No description provided for @omniAutoMonitoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Health monitoring only'**
+  String get omniAutoMonitoring;
+
+  /// No description provided for @omniAutoEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic refill enabled'**
+  String get omniAutoEnabled;
+
+  /// No description provided for @omniAutoReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet ready'**
+  String get omniAutoReady;
+
+  /// No description provided for @omniAutoUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Update OmniVault to enable health and refill APIs.'**
+  String get omniAutoUnsupported;
+
+  /// No description provided for @omniAutoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Health/refill check failed. Review the sync logs and backup folder.'**
+  String get omniAutoFailed;
+
+  /// No description provided for @omniAutoLastCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Last check'**
+  String get omniAutoLastCheck;
+
+  /// No description provided for @omniAutoDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic backup folder'**
+  String get omniAutoDirectory;
+
+  /// No description provided for @omniAutoConfigure.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable automatic refill'**
+  String get omniAutoConfigure;
+
+  /// No description provided for @omniAutoDisable.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable automatic refill'**
+  String get omniAutoDisable;
+
+  /// No description provided for @omniAutoCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check now'**
+  String get omniAutoCheck;
+
+  /// No description provided for @omniAutoAbandoned.
+  ///
+  /// In en, this message translates to:
+  /// **'Task ended'**
+  String get omniAutoAbandoned;
 }
 
 class _AppLocalizationsDelegate

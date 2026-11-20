@@ -815,7 +815,13 @@
   "omniImportTitle": "預覽 OmniVault 匯入",
   "omniImportResult": "OmniVault 匯入結果",
   "omniReading": "正在驗證，已處理 {count} 列…",
-  "@omniReading": {"placeholders": {"count": {"type": "int"}}},
+  "@omniReading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniConfirm": "確認匯入",
   "omniNewWallet": "新錢包",
   "omniAliasesAdded": "新增別名",
@@ -825,14 +831,26 @@
   "omniAllRows": "全部記錄",
   "omniNoRows": "此類別沒有記錄",
   "omniLine": "第 {line} 列",
-  "@omniLine": {"placeholders": {"line": {"type": "int"}}},
+  "@omniLine": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
   "omniPreviousPage": "上一頁",
   "omniNextPage": "下一頁",
   "omniWalletAliases": "錢包別名",
   "omniHeader": "OmniVault CSV 必須包含七個必要欄位，且表頭不能重複。",
   "omniInvalidEncoding": "檔案必須使用 UTF-8 編碼。",
   "omniMalformedCsv": "第 {line} 列的 CSV 引號格式無效。",
-  "@omniMalformedCsv": {"placeholders": {"line": {"type": "int"}}},
+  "@omniMalformedCsv": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
   "omniColumnCount": "此列欄位數與表頭不一致。",
   "omniInvalidStatus": "無法識別私鑰匯出狀態。",
   "omniInvalidIdentity": "平台和 UID 各需 1 至 256 個字元，且不能包含控制字元。",
@@ -878,17 +896,31 @@
   "walletBalancesWaiting": "正在等待首批結果…",
   "walletBalancesEmpty": "沒有可查詢的錢包。",
   "@walletBalancesStarted": {
-    "placeholders": {"time": {"type": "String"}}
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
   },
   "@walletBalancesProgress": {
     "placeholders": {
-      "state": {"type": "String"},
-      "checked": {"type": "int"},
-      "total": {"type": "int"}
+      "state": {
+        "type": "String"
+      },
+      "checked": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "@walletBalancesIncompleteCount": {
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "omniPoolTitle": "OmniVault 地址庫",
   "omniProjectAdd": "新增連線",
@@ -944,6 +976,19 @@
   "omniPoolNoPlatforms": "此裝置尚未取得平台授權。",
   "omniPoolRefreshPlatforms": "重新整理平台",
   "omniPoolCreate": "建立平台助記詞",
+  "omniPoolExportMnemonic": "匯出平台助記詞",
+  "omniPoolExportHelp": "持有助記詞即可控制它產生的地址，請離線保管。",
+  "omniPoolSeedLabel": "助記詞",
+  "omniPoolActiveSeed": "目前",
+  "omniPoolHistoricalSeed": "歷史",
+  "omniPoolRevealMnemonic": "驗證身分並顯示",
+  "omniPoolExportAuthReason": "顯示平台助記詞",
+  "omniPoolExportAuthFailed": "身分驗證未通過，請重試。",
+  "omniPoolExportAuthUnavailable": "目前無法進行 macOS 身分驗證。",
+  "omniPoolCopyMnemonic": "複製助記詞",
+  "omniPoolSeedCopied": "助記詞已複製",
+  "omniPoolExportError": "無法讀取平台助記詞。",
+  "omniPoolCopySeedError": "無法複製助記詞。",
   "omniPoolWriteWords": "請離線保存這些助記詞，並填寫第 3 和第 18 個詞。",
   "omniPoolWord": "第 {index} 個詞",
   "omniPoolCount": "數量（1–1,000）",
@@ -951,31 +996,95 @@
   "omniPoolUpload": "上傳",
   "omniPoolUploadPublicHelp": "上傳僅傳送公開地址和入庫所需的識別資料。私鑰和助記詞保留在本機。",
   "omniPoolUploadAll": "上傳全部待上傳批次（{count}）",
-  "@omniPoolUploadAll": {"placeholders": {"count": {"type": "int"}}},
+  "@omniPoolUploadAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolUploadProgress": "正在上傳批次（{uploaded}/{total}）…",
-  "@omniPoolUploadProgress": {"placeholders": {"uploaded": {"type": "int"}, "total": {"type": "int"}}},
+  "@omniPoolUploadProgress": {
+    "placeholders": {
+      "uploaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolUploadResult": "已確認上傳 {uploaded}/{total} 個批次。",
-  "@omniPoolUploadResult": {"placeholders": {"uploaded": {"type": "int"}, "total": {"type": "int"}}},
+  "@omniPoolUploadResult": {
+    "placeholders": {
+      "uploaded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolCheckLocalBatch": "檢查本機批次與備份",
   "omniPoolCheckRemoteBatch": "查詢批次是否已入庫",
   "omniPoolSendBatch": "傳送公開地址並等待入庫回執",
   "omniPoolSaveReceipt": "在本機記錄上傳確認",
   "omniPoolStepFailed": "失敗步驟 · {step}",
-  "@omniPoolStepFailed": {"placeholders": {"step": {"type": "String"}}},
+  "@omniPoolStepFailed": {
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolRequestTimeout": "等待 OmniVault 回應逾時。",
   "omniPoolRequestRejected": "OmniVault 拒絕了請求。",
+  "omniPoolRecheckReceipt": "核對原批次是否已入庫",
+  "omniPoolBatchConflict": "OmniVault 已有相同的批次 ID，但內容不同。",
+  "omniPoolAddressReserved": "本批次有地址已被 OmniVault 預留。",
+  "omniPoolAddressIssued": "本批次有地址已被 OmniVault 分配。",
+  "omniPoolAddressInInventory": "本批次有地址已存在於 OmniVault 庫存中。",
+  "omniPoolInvalidBatch": "OmniVault 拒絕了批次格式，請核對批次 ID、鏈、地址和錢包識別碼。",
+  "omniPoolReplayError": "OmniVault 回報請求 ID 重複，或防重放服務暫不可用。",
   "omniPoolReceiptUnconfirmed": "這批地址的入庫結果尚未確認。重試時會先查詢同一批次是否已入庫。",
   "omniPoolRequestId": "請求 ID {id}",
-  "@omniPoolRequestId": {"placeholders": {"id": {"type": "String"}}},
+  "@omniPoolRequestId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolBackupVerified": "本機加密備份已儲存並驗證。",
   "omniPoolGenerated": "已產生 {count} 個 {chain} 公開地址。",
-  "@omniPoolGenerated": {"placeholders": {"count": {"type": "int"}, "chain": {"type": "String"}}},
+  "@omniPoolGenerated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "chain": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolViewBatchAddresses": "查看地址",
   "omniPoolBatchAddressCount": "{count} 個地址",
-  "@omniPoolBatchAddressCount": {"placeholders": {"count": {"type": "int"}}},
+  "@omniPoolBatchAddressCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolBatchReadError": "無法讀取此本機批次的公開地址。",
   "omniPoolBatchId": "批次 ID {id}",
-  "@omniPoolBatchId": {"placeholders": {"id": {"type": "String"}}},
+  "@omniPoolBatchId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "omniPoolUploaded": "已上傳",
   "omniPoolReady": "待上傳",
   "omniPoolBatches": "本機批次",
@@ -995,9 +1104,24 @@
   "omniPoolLogBatchMissing": "查詢時批次尚未入庫",
   "omniPoolLogRequest": "請求",
   "omniPoolLogPage": "地址第 {page} 頁 · {count} 個地址",
-  "@omniPoolLogPage": {"placeholders": {"page": {"type": "int"}, "count": {"type": "int"}}},
+  "@omniPoolLogPage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolLogSnapshot": "已儲存本機庫存快照 · {count} 個地址",
-  "@omniPoolLogSnapshot": {"placeholders": {"count": {"type": "int"}}},
+  "@omniPoolLogSnapshot": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "omniPoolLogCopy": "複製日誌",
   "omniPoolLogCopied": "日誌已複製",
   "omniPoolAvailable": "可用",
@@ -1024,7 +1148,44 @@
   "omniPoolChain": "鏈",
   "omniPoolAddresses": "地址",
   "omniPoolAllChains": "全部鏈",
-  "omniPoolSearchAddress": "搜尋地址、UID 或訂單",
+  "omniDashboardNotSynced": "庫存尚未同步",
+  "omniDashboardAuthorized": "裝置已授權",
+  "omniDashboardLowStock": "庫存偏低",
+  "omniDashboardBatchOverview": "批次概覽",
+  "omniDashboardBatchUnit": "個本機批次",
+  "omniDashboardNeedsBackup": "待備份",
+  "omniDashboardBatchActions": "手動產生",
+  "omniDashboardViewTab": "查看",
+  "omniDashboardOperationsTab": "操作",
+  "omniDashboardBackupActions": "備份與助記詞",
+  "omniDashboardSyncActions": "同步與上傳",
+  "omniDashboardSyncComplete": "庫存和地址已同步。",
+  "omniDashboardOperationStatus": "操作狀態",
+  "omniDashboardUploadQueue": "逐個上傳批次",
+  "omniDashboardBatchDetails": "詳細資料",
+  "omniDashboardCount": "數量",
+  "omniDashboardBatchId": "批次 ID",
+  "omniDashboardAddress": "公開地址",
+  "omniDashboardOwner": "分配給",
+  "omniDashboardStatus": "狀態",
+  "omniDashboardActions": "操作",
+  "omniDashboardCopyAddress": "複製地址",
+  "omniDashboardClearSearch": "清除搜尋",
+  "omniDashboardRange": "第 {from}–{to} 筆，共 {total} 筆",
+  "@omniDashboardRange": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "omniPoolSearchAddress": "搜尋地址、UID、訂單或批次",
   "invalidDerivationPath": "請輸入完整路徑，如 m/44'/60'/0'/0/1。每級索引範圍為 0–2147483647，最多 255 級。",
   "duplicateDerivationPath": "此錢包已有帳戶使用其中的派生路徑，請為兩條鏈選擇尚未使用的路徑。",
   "derivedAccountHint": "可直接修改兩條鏈的完整派生路徑，EVM 網路共用 EVM 路徑。新增帳戶將按這些路徑產生地址並簽名。",
@@ -1098,5 +1259,19 @@
   "recoveryInvalidTarget": "目標地址無效，請檢查完整地址。",
   "recoveryInvalidRange": "序號範圍或負載設定無效，索引範圍為 0–2147483647。",
   "recoveryInvalidPath": "基礎派生路徑無效，請填寫如 m/44'/60'/0'/0。",
-  "recoverySavedHint": "暫停後可選擇任務繼續；修改搜尋條件時請開始新任務，原任務和符合结果會保留。"
+  "recoverySavedHint": "暫停後可選擇任務繼續；修改搜尋條件時請開始新任務，原任務和符合结果會保留。",
+  "omniAutoTitle": "健康檢查與自動補庫",
+  "omniAutoDescription": "按後台策略定期檢查；啟用後在本機產生地址，驗證加密備份後再上傳公開地址。應用程式執行期間持續檢查。",
+  "omniAutoKeychain": "僅將自動備份的衍生加密金鑰保存在本機安全儲存中，不保存備份密碼。請保留密碼，以便在其他裝置還原備份。",
+  "omniAutoMonitoring": "僅健康監測",
+  "omniAutoEnabled": "自動補庫已啟用",
+  "omniAutoReady": "錢包可用",
+  "omniAutoUnsupported": "請升級 OmniVault 伺服器以啟用健康與補庫介面。",
+  "omniAutoFailed": "健康或補庫檢查失敗，請查看同步日誌與備份目錄。",
+  "omniAutoLastCheck": "最近檢查",
+  "omniAutoDirectory": "自動備份目錄",
+  "omniAutoConfigure": "啟用自動補庫",
+  "omniAutoDisable": "關閉自動補庫",
+  "omniAutoCheck": "立即檢查",
+  "omniAutoAbandoned": "任務已終止"
 }

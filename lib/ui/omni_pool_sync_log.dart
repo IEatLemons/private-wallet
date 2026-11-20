@@ -7,9 +7,22 @@ String _omniUploadStageName(
   OmniPoolUploadStage.localBatch => strings.omniPoolCheckLocalBatch,
   OmniPoolUploadStage.remoteCheck => strings.omniPoolCheckRemoteBatch,
   OmniPoolUploadStage.send => strings.omniPoolSendBatch,
+  OmniPoolUploadStage.confirmAfterDisconnect => strings.omniPoolRecheckReceipt,
   OmniPoolUploadStage.saveReceipt => strings.omniPoolSaveReceipt,
   OmniPoolUploadStage.inventory => strings.omniPoolSync,
 };
+
+String? _omniSignedErrorText(AppLocalizations strings, Object? code) =>
+    switch (code) {
+      'batch_conflict' => strings.omniPoolBatchConflict,
+      'address_reserved' => strings.omniPoolAddressReserved,
+      'address_issued' => strings.omniPoolAddressIssued,
+      'address_in_inventory' => strings.omniPoolAddressInInventory,
+      'invalid_batch' => strings.omniPoolInvalidBatch,
+      'replay' => strings.omniPoolReplayError,
+      'rejected' => strings.omniPoolRequestRejected,
+      _ => null,
+    };
 
 class _OmniPoolSyncLogPanel extends StatefulWidget {
   const _OmniPoolSyncLogPanel({
@@ -59,19 +72,25 @@ class _OmniPoolSyncLogPanelState extends State<_OmniPoolSyncLogPanel> {
     _ => strings.omniPoolLogRunning,
   };
 
-  String _operation(Object? value) =>
-      value == 'upload' ? strings.omniPoolUpload : strings.omniPoolSync;
+  String _operation(Object? value) => value == 'maintenance'
+      ? strings.omniAutoTitle
+      : value == 'upload'
+      ? strings.omniPoolUpload
+      : strings.omniPoolSync;
 
-  String _error(Object? code) => switch (code) {
-    'timeout' => strings.omniPoolRequestTimeout,
-    'batch_missing' => strings.omniPoolLogBatchMissing,
-    'network' => strings.omniPoolNetworkError,
-    'access' => strings.omniPoolAccessError,
-    'backup_required' => strings.omniPoolNeedsBackup,
-    'rejected' => strings.omniPoolRequestRejected,
-    'binding' || 'signature' || 'response' => strings.omniPoolVerificationError,
-    _ => strings.omniPoolError,
-  };
+  String _error(Object? code) =>
+      _omniSignedErrorText(strings, code) ??
+      switch (code) {
+        'timeout' => strings.omniPoolRequestTimeout,
+        'batch_missing' => strings.omniPoolLogBatchMissing,
+        'network' => strings.omniPoolNetworkError,
+        'access' => strings.omniPoolAccessError,
+        'backup_required' => strings.omniPoolNeedsBackup,
+        'binding' ||
+        'signature' ||
+        'response' => strings.omniPoolVerificationError,
+        _ => strings.omniPoolError,
+      };
 
   String _localTime(Object? value) {
     final date = DateTime.tryParse(value as String? ?? '')?.toLocal();

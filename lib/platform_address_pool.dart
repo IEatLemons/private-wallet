@@ -6,6 +6,8 @@ const _poolProjectsKey = 'stone_wallet.v1.omni_projects';
 const _poolBackupLimit = 64 * 1024 * 1024;
 const _poolWireLimit = 4 * 1024 * 1024;
 const _poolBackupHeader = 'asterkeel-omni-pool-backup-v1';
+const _poolReadTimeout = Duration(seconds: 30);
+const _poolUploadTimeout = Duration(seconds: 90);
 final _poolRecordId = RegExp(r'^[0-9a-f]{48}$');
 
 class AddressPoolException implements Exception {
@@ -19,15 +21,31 @@ class AddressPoolException implements Exception {
   final int? httpStatus;
   final String? requestId;
   final bool timedOut;
+
+  bool get canRetryRead =>
+      code == 'network' ||
+      code == 'replay' ||
+      const {502, 503, 504}.contains(httpStatus);
+
+  bool get uploadReceiptUncertain =>
+      canRetryRead || code == 'signature' || code == 'response';
 }
 
 enum OmniPoolUploadStage {
   localBatch,
   remoteCheck,
   send,
+  confirmAfterDisconnect,
   saveReceipt,
   inventory,
 }
+
+typedef OmniPoolSeedSummary = ({
+  String id,
+  bool active,
+  int bscCount,
+  int tronCount,
+});
 
 class OmniPoolConnection {
   OmniPoolConnection(
@@ -285,6 +303,19 @@ class OmniPoolClient {
 
   void close() => _client.close();
 
+  Future<Map<String, Object?>> read(
+    String route, {
+    Map<String, String>? query,
+  }) async {
+    try {
+      return await request('GET', route, query: query);
+    } on AddressPoolException catch (error) {
+      if (!error.canRetryRead) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      return request('GET', route, query: query);
+    }
+  }
+
   Future<Map<String, Object?>> request(
     String method,
     String route, {
@@ -296,6 +327,9 @@ class OmniPoolClient {
       queryParameters: query,
     );
     final body = _poolBytes(payload == null ? '' : jsonEncode(payload));
+    final timeout = method == 'POST' && route == 'batches'
+        ? _poolUploadTimeout
+        : _poolReadTimeout;
     final time = (_clock().millisecondsSinceEpoch ~/ 1000).toString();
     final id = _requestId();
     final path = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
@@ -313,12 +347,15 @@ class OmniPoolClient {
     final requestInfo = {
       'method': method,
       'endpoint': uri.path,
+      'device_id': connection.device,
       'request_id': id,
       'request_bytes': body.length,
+      'timeout_ms': timeout.inMilliseconds,
       if (_poolChains.contains(query?['chain'])) 'chain': query!['chain'],
     };
     await onRequestLog?.call({'type': 'request', ...requestInfo});
     final elapsed = Stopwatch()..start();
+    final abort = Completer<void>();
     int? status;
     int? responseBytes;
     String? errorCode;
@@ -334,32 +371,31 @@ class OmniPoolClient {
 
     try {
       final signature = base64.encode(await sign(_poolBytes(message(body))));
-      final request = http.Request(method, uri)
-        ..followRedirects = false
-        ..bodyBytes = body
-        ..headers.addAll({
-          'Content-Type': 'application/json',
-          'X-Vault-Version': '1',
-          'X-Vault-Device': connection.device,
-          'X-Vault-Key': deviceKey,
-          'X-Vault-Time': time,
-          'X-Vault-Request': id,
-          'X-Vault-Signature': signature,
-        });
-      final response = await _client
-          .send(request)
-          .timeout(const Duration(seconds: 30));
-      status = response.statusCode;
-      final raw = BytesBuilder(copy: false);
-      await (() async {
+      final request =
+          http.AbortableRequest(method, uri, abortTrigger: abort.future)
+            ..followRedirects = false
+            ..bodyBytes = body
+            ..headers.addAll({
+              if (method == 'POST') 'Content-Type': 'application/json',
+              'X-Vault-Version': '1',
+              'X-Vault-Device': connection.device,
+              'X-Vault-Key': deviceKey,
+              'X-Vault-Time': time,
+              'X-Vault-Request': id,
+              'X-Vault-Signature': signature,
+            });
+      final (response, received) = await (() async {
+        final response = await _client.send(request);
+        status = response.statusCode;
+        final raw = BytesBuilder(copy: false);
         await for (final chunk in response.stream) {
           if (raw.length + chunk.length > _poolWireLimit) {
             throw failure('response');
           }
           raw.add(chunk);
         }
-      })().timeout(const Duration(seconds: 30));
-      final received = raw.takeBytes();
+        return (response, raw.takeBytes());
+      })().timeout(timeout);
       responseBytes = received.length;
       final proof = response.headers['x-vault-signature'];
       if (proof == null) throw failure('signature');
@@ -391,12 +427,13 @@ class OmniPoolClient {
         throw failure('access');
       }
       if (response.statusCode != 200) {
-        throw failure('rejected');
+        throw failure(_omniSignedError(response.statusCode, data['error']));
       }
       return data;
     } on FormatException {
       throw failure('response');
     } on TimeoutException {
+      abort.complete();
       throw failure('network', timedOut: true);
     } on IOException {
       throw failure('network');
@@ -419,6 +456,26 @@ class OmniPoolClient {
       });
     }
   }
+}
+
+String _omniSignedError(int status, Object? error) {
+  if (status == 409) {
+    if (error == 'REFILL_LEASE_EXPIRED') return 'refill_expired';
+    if (error == 'REFILL_NO_LONGER_NEEDED') return 'refill_changed';
+    return 'replay';
+  }
+  if (status != 400) return 'rejected';
+  return switch (error) {
+    'batch id conflict' => 'batch_conflict',
+    'address already reserved' => 'address_reserved',
+    'address already issued' => 'address_issued',
+    'address already in inventory' => 'address_in_inventory',
+    'invalid batch size or id' ||
+    'batch must contain one chain' ||
+    'duplicate batch address' ||
+    'wallet_id required' => 'invalid_batch',
+    _ => 'rejected',
+  };
 }
 
 String omniPoolAddressPath(String chain, int index) {
@@ -816,7 +873,7 @@ class OmniAddressPools {
 
   Future<List<Map<String, Object?>>> platforms(OmniPoolConnection c) =>
       _remote(c, (client) async {
-        final rows = (await client.request('GET', 'platforms'))['platforms'];
+        final rows = (await client.read('platforms'))['platforms'];
         if (rows is! List || rows.any((row) => row is! Map)) {
           throw const AddressPoolException('response');
         }
@@ -825,6 +882,39 @@ class OmniAddressPools {
 
   Future<bool> hasSeed(OmniPoolConnection c, String platform) async =>
       await _db<bool>('hasSeed', _scope(c, platform)) == true;
+
+  Future<List<OmniPoolSeedSummary>> seedSummaries(
+    OmniPoolConnection c,
+    String platform,
+  ) async {
+    final rows = await _db<List<Object?>>('seedSummaries', _scope(c, platform));
+    return [
+      for (final row in _poolRows(rows ?? const []))
+        (
+          id: row['id'] as String,
+          active: row['active'] == 1,
+          bscCount: row['bsc_next'] as int,
+          tronCount: row['tron_next'] as int,
+        ),
+    ];
+  }
+
+  Future<String> exportMnemonic(
+    OmniPoolConnection c,
+    String platform,
+    String seedId, {
+    required String authenticationReason,
+  }) async {
+    final mnemonic = await _db<String>('exportMnemonic', {
+      ..._scope(c, platform),
+      'seed_id': seedId,
+      'authentication_reason': authenticationReason,
+    });
+    if (mnemonic == null || !bip39.validateMnemonic(mnemonic)) {
+      throw const AddressPoolException('seed_export');
+    }
+    return mnemonic;
+  }
 
   String newMnemonic() => bip39.generateMnemonic(strength: 256);
 
@@ -880,7 +970,22 @@ class OmniAddressPools {
   Future<List<Map<String, Object?>>> batches(
     OmniPoolConnection c,
     String platform,
-  ) async => _poolRows(await _db<List<Object?>>('list', _scope(c, platform)));
+  ) async {
+    final rows = _poolRows(
+      await _db<List<Object?>>('list', _scope(c, platform)),
+    );
+    if (!rows.any((row) => _poolRefillJobId.hasMatch(row['id'] as String))) {
+      return rows;
+    }
+    final config = await maintenance._config(c, platform);
+    final abandoned = (config['abandoned'] as List? ?? [])
+        .cast<String>()
+        .toSet();
+    return [
+      for (final row in rows)
+        {...row, 'automatic_abandoned': abandoned.contains(row['id'])},
+    ];
+  }
 
   Future<Map<Object?, Object?>?> _loadBatch(
     OmniPoolConnection c,
@@ -926,22 +1031,31 @@ class OmniAddressPools {
     });
     await advance(OmniPoolUploadStage.remoteCheck);
     await _remote(c, (client) async {
-      Map<String, Object?>? existing;
-      try {
-        existing = await client.request(
-          'GET',
-          'batches',
-          query: {'platform': platform, 'id': id},
-        );
-      } on AddressPoolException catch (e) {
-        if (e.code != 'batch_missing') rethrow;
+      Future<Map<String, Object?>?> lookup() async {
+        try {
+          return await client.read(
+            'batches',
+            query: {'platform': platform, 'id': id},
+          );
+        } on AddressPoolException catch (error) {
+          if (error.code != 'batch_missing') rethrow;
+          return null;
+        }
       }
-      if (existing != null) {
-        if (!_sameBatch(existing, payload)) {
+
+      void verifyExisting(Map<String, Object?> remote) {
+        if (!_sameBatch(remote, payload)) {
           throw const AddressPoolException('binding');
         }
-      } else {
-        await advance(OmniPoolUploadStage.send);
+      }
+
+      final existing = await lookup();
+      if (existing != null) {
+        verifyExisting(existing);
+        return;
+      }
+      await advance(OmniPoolUploadStage.send);
+      try {
         final receipt = await client.request(
           'POST',
           'batches',
@@ -950,6 +1064,17 @@ class OmniAddressPools {
         if (receipt['id'] != id) {
           throw const AddressPoolException('response');
         }
+      } on AddressPoolException catch (error, stack) {
+        if (!error.uploadReceiptUncertain) rethrow;
+        await advance(OmniPoolUploadStage.confirmAfterDisconnect);
+        Map<String, Object?>? confirmed;
+        try {
+          confirmed = await lookup();
+        } on AddressPoolException {
+          Error.throwWithStackTrace(error, stack);
+        }
+        if (confirmed == null) rethrow;
+        verifyExisting(confirmed);
       }
     }, log: log);
     await advance(OmniPoolUploadStage.saveReceipt);
@@ -971,7 +1096,7 @@ class OmniAddressPools {
     final chain = batch['chain'];
     final walletId = batch['seed'];
     final addresses = _poolRows(stored['addresses']);
-    if (!_poolRecordId.hasMatch(id) ||
+    if (!_poolBatchRecordId.hasMatch(id) ||
         stored['id'] != id ||
         stored['platform'] != platform ||
         chain is! String ||
@@ -1021,117 +1146,121 @@ class OmniAddressPools {
     return raw == null ? {} : _poolObject(jsonDecode(raw));
   }
 
-  Future<void> sync(
-    OmniPoolConnection c,
-    String platform,
-  ) => _withSyncLog(c, platform, 'inventory', (log) async {
-    final previous = await snapshot(c, platform);
-    final fresh = await _remote(c, (client) async {
-      final query = {'platform': platform};
-      final inventory = _poolRows(
-        (await client.request('GET', 'inventory', query: query))['inventory'],
-      );
-      if (inventory.length != 2 ||
-          !inventory.map((x) => x['chain']).toSet().containsAll(_poolChains) ||
-          inventory.any(
-            (x) => [
-              'available',
-              'allocated',
-              'threshold',
-            ].any((key) => x[key] is! int || (x[key] as int) < 0),
-          )) {
-        throw const AddressPoolException('response');
-      }
-      for (final row in inventory) {
-        await log.event({
-          'type': 'inventory',
-          'chain': row['chain'],
-          'available': row['available'],
-          'allocated': row['allocated'],
-          'threshold': row['threshold'],
-        });
-      }
-      final all = <Map<String, Object?>>[];
-      final old = {
-        for (final item in _poolRows(previous['addresses'] ?? []))
-          if (item['state'] == 'allocated')
-            '${item['chain']}:${item['address']}': item,
-      };
-      for (final chain in _poolChains) {
-        var after = '';
-        var pageNumber = 0;
-        do {
-          final data = await client.request(
-            'GET',
-            'addresses',
-            query: {...query, 'chain': chain, 'after': after},
+  Future<void> sync(OmniPoolConnection c, String platform) =>
+      _withSyncLog(c, platform, 'inventory', (log) async {
+        final previous = await snapshot(c, platform);
+        final fresh = await _remote(c, (client) async {
+          final query = {'platform': platform};
+          final inventory = _poolRows(
+            (await client.read('inventory', query: query))['inventory'],
           );
-          final page = _poolRows(data['addresses']);
-          final next = data['next'];
-          if (next is! String ||
-              page.length > 500 ||
-              all.length + page.length > 1000000 ||
-              (next.isNotEmpty &&
-                  (page.length != 500 || page.last['address'] != next))) {
+          if (inventory.length != 2 ||
+              !inventory
+                  .map((x) => x['chain'])
+                  .toSet()
+                  .containsAll(_poolChains) ||
+              inventory.any(
+                (x) => [
+                  'available',
+                  'allocated',
+                  'threshold',
+                ].any((key) => x[key] is! int || (x[key] as int) < 0),
+              )) {
             throw const AddressPoolException('response');
           }
-          var last = after;
-          for (final row in page) {
-            final address = _poolCanonical(chain, row['address']);
-            final state = row['state'];
-            if (address.compareTo(last) <= 0 ||
-                row['chain'] != chain ||
-                !['available', 'allocated', 'disabled'].contains(state) ||
-                (state == 'allocated' &&
-                    (row['platform'] != platform ||
-                        ![
-                          'address',
-                          'collection_order',
-                        ].contains(row['kind']) ||
-                        row['owner'] is! String ||
-                        (row['owner'] as String).isEmpty))) {
-              throw const AddressPoolException('binding');
-            }
-            final known = old.remove('$chain:$address');
-            if (known != null &&
-                [
-                  'state',
-                  'platform',
-                  'kind',
-                  'owner',
-                  'wallet_id',
-                  'batch_id',
-                ].any((field) => known[field] != row[field])) {
-              throw const AddressPoolException('binding');
-            }
-            last = address;
-            all.add(row);
+          for (final row in inventory) {
+            await log.event({
+              'type': 'inventory',
+              'chain': row['chain'],
+              'available': row['available'],
+              'allocated': row['allocated'],
+              'threshold': row['threshold'],
+            });
           }
-          await log.event({
-            'type': 'page',
-            'chain': chain,
-            'page': ++pageNumber,
-            'count': page.length,
-          });
-          after = next;
-        } while (after.isNotEmpty);
-      }
-      if (old.isNotEmpty) throw const AddressPoolException('binding');
-      return {
-        'inventory': inventory,
-        'addresses': all,
-        'synced_at': DateTime.now().toUtc().toIso8601String(),
-      };
-    }, log: log);
-    await _db<void>('saveSnapshot', {
-      ..._scope(c, platform),
-      'payload': jsonEncode(fresh),
-    });
-    await log.event({
-      'type': 'snapshot',
-      'count': (fresh['addresses'] as List).length,
-    });
-  });
+          final all = <Map<String, Object?>>[];
+          final old = {
+            for (final item in _poolRows(previous['addresses'] ?? []))
+              if (item['state'] == 'allocated')
+                '${item['chain']}:${item['address']}': item,
+          };
+          for (final chain in _poolChains) {
+            var after = '';
+            var pageNumber = 0;
+            do {
+              final data = await client.read(
+                'addresses',
+                query: {
+                  ...query,
+                  'chain': chain,
+                  if (after.isNotEmpty) 'after': after,
+                },
+              );
+              final page = _poolRows(data['addresses']);
+              final next = data['next'];
+              if (next is! String ||
+                  page.length > 500 ||
+                  all.length + page.length > 1000000 ||
+                  (next.isNotEmpty &&
+                      (page.isEmpty || page.last['address'] != next))) {
+                throw const AddressPoolException('response');
+              }
+              var last = after;
+              for (final row in page) {
+                final address = _poolCanonical(chain, row['address']);
+                final state = row['state'];
+                if (address.compareTo(last) <= 0 ||
+                    row['chain'] != chain ||
+                    !['available', 'allocated', 'disabled'].contains(state) ||
+                    (state == 'allocated' &&
+                        (row['platform'] != platform ||
+                            ![
+                              'address',
+                              'collection_order',
+                            ].contains(row['kind']) ||
+                            row['owner'] is! String ||
+                            (row['owner'] as String).isEmpty))) {
+                  throw const AddressPoolException('binding');
+                }
+                final known = old.remove('$chain:$address');
+                if (known != null &&
+                    [
+                      'state',
+                      'platform',
+                      'kind',
+                      'owner',
+                      'wallet_id',
+                      'batch_id',
+                    ].any((field) => known[field] != row[field])) {
+                  throw const AddressPoolException('binding');
+                }
+                last = address;
+                all.add(row);
+              }
+              await log.event({
+                'type': 'page',
+                'chain': chain,
+                'page': ++pageNumber,
+                'count': page.length,
+              });
+              after = next;
+            } while (after.isNotEmpty);
+          }
+          if (old.isNotEmpty) throw const AddressPoolException('binding');
+          return {
+            'inventory': inventory,
+            'addresses': all,
+            'synced_at': DateTime.now().toUtc().toIso8601String(),
+          };
+        }, log: log);
+        await _db<void>('saveSnapshot', {
+          ..._scope(c, platform),
+          'payload': jsonEncode(fresh),
+        });
+        await log.event({
+          'type': 'snapshot',
+          'count': (fresh['addresses'] as List).length,
+        });
+      });
 
   Future<void> backup(
     OmniPoolConnection c,
@@ -1172,6 +1301,8 @@ class OmniAddressPools {
     String passphrase,
   ) => _vault._serialize(() async {
     final data = await _readPoolBackup(file, passphrase, c.service, platform);
+    maintenance._cancel();
+    await _vault._store.delete(maintenance._key(c, platform));
     await _db<void>('restore', {
       ..._scope(c, platform),
       'seeds': data['seeds'],
@@ -1329,7 +1460,7 @@ void _verifyPoolBackup(
     final first = batch['first_index'];
     final id = batch['id'] as String;
     final key = (seed, chain);
-    if (!_poolRecordId.hasMatch(id) ||
+    if (!_poolBatchRecordId.hasMatch(id) ||
         !ids.add(id) ||
         !indices.containsKey(key) ||
         first is! int ||

@@ -1,5 +1,6 @@
 import Foundation
 import FlutterMacOS
+import LocalAuthentication
 import Security
 import SQLCipher
 
@@ -44,21 +45,62 @@ final class MacWalletDatabase {
         channel.setMethodCallHandler { call, result in
             let method = call.method
             let arguments = call.arguments as? [String: Any] ?? [:]
-            queue.async {
-                let response: Any?
-                do {
-                    response = try database.call(method, arguments)
-                } catch {
-                    #if WALLET_TEST_DATABASE
-                    let code = (error as? WalletDatabaseError)?.code ?? "wallet_database"
-                    fputs("synthetic native failure: \(method) \(code)\n", stderr)
-                    #endif
-                    response = FlutterError(
-                        code: (error as? WalletDatabaseError)?.code ?? "wallet_database",
-                        message: nil, details: nil
-                    )
+            let submit: (Bool) -> Void = { authenticated in
+                queue.async {
+                    let response: Any?
+                    do {
+                        response = try database.call(method, arguments, mnemonicExportAuthenticated: authenticated)
+                    } catch {
+                        #if WALLET_TEST_DATABASE
+                        let code = (error as? WalletDatabaseError)?.code ?? "wallet_database"
+                        fputs("synthetic native failure: \(method) \(code)\n", stderr)
+                        #endif
+                        response = FlutterError(
+                            code: (error as? WalletDatabaseError)?.code ?? "wallet_database",
+                            message: nil, details: nil
+                        )
+                    }
+                    DispatchQueue.main.async { result(response) }
                 }
-                DispatchQueue.main.async { result(response) }
+            }
+            guard method == "pool.exportMnemonic" else {
+                submit(false)
+                return
+            }
+            let reason = arguments["authentication_reason"] as? String ?? ""
+            authenticateMnemonicExport(reason: reason) { code in
+                if let code {
+                    result(FlutterError(code: code, message: nil, details: nil))
+                } else {
+                    submit(true)
+                }
+            }
+        }
+    }
+
+    private static func authenticateMnemonicExport(reason: String, completion: @escaping (String?) -> Void) {
+        let context = LAContext()
+        let policy = LAPolicy.deviceOwnerAuthentication
+        context.touchIDAuthenticationAllowableReuseDuration = 0
+        guard !reason.isEmpty, context.canEvaluatePolicy(policy, error: nil) else {
+            completion("seed_auth_unavailable")
+            return
+        }
+        context.evaluatePolicy(policy, localizedReason: reason) { success, error in
+            DispatchQueue.main.async {
+                context.invalidate()
+                if success {
+                    completion(nil)
+                    return
+                }
+                switch (error as? LAError)?.code {
+                case .userCancel, .appCancel, .systemCancel:
+                    completion("seed_auth_cancelled")
+                case .notInteractive, .passcodeNotSet:
+                    completion("seed_auth_unavailable")
+                default:
+                    completion("seed_auth_failed")
+                }
             }
         }
     }
@@ -427,6 +469,15 @@ final class MacWalletDatabase {
             return try query("SELECT id,mnemonic,bsc_next,tron_next FROM pool_seeds WHERE service=? AND platform=? AND active=1", scope).first
         case "pool.hasSeed":
             return try !query("SELECT 1 FROM pool_seeds WHERE service=? AND platform=? AND active=1", scope).isEmpty
+        case "pool.seedSummaries":
+            return try query("""
+                SELECT id,active,bsc_next,tron_next FROM pool_seeds
+                WHERE service=? AND platform=? ORDER BY active DESC,rowid DESC
+                """, scope)
+        case "pool.exportMnemonic":
+            return try query("""
+                SELECT mnemonic FROM pool_seeds WHERE service=? AND platform=? AND id=?
+                """, scope + [try args.string("seed_id")]).first?["mnemonic"]
         case "pool.create":
             try insertPoolSeed(args, service, platform, active: true)
         case "pool.generate":
@@ -537,7 +588,14 @@ final class MacWalletDatabase {
         return nil
     }
 
-    func call(_ method: String, _ arguments: [String: Any]) throws -> Any? {
+    func call(
+        _ method: String,
+        _ arguments: [String: Any],
+        mnemonicExportAuthenticated: Bool = false
+    ) throws -> Any? {
+        guard method != "pool.exportMnemonic" || mnemonicExportAuthenticated else {
+            throw WalletDatabaseError("seed_auth_failed")
+        }
         try open()
         if method.hasPrefix("pool.") { return try poolCall(method, arguments) }
         switch method {
