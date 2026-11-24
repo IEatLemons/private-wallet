@@ -38,6 +38,7 @@ part 'ui/omni_pool_sync_log.dart';
 part 'ui/omni_pool_maintenance.dart';
 part 'ui/address_recovery.dart';
 part 'ui/transfers.dart';
+part 'ui/funds.dart';
 part 'ui/stablecoins.dart';
 part 'ui/app_settings.dart';
 part 'ui/settings.dart';
@@ -322,6 +323,42 @@ class _WalletShellState extends State<WalletShell> {
   final _omniPoolPage = GlobalKey<_OmniPoolPageState>();
   late final _omniAddressPools =
       widget.omniAddressPools ?? OmniAddressPools(vault);
+  FundController? _fundController;
+  final Map<int, EvmNetworkService> _fundServices = {};
+  FundController get funds => _fundController ??= FundController(
+    repository: FundRepository(vault, _omniAddressPools),
+    makeService: (id) => _fundServices.putIfAbsent(id, () {
+      final n =
+          allNetworks.where((n) => n.id == id).firstOrNull ?? fundNetwork(id);
+      return widget.networkServiceBuilder?.call(n) ??
+          EvmNetworkService(network: n);
+    }),
+  );
+  Future<void> _openFunds({
+    String project = '',
+    String platform = '',
+    Set<String> groups = const {},
+    int tab = 0,
+    bool restrictGroups = false,
+    int? chain,
+  }) async {
+    if (!vault.supportsOmniVaultImport) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => FundsPage(
+          controller: funds,
+          quoteService: quoteService,
+          project: project,
+          platform: platform,
+          groups: groups,
+          initialTab: tab,
+          restrictGroups: restrictGroups,
+          initialChain: chain,
+        ),
+      ),
+    );
+  }
+
   bool _recoveryOpen = false;
   late final AddressRecoveryController addressRecovery;
   late final AppLifecycleListener _recoveryLifecycle;
@@ -441,6 +478,8 @@ class _WalletShellState extends State<WalletShell> {
       onDetach: () => _omniAddressPools.maintenance.stop(),
       onExitRequested: () async {
         _omniAddressPools.maintenance.stop();
+        _fundController?.pause();
+        _fundController?.monitor.stop();
         await addressRecovery.pause();
         return AppExitResponse.exit;
       },
@@ -458,6 +497,10 @@ class _WalletShellState extends State<WalletShell> {
     _recoveryLifecycle.dispose();
     _omniAddressPools.maintenance.stop();
     addressRecovery.dispose();
+    _fundController?.dispose();
+    for (final rpc in _fundServices.values) {
+      unawaited(rpc.dispose());
+    }
     _walletBalanceScan?.dispose();
     clearDiscovery();
     indexerSettings.removeListener(onIndexerSettingsChanged);
@@ -476,6 +519,9 @@ class _WalletShellState extends State<WalletShell> {
       await indexerSettings.load();
       final loaded = await vault.loadWalletSummary();
       allNetworks = await vault.loadNetworks();
+      if (vault.supportsOmniVaultImport) {
+        unawaited(funds.initialize().catchError((Object _) {}));
+      }
       try {
         watchedTokens = await vault.loadTokens();
       } catch (error) {
@@ -1317,6 +1363,10 @@ class _WalletShellState extends State<WalletShell> {
         onConfirmTransfer: (transfer) async {
           checkAccountAndNetwork();
           try {
+            if (vault.supportsOmniVaultImport) {
+              await funds.initialize();
+              return await funds.submitSingle(transfer);
+            }
             return await transfer.broadcast();
           } on RpcBroadcastException catch (error) {
             if (mounted && account == currentAccount) {
@@ -1544,6 +1594,8 @@ class _WalletShellState extends State<WalletShell> {
             child: _OmniPoolPage(
               key: _omniPoolPage,
               pools: _omniAddressPools,
+              onFunds: (project, platform) =>
+                  _openFunds(project: project, platform: platform),
               onBack: _goToAssets,
             ),
           ),
@@ -1615,6 +1667,8 @@ class _WalletShellState extends State<WalletShell> {
                         _openWalletManagement();
                       case WalletPage.settings:
                         _openSettings();
+                      case WalletPage.funds:
+                        unawaited(_openFunds());
                     }
                   },
                 )
@@ -1633,6 +1687,8 @@ class _WalletShellState extends State<WalletShell> {
                       _OmniPoolPage(
                         key: _omniPoolPage,
                         pools: _omniAddressPools,
+                        onFunds: (project, platform) =>
+                            _openFunds(project: project, platform: platform),
                         active: _addressPoolOpen,
                         onBack: layout.mobile ? _goToAssets : null,
                       )

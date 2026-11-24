@@ -95,6 +95,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     String p, {
     required bool enabled,
     String? directory,
+    String? directoryBookmark,
     String? passphrase,
   }) async {
     _cancel(); // A change must not race a previously approved upload.
@@ -106,6 +107,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           jsonEncode({
             'enabled': false,
             'directory': previous['directory'] ?? '',
+            'directory_bookmark': previous['directory_bookmark'],
             'abandoned': previous['abandoned'] ?? [],
           }),
         );
@@ -125,6 +127,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
             jsonEncode({
               'enabled': true,
               'directory': Directory(directory).absolute.path,
+              'directory_bookmark': directoryBookmark,
               'salt': base64.encode(salt),
               'key': base64.encode(key),
               'abandoned': previous['abandoned'] ?? [],
@@ -140,6 +143,42 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     _states[_scope(c, p)] = OmniPoolMaintenanceState(
       enabled ? 'ready' : 'monitoring',
     );
+    notifyListeners();
+  }
+
+  Future<Map<String, Object?>?> selectBackupDirectory(String title) async {
+    final selection = await pools._db<Map<Object?, Object?>>(
+      'selectBackupDirectory',
+      {'title': title},
+    );
+    return selection == null ? null : _poolObject(selection);
+  }
+
+  Future<void> changeBackupDirectory(
+    OmniPoolConnection c,
+    String p,
+    Map<String, Object?> selection,
+  ) async {
+    _cancel();
+    await pools._vault._serialize(() async {
+      final config = await _config(c, p);
+      if (config['enabled'] != true) throw const AddressPoolException('input');
+      final access = await pools._db<Map<Object?, Object?>>(
+        'beginBackupAccess',
+        {'directory': selection['path'], 'bookmark': selection['bookmark']},
+      );
+      if (access == null) throw const AddressPoolException('backup');
+      try {
+        config['directory'] = access['path'];
+        config['directory_bookmark'] = access['bookmark'];
+        await pools._vault._store.write(_key(c, p), jsonEncode(config));
+      } finally {
+        await pools._db<void>('endBackupAccess', {'token': access['token']});
+      }
+    });
+    _next.remove(_scope(c, p));
+    _directoryNext.remove(c.service);
+    _states[_scope(c, p)] = const OmniPoolMaintenanceState('ready');
     notifyListeners();
   }
 
@@ -289,11 +328,23 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
         final content = {'service': c.service, 'platform': p, ...data};
         final key = base64.decode(config['key'] as String);
         final salt = base64.decode(config['salt'] as String);
+        String? accessToken;
         try {
           if (key.length != 32 || salt.length != 16) {
             throw const AddressPoolException('backup');
           }
-          final directory = Directory(config['directory'] as String);
+          final access = await pools
+              ._db<Map<Object?, Object?>>('beginBackupAccess', {
+                'directory': config['directory'],
+                'bookmark': config['directory_bookmark'],
+              });
+          if (access == null) throw const AddressPoolException('backup');
+          accessToken = access['token'] as String;
+          _check(epoch);
+          config['directory'] = access['path'];
+          config['directory_bookmark'] = access['bookmark'];
+          await pools._vault._store.write(_key(c, p), jsonEncode(config));
+          final directory = Directory(access['path'] as String);
           if (!await directory.exists()) {
             throw const AddressPoolException('backup');
           }
@@ -323,6 +374,9 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           });
         } finally {
           key.fillRange(0, key.length, 0);
+          if (accessToken != null) {
+            await pools._db<void>('endBackupAccess', {'token': accessToken});
+          }
         }
       })
       .catchError((Object error) {

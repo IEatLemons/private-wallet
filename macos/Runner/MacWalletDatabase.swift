@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import FlutterMacOS
 import LocalAuthentication
 import Security
@@ -15,6 +16,7 @@ final class MacWalletDatabase {
     private var handle: OpaquePointer?
     private var lockDescriptor: Int32 = -1
     private var statements: [String: OpaquePointer] = [:]
+    private var backupAccesses: [String: URL] = [:]
     private var managementCounts: [String: (revision: Int, count: Int)] = [:]
     #if DEBUG
     var failNextCommit = false
@@ -63,6 +65,22 @@ final class MacWalletDatabase {
                     DispatchQueue.main.async { result(response) }
                 }
             }
+            if method == "pool.selectBackupDirectory" {
+                let panel = NSOpenPanel()
+                panel.canChooseFiles = false
+                panel.canChooseDirectories = true
+                panel.allowsMultipleSelection = false
+                panel.canCreateDirectories = true
+                panel.title = arguments["title"] as? String ?? ""
+                panel.begin { response in
+                    guard response == .OK, let url = panel.url else { result(nil); return }
+                    do {
+                        let bookmark = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+                        result(["path": url.path, "bookmark": bookmark.base64EncodedString()])
+                    } catch { result(FlutterError(code: "backup_directory", message: nil, details: nil)) }
+                }
+                return
+            }
             guard method == "pool.exportMnemonic" else {
                 submit(false)
                 return
@@ -108,6 +126,9 @@ final class MacWalletDatabase {
     deinit { close() }
 
     private func close() {
+        for url in backupAccesses.values { url.stopAccessingSecurityScopedResource() }
+        backupAccesses.removeAll()
+
         for statement in statements.values { sqlite3_finalize(statement) }
         statements.removeAll()
         if let handle { sqlite3_close(handle) }
@@ -150,7 +171,7 @@ final class MacWalletDatabase {
             _ = try query("PRAGMA temp_store = MEMORY")
             _ = try query("PRAGMA secure_delete = ON")
             let version = try query("PRAGMA user_version").first?["user_version"] as? Int ?? 0
-            guard (0...6).contains(version) else { throw WalletDatabaseError() }
+            guard (0...7).contains(version) else { throw WalletDatabaseError() }
             try transaction {
                 if version == 0 {
                     for sql in Self.schema { try execute(sql) }
@@ -177,7 +198,8 @@ final class MacWalletDatabase {
                 }
                 for sql in Self.poolLogSchema { try execute(sql) }
                 try execute("UPDATE pool_sync_runs SET outcome='interrupted' WHERE outcome='started'")
-                try execute("PRAGMA user_version = 6")
+                for sql in Self.fundsSchema { try execute(sql) }
+                try execute("PRAGMA user_version = 7")
                 try clearPreview()
                 try execute("DELETE FROM removal_targets")
                 try execute("DELETE FROM removal_state")
@@ -330,6 +352,49 @@ final class MacWalletDatabase {
         "ALTER TABLE accounts ADD COLUMN tron_path TEXT",
     ]
 
+    private static let fundsSchema = [
+        "CREATE TABLE IF NOT EXISTS fund_records (kind TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind,id)) WITHOUT ROWID",
+        "CREATE INDEX IF NOT EXISTS fund_records_updated ON fund_records(kind,updated_at)",
+        "CREATE TABLE IF NOT EXISTS fund_source_locks (source TEXT NOT NULL, batch TEXT NOT NULL, PRIMARY KEY(source,batch)) WITHOUT ROWID",
+    ]
+
+    private func fundsCall(_ method: String, _ args: [String: Any]) throws -> Any? {
+        switch method {
+        case "funds.list":
+            return try query("SELECT id,payload FROM fund_records WHERE kind=? AND id>? ORDER BY id LIMIT 201", [try args.string("kind"), args["after"] as? String ?? ""])
+        case "funds.get":
+            return try query("SELECT payload FROM fund_records WHERE kind=? AND id=?", [try args.string("kind"), try args.string("id")]).first?["payload"]
+        case "funds.write":
+            try transaction {
+                for record in try args.records("records") {
+                    let payload = try record.string("payload")
+                    guard payload.utf8.count <= 4 * 1024 * 1024 else { throw WalletDatabaseError() }
+                    try execute("INSERT INTO fund_records VALUES (?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at", [try record.string("kind"), try record.string("id"), payload, try args.int("time")])
+                }
+                if let batch = args["lock_batch"] as? String {
+                    for source in args["sources"] as? [String] ?? [] {
+                        guard try query("SELECT 1 FROM fund_source_locks WHERE source=? AND batch<>?", [source,batch]).isEmpty else { throw WalletDatabaseError("fund_source_busy") }
+                        try execute("INSERT OR IGNORE INTO fund_source_locks VALUES (?,?)", [source,batch])
+                    }
+                }
+                if let batch = args["release_batch"] as? String {
+                    try execute("DELETE FROM fund_source_locks WHERE batch=?", [batch])
+                }
+            }
+            return nil
+        case "funds.delete":
+            try execute("DELETE FROM fund_records WHERE kind=? AND id=?", [try args.string("kind"), try args.string("id")])
+            return nil
+        case "funds.walletAccount":
+            return try account(args.string("id"), includeSecret: true)
+        case "funds.poolSeed":
+            return try query("SELECT mnemonic FROM pool_seeds WHERE id=? AND service=? AND platform=?", [try args.string("id"), try args.string("service"), try args.string("platform")]).first?["mnemonic"]
+        case "funds.poolBatches":
+            return try query("SELECT b.rowid AS sequence,b.id,b.chain,b.seed,b.first_index,b.payload,s.service,s.platform FROM pool_batches b JOIN pool_seeds s ON s.id=b.seed WHERE b.rowid>? ORDER BY b.rowid LIMIT 100", [args["after"] as? Int ?? 0])
+        default: throw WalletDatabaseError()
+        }
+    }
+
     private static let poolSchema = [
         """
         CREATE TABLE pool_seeds (
@@ -425,6 +490,36 @@ final class MacWalletDatabase {
 
     private func poolCall(_ method: String, _ args: [String: Any]) throws -> Any? {
         switch method {
+        case "pool.beginBackupAccess":
+            let url: URL
+            if let value = args["bookmark"] as? String, !value.isEmpty {
+                guard let data = Data(base64Encoded: value) else { throw WalletDatabaseError("backup_directory") }
+                var stale = false
+                do {
+                    url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale)
+                } catch { throw WalletDatabaseError("backup_directory") }
+            } else {
+                // Upgrade an old path only when the current process already has access.
+                url = URL(fileURLWithPath: try args.string("directory"), isDirectory: true)
+            }
+            let scoped = url.startAccessingSecurityScopedResource()
+            do {
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw WalletDatabaseError("backup_directory") }
+                let probe = url.appendingPathComponent(".asterkeel-access-" + UUID().uuidString)
+                try Data().write(to: probe, options: .withoutOverwriting)
+                try FileManager.default.removeItem(at: probe)
+                let bookmark = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+                let token = UUID().uuidString
+                if scoped { backupAccesses[token] = url }
+                return ["token": token, "path": url.path, "bookmark": bookmark.base64EncodedString()]
+            } catch {
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                throw WalletDatabaseError("backup_directory")
+            }
+        case "pool.endBackupAccess":
+            if let url = backupAccesses.removeValue(forKey: try args.string("token")) { url.stopAccessingSecurityScopedResource() }
+            return nil
         case "pool.device":
             let key = try poolDeviceKey()
             guard let publicKey = SecKeyCopyPublicKey(key),
@@ -598,6 +693,7 @@ final class MacWalletDatabase {
         }
         try open()
         if method.hasPrefix("pool.") { return try poolCall(method, arguments) }
+        if method.hasPrefix("funds.") { return try fundsCall(method, arguments) }
         switch method {
         case "recovery.export":
             let data = Data(try arguments.string("payload").utf8)
@@ -1298,6 +1394,13 @@ final class MacWalletDatabase {
             guard let preview = try query("""
                 SELECT r.account_id FROM removal_state r JOIN state s ON r.revision = s.revision WHERE r.token = ?
                 """, [token]).first else { throw WalletDatabaseError("removal_changed") }
+            let locked = try query("SELECT source FROM fund_source_locks").compactMap { $0["source"] as? String }
+            let targets = try query("SELECT group_id FROM removal_targets WHERE token=?", [token]).compactMap { $0["group_id"] as? String }
+            let deletingAccount = preview["account_id"] as? String
+            if locked.contains(where: { source in
+                if let deletingAccount { return source == "wallet:" + deletingAccount }
+                return targets.contains(where: { source.hasPrefix("wallet:" + $0 + ":") })
+            }) { throw WalletDatabaseError("fund_source_busy") }
             let accountID = preview["account_id"] as? String
             let target = "SELECT group_id FROM removal_targets WHERE token = ?"
             let fallbackGroup = accountID.flatMap { id in

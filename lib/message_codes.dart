@@ -1,5 +1,6 @@
 // Stable message identifiers shared by domain errors and localized UI.
 enum MessageCode {
+  fundOperationBlocked,
   msgSyncing,
   msgRefreshAssets,
   msgManageNetworks,

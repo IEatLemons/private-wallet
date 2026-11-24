@@ -40,6 +40,9 @@ part 'platform_address_pool_maintenance.dart';
 part 'tron.dart';
 part 'tokens.dart';
 part 'transfers.dart';
+part 'funds.dart';
+part 'fund_resources.dart';
+part 'fund_execution.dart';
 
 const evmDerivationPath = "m/44'/60'/0'/0/0";
 
@@ -943,6 +946,7 @@ class EvmNetworkService {
     required String recipient,
     required BigInt amount,
     TokenDefinition? token,
+    bool requireFeeBalance = true,
   }) async {
     account._requireSigningAccount();
     final to = _evmRecipient(recipient);
@@ -986,9 +990,13 @@ class EvmNetworkService {
         () => client.estimateGas(
           sender: owner,
           to: target,
-          value: value,
+          value: token == null && !requireFeeBalance
+              ? EtherAmount.inWei(BigInt.one)
+              : value,
           data: data,
-          gasPrice: gasPrice,
+          gasPrice: requireFeeBalance
+              ? gasPrice
+              : EtherAmount.inWei(BigInt.zero),
         ),
       );
       if (gas <= BigInt.zero ||
@@ -997,13 +1005,22 @@ class EvmNetworkService {
         throw const WalletInputException(MessageCode.transferFeeUnavailable);
       }
       final fee = gas * gasPrice.getInWei;
-      _requireFeeBalance(available.getInWei, value.getInWei, fee);
+      if (requireFeeBalance) {
+        _requireFeeBalance(available.getInWei, value.getInWei, fee);
+      }
       return (gas.toInt(), gasPrice, fee);
     });
 
     return PreparedWalletTransfer._(
       fee: fee.$3,
-      send: () async {
+      network: network,
+      sender: owner.hexEip55,
+      recipient: recipient,
+      amount: amount,
+      token: token,
+      broadcast: broadcastSigned,
+      sign: () async {
+        int? signedNonce;
         final signed = await _withFailover((client) async {
           final available = await client.getBalance(
             owner,
@@ -1014,6 +1031,7 @@ class EvmNetworkService {
             owner,
             atBlock: const BlockNum.pending(),
           );
+          signedNonce = nonce;
           return client.signTransaction(
             account.credentials,
             Transaction(
@@ -1028,9 +1046,26 @@ class EvmNetworkService {
             chainId: network.id,
           );
         });
-        return _broadcastEvm(signed);
+        return SignedChainTransaction(
+          networkId: network.id,
+          sender: owner.hexEip55,
+          hash: bytesToHex(keccak256(signed), include0x: true),
+          nonce: signedNonce,
+          payload: {'raw': bytesToHex(signed, include0x: true)},
+        );
       },
     );
+  }
+
+  Future<String> broadcastSigned(SignedChainTransaction transaction) {
+    if (transaction.networkId != network.id) {
+      throw StateError('transaction_network');
+    }
+    final bytes = ec.hexToBytes(transaction.payload['raw'] as String);
+    if (bytesToHex(keccak256(bytes), include0x: true) != transaction.hash) {
+      throw StateError('transaction_hash');
+    }
+    return _broadcastEvm(Uint8List.fromList(bytes));
   }
 
   Future<String> _broadcastEvm(Uint8List signed) async {

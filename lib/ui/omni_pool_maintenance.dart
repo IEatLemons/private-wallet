@@ -95,15 +95,16 @@ class _OmniPoolMaintenanceCardState extends State<_OmniPoolMaintenanceCard> {
       builder: (_) => const _OmniPoolSecretDialog(restore: false),
     );
     if (password == null || !mounted) return;
-    final directory = await FilePicker.platform.getDirectoryPath(
-      dialogTitle: strings.omniAutoDirectory,
+    final selection = await controller.selectBackupDirectory(
+      strings.omniAutoDirectory,
     );
-    if (directory == null || !mounted) return;
+    if (selection == null || !mounted) return;
     await controller.configure(
       widget.connection,
       widget.platform,
       enabled: true,
-      directory: directory,
+      directory: selection['path'] as String,
+      directoryBookmark: selection['bookmark'] as String,
       passphrase: password,
     );
   }
@@ -164,6 +165,25 @@ class _OmniPoolMaintenanceCardState extends State<_OmniPoolMaintenanceCard> {
                       : strings.omniAutoConfigure,
                 ),
               ),
+              if (settings.enabled)
+                OutlinedButton.icon(
+                  key: const ValueKey('omni-reselect-backup-directory'),
+                  onPressed: busy
+                      ? null
+                      : () => _run(() async {
+                          final selection = await controller
+                              .selectBackupDirectory(strings.omniAutoDirectory);
+                          if (selection != null && mounted) {
+                            await controller.changeBackupDirectory(
+                              widget.connection,
+                              widget.platform,
+                              selection,
+                            );
+                          }
+                        }),
+                  icon: const Icon(Icons.folder_open),
+                  label: Text(strings.omniAutoReselectDirectory),
+                ),
               OutlinedButton.icon(
                 onPressed: busy
                     ? null

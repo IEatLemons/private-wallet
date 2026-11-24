@@ -72,6 +72,9 @@ class Fixture {
   Map<String, Object?>? lease;
   Map<Object?, Object?>? restored;
   String? snapshot;
+  int openScopes = 0;
+  bool denyBackupAccess = false, missingAfterAccess = false;
+  final receivedBookmarks = <Object?>[];
 
   Future<void> setup() async {
     directory = await Directory.systemTemp.createTemp('asterkeel-refill-');
@@ -82,6 +85,23 @@ class Fixture {
         .setMockMethodCallHandler(channel, (call) async {
           final args = (call.arguments as Map?)?.cast<String, Object?>() ?? {};
           switch (call.method) {
+            case 'pool.beginBackupAccess':
+              receivedBookmarks.add(args['bookmark']);
+              if (denyBackupAccess ||
+                  !await Directory(args['directory'] as String).exists()) {
+                throw PlatformException(code: 'backup_directory');
+              }
+              openScopes++;
+              return {
+                'token': 'scope-$openScopes',
+                'path': missingAfterAccess
+                    ? '${args['directory']}/unmounted'
+                    : args['directory'],
+                'bookmark': 'renewed-bookmark',
+              };
+            case 'pool.endBackupAccess':
+              openScopes--;
+              return null;
             case 'pool.device':
             case 'pool.sign':
               return Uint8List.fromList([1, 2, 3]);
@@ -329,6 +349,102 @@ void main() {
       await f.pools.restore(f.c, 'shop', latest, password);
       expect((f.restored!['batches'] as List).length, 2);
       expect((await next.settings(f.c, 'shop')).enabled, false);
+    },
+  );
+  test(
+    'persisted directory authority is reopened after restart and released after verified backup',
+    () async {
+      final f = Fixture();
+      await f.setup();
+      await f.pools.maintenance.configure(
+        f.c,
+        'shop',
+        enabled: true,
+        directory: f.directory.path,
+        directoryBookmark: 'selected-bookmark',
+        passphrase: password,
+      );
+      f.pools.maintenance.stop();
+      final restarted = OmniPoolAutomaticMaintenance(f.pools);
+      addTearDown(restarted.stop);
+      await restarted.checkNow(force: true);
+      expect(f.receivedBookmarks, contains('selected-bookmark'));
+      expect(f.openScopes, 0);
+      expect(f.remote, isNotEmpty);
+      expect(
+        f.store.values.values.any((v) => v.contains('renewed-bookmark')),
+        true,
+      );
+    },
+  );
+  test(
+    'reselecting the directory preserves encryption credentials and retries the original batch',
+    () async {
+      final f = Fixture();
+      await f.setup();
+      await f.pools.maintenance.configure(
+        f.c,
+        'shop',
+        enabled: true,
+        directory: f.directory.path,
+        passphrase: password,
+      );
+      f.denyBackupAccess = true;
+      await f.pools.maintenance.checkNow(force: true);
+      expect(f.remote, isEmpty);
+      expect(f.generated, 1);
+      final saved = f.store.values.values
+          .map((v) {
+            try {
+              return jsonDecode(v);
+            } catch (_) {
+              return null;
+            }
+          })
+          .whereType<Map>()
+          .firstWhere((v) => v['key'] != null);
+      final key = saved['key'], salt = saved['salt'];
+      f.denyBackupAccess = false;
+      await f.pools.maintenance.changeBackupDirectory(f.c, 'shop', {
+        'path': f.directory.path,
+        'bookmark': 'reselected-bookmark',
+      });
+      final updated = f.store.values.values
+          .map((v) {
+            try {
+              return jsonDecode(v);
+            } catch (_) {
+              return null;
+            }
+          })
+          .whereType<Map>()
+          .firstWhere((v) => v['key'] != null);
+      expect(updated['key'], key);
+      expect(updated['salt'], salt);
+      expect(f.openScopes, 0);
+      await f.pools.maintenance.checkNow(force: true);
+      expect(f.remote, isNotEmpty);
+      expect(f.batches.values.first['uploaded'], 1);
+      expect(f.openScopes, 0);
+    },
+  );
+  test(
+    'backup verification failures release the directory scope and never upload',
+    () async {
+      final f = Fixture();
+      await f.setup();
+      await f.pools.maintenance.configure(
+        f.c,
+        'shop',
+        enabled: true,
+        directory: f.directory.path,
+        passphrase: password,
+      );
+      f.missingAfterAccess = true;
+      await f.pools.maintenance.checkNow(force: true);
+      expect(f.openScopes, 0);
+      expect(f.remote, isEmpty);
+      expect(f.pools.maintenance.status(f.c, 'shop').code, 'backup_required');
     },
   );
   test(

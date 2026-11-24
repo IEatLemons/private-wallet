@@ -186,6 +186,7 @@ void main() {
               return reply({
                 'chainParameter': [
                   {'key': 'getEnergyFee', 'value': 100},
+                  {'key': 'getTransactionFee', 'value': 1000},
                   {'key': 'getMaxFeeLimit', 'value': 15000000000},
                 ],
               });
@@ -229,6 +230,7 @@ void main() {
         token: _tronToken,
       );
       expect(prepared.fee, BigInt.from(2800000));
+      expect(prepared.maximumFee, BigInt.from(8150000));
       expect(broadcasts, isEmpty);
       final hash = await prepared.broadcast();
       expect(broadcasts, hasLength(2));

@@ -22,6 +22,7 @@ enum SettingsDestination {
 }
 
 enum SettingsAction {
+  funds,
   omniPool,
   manageWallets,
   createWallet,
@@ -63,6 +64,15 @@ class SettingsEntry {
 }
 
 final settingsEntries = <SettingsEntry>[
+  SettingsEntry(
+    'fund-resources',
+    SettingsDestination.wallets,
+    (s) => s.fundsText('resources'),
+    Icons.account_balance_outlined,
+    category: SettingsDestination.wallets,
+    action: SettingsAction.funds,
+    aliases: '归集 资金 资源 能量 sweep funds energy rental',
+  ),
   SettingsEntry(
     'wallets',
     SettingsDestination.wallets,
@@ -464,6 +474,9 @@ class _SettingsHubState extends State<_SettingsHub> {
       return;
     }
     switch (entry.action!) {
+      case SettingsAction.funds:
+        if (shell.vault.supportsOmniVaultImport) await shell._openFunds(tab: 3);
+        return;
       case SettingsAction.omniPool:
         if (shell.vault.supportsOmniVaultImport) shell._openOmniPools();
         return;
@@ -902,7 +915,10 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         final results = searchSettings(query.text)
             .where(
               (item) =>
-                  item.action != SettingsAction.omniPool ||
+                  ![
+                    SettingsAction.omniPool,
+                    SettingsAction.funds,
+                  ].contains(item.action) ||
                   shell.vault.supportsOmniVaultImport,
             )
             .toList();
@@ -951,7 +967,10 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           const SizedBox(height: 12),
           for (final id in ['manage-wallets', 'create-wallet', 'import-wallet'])
             entry(id),
-          if (shell.vault.supportsOmniVaultImport) entry('omni-pool'),
+          if (shell.vault.supportsOmniVaultImport) ...[
+            entry('omni-pool'),
+            entry('fund-resources'),
+          ],
         ];
       case SettingsDestination.importWallet:
         return [

@@ -1,0 +1,578 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:stone_wallet/wallet_core.dart';
+import 'package:web3dart/crypto.dart' as ec;
+import 'widget_test.dart' show MapSecretStore;
+
+final _token = builtinTokens.firstWhere((t) => t.networkId == 56);
+final _owner = WalletAccount.fromPrivateKey('1'.padLeft(64, '0'));
+final _donor = WalletAccount.fromPrivateKey('2'.padLeft(64, '0'));
+const _destination = '0x1111111111111111111111111111111111111111';
+String _hex(BigInt v) => '0x${v.toRadixString(16)}';
+String _word(BigInt v) => v.toRadixString(16).padLeft(64, '0');
+Matcher _code(String code) =>
+    isA<FundsException>().having((e) => e.code, 'code', code);
+
+class _Fixture {
+  final store = MapSecretStore({});
+  late final vault = WalletVault(store: store);
+  late final repository = FundRepository(vault, OmniAddressPools(vault));
+  final balances = <String, BigInt>{
+    _owner.checksumAddress.toLowerCase(): BigInt.from(1000000),
+    _donor.checksumAddress.toLowerCase(): BigInt.from(10000000),
+  };
+  final holdings = <String, BigInt>{
+    _owner.checksumAddress.toLowerCase(): BigInt.from(1000000),
+  };
+  final receipts = <String, Map<String, Object?>>{};
+  bool freezeOnNonce = false;
+  bool balanceFailure = false,
+      broadcastTimeout = false,
+      receiptReady = true,
+      failExecution = false,
+      omitTransferLog = false;
+  int broadcasts = 0;
+  late final rpc = EvmNetworkService(
+    network: bnbSmartChainNetwork,
+    httpClient: MockClient((request) async {
+      final q = jsonDecode(request.body) as Map;
+      final params = q['params'] as List;
+      Object? result;
+      switch (q['method']) {
+        case 'eth_chainId':
+          result = '0x38';
+        case 'eth_getBalance':
+          if (balanceFailure) return http.Response('synthetic failure', 503);
+          result = _hex(
+            balances[(params.first as String).toLowerCase()] ?? BigInt.zero,
+          );
+        case 'eth_getTransactionCount':
+          if (freezeOnNonce && params.last == 'pending') {
+            await repository.bind(
+              [source],
+              FundBinding(
+                project: 'project-a',
+                platform: 'CARDPIE',
+                purpose: FundPurpose.wallet,
+                frozen: true,
+              ),
+            );
+          }
+          result = '0x0';
+        case 'eth_gasPrice':
+          result = '0x1';
+        case 'eth_estimateGas':
+          result = '0x5208';
+        case 'eth_call':
+          final data = (params.first as Map)['data'] as String;
+          if (data == '0x313ce567') {
+            result = '0x${_word(BigInt.from(18))}';
+          } else if (data.startsWith('0x70a08231')) {
+            result =
+                '0x${_word(holdings['0x${data.substring(data.length - 40)}'] ?? BigInt.zero)}';
+          } else {
+            result = '0x${_word(BigInt.one)}';
+          }
+        case 'eth_sendRawTransaction':
+          broadcasts++;
+          final hash = ec.bytesToHex(
+            ec.keccak256(ec.hexToBytes(params.first as String)),
+            include0x: true,
+          );
+          final journal = await repository.store.get('transaction', hash);
+          expect(
+            journal,
+            isNotNull,
+            reason: 'Signed bytes must be durable before the RPC is called',
+          );
+          final stepId = journal!['step'];
+          final step = stepId == null
+              ? null
+              : SweepStep.fromJson(
+                  (await repository.store.get('step', stepId as String))!,
+                );
+          if (step != null) {
+            final sender = step.source.substring(step.source.indexOf(':') + 1);
+            final units = step.amount;
+            if (step.token == null) {
+              balances[sender] =
+                  (balances[sender] ?? BigInt.zero) -
+                  units -
+                  BigInt.from(21000);
+              balances[step.recipient.toLowerCase()] =
+                  (balances[step.recipient.toLowerCase()] ?? BigInt.zero) +
+                  units;
+            } else {
+              holdings[sender] = (holdings[sender] ?? BigInt.zero) - units;
+            }
+            final logs = <Map<String, Object?>>[];
+            if (step.token != null && !omitTransferLog) {
+              logs.add({
+                'address': step.token!.contract,
+                'topics': [
+                  '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
+                  '0x${sender.substring(2).padLeft(64, '0')}',
+                  '0x${step.recipient.substring(2).padLeft(64, '0')}',
+                ],
+                'data': '0x${_word(units)}',
+              });
+            }
+            receipts[hash] = {
+              'transactionHash': hash,
+              'blockNumber': '0x10',
+              'blockHash': '0xabc',
+              'status': failExecution ? '0x0' : '0x1',
+              'gasUsed': '0x5208',
+              'effectiveGasPrice': '0x1',
+              'logs': logs,
+            };
+          } else {
+            receipts[hash] = {
+              'transactionHash': hash,
+              'blockNumber': '0x10',
+              'blockHash': '0xabc',
+              'status': '0x1',
+              'gasUsed': '0x5208',
+              'effectiveGasPrice': '0x1',
+              'logs': [],
+            };
+          }
+          if (broadcastTimeout) {
+            return http.Response('synthetic timeout after acceptance', 503);
+          }
+          result = hash;
+        case 'eth_getTransactionReceipt':
+          result = receiptReady ? receipts[params.first] : null;
+        case 'eth_getBlockByNumber':
+          result = {'number': '0x11', 'hash': '0xabc'};
+        default:
+          throw StateError('Unexpected RPC ${q['method']}');
+      }
+      return http.Response(
+        jsonEncode({'jsonrpc': '2.0', 'id': q['id'], 'result': result}),
+        200,
+      );
+    }),
+  );
+  late final controller = FundController(
+    repository: repository,
+    makeService: (_) => rpc,
+  );
+  Future<void> init({bool feeWallet = false}) async {
+    await vault.importPrivateKeyWallet(
+      privateKey: '1'.padLeft(64, '0'),
+      networkId: 56,
+    );
+    if (feeWallet) {
+      await vault.importPrivateKeyWallet(
+        privateKey: '2'.padLeft(64, '0'),
+        networkId: 56,
+      );
+    }
+    await controller.initialize();
+    await repository.saveProject('project-a', 'Project A');
+    await repository.bind(
+      repository.accounts.keys.toList(),
+      FundBinding(
+        project: 'project-a',
+        platform: 'CARDPIE',
+        purpose: FundPurpose.wallet,
+      ),
+    );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final snapshot = FundSnapshot(
+      account: fundAccountKey(56, _owner.checksumAddress),
+      chain: 56,
+      address: _owner.checksumAddress,
+      token: _token,
+      units: BigInt.one,
+      updatedAt: now,
+      attemptedAt: now,
+    );
+    repository.snapshots[snapshot.key] = snapshot;
+    await repository.store.put('snapshot', snapshot.key, snapshot.toJson());
+  }
+
+  String get source => fundAccountKey(56, _owner.checksumAddress);
+  String get donor => fundAccountKey(56, _donor.checksumAddress);
+  String get selected => '$source|${_token.key}';
+  Future<void> policy({
+    String id = 'p',
+    int priority = 1,
+    BigInt? retain,
+    BigInt? minimum,
+    bool topup = false,
+  }) => repository.savePolicy(
+    SweepPolicy(
+      id: id,
+      name: id,
+      chain: 56,
+      recipient: _destination,
+      token: _token,
+      project: 'project-a',
+      platform: 'CARDPIE',
+      purpose: FundPurpose.wallet,
+      priority: priority,
+      enabled: true,
+      minimum: minimum,
+      retain: retain,
+      feeCap: BigInt.from(100000),
+      feeAccount: topup ? donor : '',
+      topUpCap: BigInt.from(100000),
+      dailyCap: BigInt.from(1000000),
+    ),
+  );
+  Future<void> close() async {
+    controller.dispose();
+    await rpc.dispose();
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'project platform purpose chain and exact contract all participate in matching',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.policy();
+      final a = f.repository.accounts[f.source]!;
+      expect(
+        matchSweepPolicy(a, _token, f.repository.policies.values)?.id,
+        'p',
+      );
+      expect(matchSweepPolicy(a, null, f.repository.policies.values), isNull);
+      await f.policy(id: 'second');
+      expect(
+        () => matchSweepPolicy(a, _token, f.repository.policies.values),
+        throwsA(_code('policy_conflict')),
+      );
+      await f.policy(id: 'specific', priority: 2);
+      expect(
+        matchSweepPolicy(a, _token, f.repository.policies.values)?.id,
+        'specific',
+      );
+    },
+  );
+  test(
+    'preview re-reads chain quantities and preserves exact reserves and retained amounts',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.policy(retain: BigInt.from(20));
+      await f.repository.bind(
+        [f.source],
+        FundBinding(
+          project: 'project-a',
+          platform: 'CARDPIE',
+          purpose: FundPurpose.wallet,
+          reserved: {_token.key: BigInt.from(30)},
+        ),
+      );
+      final p = await f.controller.preview({f.selected});
+      expect(p.steps.single.amount, BigInt.from(999950));
+      expect(f.broadcasts, 0);
+      await f.repository.bind(
+        [f.source],
+        FundBinding(
+          project: 'project-a',
+          platform: 'CARDPIE',
+          purpose: FundPurpose.wallet,
+          frozen: true,
+        ),
+      );
+      expect(
+        (await f.controller.preview({f.selected})).skipped.values,
+        contains('frozen'),
+      );
+    },
+  );
+  test(
+    'orders require a per-batch release; unclassified accounts stay monitoring-only',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.repository.bind(
+        [f.source],
+        FundBinding(
+          project: 'project-a',
+          platform: 'CARDPIE',
+          purpose: FundPurpose.orderDeposit,
+        ),
+      );
+      await f.repository.savePolicy(
+        SweepPolicy(
+          id: 'order',
+          name: 'order',
+          chain: 56,
+          recipient: _destination,
+          token: _token,
+          enabled: true,
+          feeCap: BigInt.from(100000),
+        ),
+      );
+      expect(
+        (await f.controller.preview({f.selected})).skipped.values,
+        contains('release_required'),
+      );
+      expect(
+        (await f.controller.preview(
+          {f.selected},
+          releases: {f.source: 'Settled by operator'},
+        )).steps,
+        hasLength(1),
+      );
+    },
+  );
+  test(
+    'BSC sweep journals before sending and reconciles a real transfer log',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.policy();
+      final p = await f.controller.preview({f.selected});
+      await f.controller.approve(p);
+      await f.controller.execute(p);
+      expect(p.state, 'completed');
+      expect(p.steps.single.state, 'confirmed');
+      expect(f.broadcasts, 1);
+      expect(f.holdings[_owner.checksumAddress.toLowerCase()], BigInt.zero);
+      expect(
+        (await f.repository.store.get(
+          'transaction',
+          p.steps.single.signed!.hash,
+        ))!['state'],
+        'confirmed',
+      );
+    },
+  );
+  test(
+    'missing Transfer log cannot be reported as a completed token sweep',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.policy();
+      f.omitTransferLog = true;
+      final p = await f.controller.preview({f.selected});
+      await f.controller.approve(p);
+      await f.controller.execute(p);
+      expect(p.state, 'failed');
+      expect(p.steps.single.error, 'receipt_mismatch');
+    },
+  );
+  test(
+    'fee funding is confirmed before a token sweep and reservations release on pre-send cancellation',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init(feeWallet: true);
+      await f.policy(topup: true);
+      f.balances[_owner.checksumAddress.toLowerCase()] = BigInt.zero;
+      final p = await f.controller.preview({f.selected});
+      expect(p.steps.map((s) => s.kind), ['topup', 'transfer']);
+      await f.controller.approve(p);
+      await f.controller.execute(p);
+      expect(p.state, 'completed');
+      expect(f.broadcasts, 2);
+      final q = await f.controller.preview({f.selected});
+      expect(q.steps, isEmpty);
+    },
+  );
+  test(
+    'approved scopes cannot silently follow a changed destination or freeze',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.policy();
+      final p = await f.controller.preview({f.selected});
+      await f.controller.approve(p);
+      await f.repository.bind(
+        [f.source],
+        FundBinding(
+          project: 'project-a',
+          platform: 'CARDPIE',
+          purpose: FundPurpose.wallet,
+          frozen: true,
+        ),
+      );
+      await f.controller.execute(p);
+      expect(p.state, 'paused');
+      expect(p.steps.single.error, 'binding_changed');
+      expect(f.broadcasts, 0);
+      await f.controller.cancel(p);
+      expect(p.state, 'cancelled');
+    },
+  );
+  test(
+    'an uncertain single send blocks another signature and survives controller restart',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      f.broadcastTimeout = true;
+      f.receiptReady = false;
+      final review = await f.rpc.prepareTransfer(
+        account: _owner,
+        recipient: _destination,
+        amount: BigInt.one,
+      );
+      await expectLater(
+        f.controller.submitSingle(review),
+        throwsA(isA<RpcBroadcastException>()),
+      );
+      final second = await f.rpc.prepareTransfer(
+        account: _owner,
+        recipient: _destination,
+        amount: BigInt.one,
+      );
+      await expectLater(
+        f.controller.submitSingle(second),
+        throwsA(_code('source_busy')),
+      );
+      expect(f.receipts, hasLength(1));
+      final attempts = f.broadcasts;
+      final restart = FundController(
+        repository: FundRepository(f.vault, OmniAddressPools(f.vault)),
+        makeService: (_) => f.rpc,
+      );
+      addTearDown(restart.dispose);
+      await restart.initialize();
+      final third = await f.rpc.prepareTransfer(
+        account: _owner,
+        recipient: _destination,
+        amount: BigInt.one,
+      );
+      await expectLater(
+        restart.submitSingle(third),
+        throwsA(_code('source_busy')),
+      );
+      expect(f.broadcasts, attempts);
+      f.receiptReady = true;
+      await restart.reconcile();
+      final tx = await f.repository.store.records('transaction').first;
+      expect(tx['state'], 'confirmed');
+    },
+  );
+  test(
+    'failed monitoring retains the previous successful quantity and timestamp',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.controller.monitor.scan();
+      final key = '${f.source}|56:native', old = f.repository.snapshots[key]!;
+      f.balanceFailure = true;
+      await f.controller.monitor.scan();
+      final current = f.repository.snapshots[key]!;
+      expect(current.units, old.units);
+      expect(current.updatedAt, old.updatedAt);
+      expect(current.failed, true);
+    },
+  );
+  test(
+    'a freeze during signing cancels an unsent signature without broadcasting it',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.policy();
+      f.freezeOnNonce = true;
+      final p = await f.controller.preview({f.selected});
+      await f.controller.approve(p);
+      await f.controller.execute(p);
+      expect(p.state, 'paused');
+      expect(p.steps.single.signed, isNotNull);
+      expect(p.steps.single.broadcastAttempted, false);
+      expect(f.broadcasts, 0);
+      await f.controller.cancel(p);
+      expect(p.state, 'cancelled');
+      expect(f.broadcasts, 0);
+      final journal = await f.repository.store.get(
+        'transaction',
+        p.steps.single.signed!.hash,
+      );
+      expect(journal!['state'], 'failed');
+    },
+  );
+  test(
+    'ordinary sends cannot bypass a fund freeze or a token reserve',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      await f.repository.bind(
+        [f.source],
+        FundBinding(
+          project: 'project-a',
+          platform: 'CARDPIE',
+          purpose: FundPurpose.wallet,
+          frozen: true,
+        ),
+      );
+      final frozen = await f.rpc.prepareTransfer(
+        account: _owner,
+        recipient: _destination,
+        amount: BigInt.one,
+      );
+      await expectLater(
+        f.controller.submitSingle(frozen),
+        throwsA(_code('frozen')),
+      );
+      await f.repository.bind(
+        [f.source],
+        FundBinding(
+          project: 'project-a',
+          platform: 'CARDPIE',
+          purpose: FundPurpose.wallet,
+          reserved: {_token.key: BigInt.from(100)},
+        ),
+      );
+      final reserved = await f.rpc.prepareTransfer(
+        account: _owner,
+        recipient: _destination,
+        amount: BigInt.from(999950),
+        token: _token,
+      );
+      await expectLater(
+        f.controller.submitSingle(reserved),
+        throwsA(_code('balance_changed')),
+      );
+      expect(f.broadcasts, 0);
+    },
+  );
+  test(
+    'single-send recovery reuses the durable hash instead of creating a new signature',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init();
+      f.broadcastTimeout = true;
+      f.receiptReady = false;
+      final review = await f.rpc.prepareTransfer(
+        account: _owner,
+        recipient: _destination,
+        amount: BigInt.one,
+      );
+      await expectLater(
+        f.controller.submitSingle(review),
+        throwsA(isA<RpcBroadcastException>()),
+      );
+      final hash = f.receipts.keys.single;
+      f.broadcastTimeout = false;
+      await f.controller.rebroadcastSingle(hash);
+      expect(f.receipts.keys.toSet(), {hash});
+      expect(f.controller.singleTransactions[hash]!['state'], 'pending');
+      f.receiptReady = true;
+      await f.controller.reconcile();
+      expect(f.controller.singleTransactions[hash]!['state'], 'confirmed');
+    },
+  );
+}

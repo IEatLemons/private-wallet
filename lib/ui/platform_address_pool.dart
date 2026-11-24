@@ -5,11 +5,13 @@ class _OmniPoolPage extends StatefulWidget {
     required this.pools,
     this.active = true,
     this.onBack,
+    this.onFunds,
     super.key,
   });
   final OmniAddressPools pools;
   final bool active;
   final VoidCallback? onBack;
+  final void Function(String, String)? onFunds;
 
   @override
   State<_OmniPoolPage> createState() => _OmniPoolPageState();
@@ -945,16 +947,27 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         ),
       ],
     );
-    final logs = OutlinedButton.icon(
-      onPressed: () => showWalletPanel<void>(
-        context: context,
-        width: 760,
-        mobileFullscreen: true,
-        builder: (_) =>
-            _OmniPoolSyncLogPanel(pools: pools, connection: c, platform: p),
-      ),
-      icon: const Icon(Icons.history, size: 18),
-      label: Text(strings.omniPoolSyncLogs),
+    final logs = Wrap(
+      spacing: 8,
+      children: [
+        if (widget.onFunds != null)
+          OutlinedButton.icon(
+            onPressed: () => widget.onFunds!(c.service, p),
+            icon: const Icon(Icons.account_balance_outlined, size: 18),
+            label: Text(_ft(context, 'title')),
+          ),
+        OutlinedButton.icon(
+          onPressed: () => showWalletPanel<void>(
+            context: context,
+            width: 760,
+            mobileFullscreen: true,
+            builder: (_) =>
+                _OmniPoolSyncLogPanel(pools: pools, connection: c, platform: p),
+          ),
+          icon: const Icon(Icons.history, size: 18),
+          label: Text(strings.omniPoolSyncLogs),
+        ),
+      ],
     );
     return LayoutBuilder(
       builder: (context, constraints) {

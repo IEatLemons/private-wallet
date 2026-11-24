@@ -61,6 +61,12 @@ class WalletRail extends StatelessWidget {
                 AppLocalizations.of(context).omniPoolTitle,
                 WalletPage.addressPool,
               ),
+            if (supportsAddressPool)
+              (
+                Icons.account_balance_outlined,
+                AppLocalizations.of(context).fundsText('title'),
+                WalletPage.funds,
+              ),
             (
               Icons.manage_search_outlined,
               AppLocalizations.of(context).recoveryTitle,

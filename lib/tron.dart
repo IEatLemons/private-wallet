@@ -191,6 +191,7 @@ class TronNetworkService extends EvmNetworkService {
     required String recipient,
     required BigInt amount,
     TokenDefinition? token,
+    bool requireFeeBalance = true,
   }) async {
     account._requireSigningAccount();
     final address = account.tronAddress;
@@ -198,6 +199,8 @@ class TronNetworkService extends EvmNetworkService {
     final to = decodeTronAddress(recipient);
     _validateTransfer(network, token, amount);
     final nativeValue = token == null ? amount : BigInt.zero;
+    BigInt? energyRequired;
+    BigInt maximumFee = BigInt.zero;
     final (contract, feeLimit, fee) = await _withTronFailover((index) async {
       final balance = (await _tronBalance(index, address)).getInWei;
       _requireBalance(balance, nativeValue);
@@ -219,6 +222,7 @@ class TronNetworkService extends EvmNetworkService {
       final bandwidthBurn = staked >= bandwidth || free >= bandwidth
           ? BigInt.zero
           : bandwidth * _tronParameter(params, 'getTransactionFee');
+      maximumFee = bandwidth * _tronParameter(params, 'getTransactionFee');
       if (token == null) {
         final recipientAccount = await _post(index, 'wallet/getaccount', {
           'address': recipient,
@@ -235,7 +239,15 @@ class TronNetworkService extends EvmNetworkService {
                               )
                       ? BigInt.zero
                       : _tronParameter(params, 'getCreateAccountFee'));
-        _requireFeeBalance(balance, nativeValue, creationBurn);
+        if (recipientAccount.isEmpty) {
+          maximumFee =
+              _tronParameter(params, 'getCreateNewAccountFeeInSystemContract') +
+              _tronParameter(params, 'getCreateAccountFee');
+        }
+        if (creationBurn > maximumFee) maximumFee = creationBurn;
+        if (requireFeeBalance) {
+          _requireFeeBalance(balance, nativeValue, creationBurn);
+        }
         return (_nativeContract(owner, to, amount), BigInt.zero, creationBurn);
       }
 
@@ -272,7 +284,9 @@ class TronNetworkService extends EvmNetworkService {
       // Leave room for Energy to increase between review and execution.
       final budget =
           (energy * BigInt.from(12) + BigInt.from(9)) ~/ BigInt.from(10);
+      energyRequired = budget;
       final feeLimit = budget * energyPrice;
+      maximumFee += feeLimit;
       if (energyPrice <= BigInt.zero ||
           feeLimit > _int64Max ||
           feeLimit > _tronParameter(params, 'getMaxFeeLimit')) {
@@ -283,12 +297,21 @@ class TronNetworkService extends EvmNetworkService {
           ? (budget - energyAvailable) * energyPrice
           : BigInt.zero;
       final fee = energyBurn + bandwidthBurn;
-      _requireFeeBalance(balance, BigInt.zero, fee);
+      if (requireFeeBalance) _requireFeeBalance(balance, BigInt.zero, fee);
       return (_tokenContract(owner, contractAddress, data), feeLimit, fee);
     });
     return PreparedWalletTransfer._(
       fee: fee,
-      send: () => _sendTron(
+      maximumFee: maximumFee,
+      network: network,
+      sender: address,
+      recipient: recipient,
+      amount: amount,
+      token: token,
+      energy: energyRequired,
+      bandwidth: BigInt.from(350),
+      broadcast: broadcastSigned,
+      sign: () => _signTron(
         account,
         contract,
         feeLimit: feeLimit,
@@ -345,7 +368,7 @@ class TronNetworkService extends EvmNetworkService {
     };
   }
 
-  Future<String> _sendTron(
+  Future<SignedChainTransaction> _signTron(
     WalletAccount account,
     _TronContract contract, {
     BigInt? feeLimit,
@@ -424,6 +447,42 @@ class TronNetworkService extends EvmNetworkService {
       },
       'signature': [signatureHex],
     };
+    return SignedChainTransaction(
+      networkId: network.id,
+      sender: account.tronAddress,
+      hash: hash,
+      payload: signed,
+      expiration: expiration,
+    );
+  }
+
+  Future<String> _sendTron(
+    WalletAccount account,
+    _TronContract contract, {
+    BigInt? feeLimit,
+    BigInt? reviewedCost,
+  }) async => broadcastSigned(
+    await _signTron(
+      account,
+      contract,
+      feeLimit: feeLimit,
+      reviewedCost: reviewedCost,
+    ),
+  );
+
+  @override
+  Future<String> broadcastSigned(SignedChainTransaction transaction) async {
+    if (transaction.networkId != network.id ||
+        hashes.sha256
+                .convert(
+                  ec.hexToBytes(transaction.payload['raw_data_hex'] as String),
+                )
+                .toString() !=
+            transaction.hash) {
+      throw StateError('transaction_hash');
+    }
+    final hash = transaction.hash;
+    final signed = Map<String, Object>.from(transaction.payload);
     var attempted = false;
     try {
       return await _withTronFailover((index) async {

@@ -1,28 +1,80 @@
 part of 'wallet_core.dart';
 
-/// An unsigned review bound to one account, network, recipient, and amount.
+/// A review signs at most once; signed bytes can be journalled before broadcast.
 class PreparedWalletTransfer {
   PreparedWalletTransfer._({
     required this.fee,
-    required Future<String> Function() send,
-  }) : _send = send,
+    required this.network,
+    required this.sender,
+    required this.recipient,
+    required this.amount,
+    this.token,
+    required Future<SignedChainTransaction> Function() sign,
+    required Future<String> Function(SignedChainTransaction) broadcast,
+    this.energy,
+    this.bandwidth,
+    BigInt? maximumFee,
+  }) : maximumFee = maximumFee ?? fee,
+       _sign = sign,
+       _broadcast = broadcast,
        _preparedAt = DateTime.now();
 
-  /// Fee in the network's atomic native units. On TRON this is an estimate
-  /// based on the sender's resources and the approved Energy budget.
   final BigInt fee;
+
+  /// Worst-case native cost if currently available TRON resources disappear.
+  final BigInt maximumFee;
+  final EvmNetwork network;
+  final String sender, recipient;
+  final BigInt amount;
+  final TokenDefinition? token;
+  final BigInt? energy, bandwidth;
   final DateTime _preparedAt;
-  final Future<String> Function() _send;
+  final Future<SignedChainTransaction> Function() _sign;
+  final Future<String> Function(SignedChainTransaction) _broadcast;
   bool _used = false;
 
-  Future<String> broadcast() async {
+  Future<SignedChainTransaction> sign() async {
     if (_used ||
         DateTime.now().difference(_preparedAt) > const Duration(minutes: 2)) {
       throw const WalletInputException(MessageCode.transferReviewExpired);
     }
     _used = true;
-    return _send();
+    return _sign();
   }
+
+  Future<String> broadcast() async => _broadcast(await sign());
+}
+
+class SignedChainTransaction {
+  const SignedChainTransaction({
+    required this.networkId,
+    required this.sender,
+    required this.hash,
+    required this.payload,
+    this.nonce,
+    this.expiration,
+  });
+  final int networkId;
+  final String sender, hash;
+  final Map<String, Object?> payload;
+  final int? nonce, expiration;
+  Map<String, Object?> toJson() => {
+    'network': networkId,
+    'sender': sender,
+    'hash': hash,
+    'payload': payload,
+    'nonce': nonce,
+    'expiration': expiration,
+  };
+  factory SignedChainTransaction.fromJson(Map<String, Object?> j) =>
+      SignedChainTransaction(
+        networkId: j['network'] as int,
+        sender: j['sender'] as String,
+        hash: j['hash'] as String,
+        payload: Map<String, Object?>.from(j['payload'] as Map),
+        nonce: j['nonce'] as int?,
+        expiration: j['expiration'] as int?,
+      );
 }
 
 class _TransferRejected extends WalletInputException {

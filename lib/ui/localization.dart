@@ -7,6 +7,9 @@ String tr(
 ]) {
   final strings = AppLocalizations.of(context);
   return switch (code) {
+    MessageCode.fundOperationBlocked => strings.fundsText(
+      arguments.isEmpty ? 'error' : arguments[0].toString(),
+    ),
     MessageCode.msgSyncing => strings.msgSyncing,
     MessageCode.msgRefreshAssets => strings.msgRefreshAssets,
     MessageCode.msgManageNetworks => strings.msgManageNetworks,
@@ -649,6 +652,8 @@ String localized(BuildContext context, Object? value) {
 
 WalletMessage walletMessage(Object error) => error is WalletInputException
     ? error.message
+    : error is FundsException
+    ? WalletMessage(MessageCode.fundOperationBlocked, [error.code])
     : const WalletMessage(MessageCode.msgUnexpectedErrorPleaseTryAgain);
 
 String displayQuantity(BuildContext context, String value) {

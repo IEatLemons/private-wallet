@@ -62,6 +62,9 @@ extension MacWalletBook on WalletVault {
     try {
       return await _database!.invokeMethod<T>(method, arguments);
     } on PlatformException catch (error) {
+      if (error.code == 'fund_source_busy') {
+        throw const FundsException('source_busy');
+      }
       if (method == 'pool.exportMnemonic' &&
           const {
             'seed_auth_cancelled',
