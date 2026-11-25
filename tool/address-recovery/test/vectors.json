@@ -1,0 +1,50 @@
+[
+  {
+    "coin": 60,
+    "index": 0,
+    "standard_evm": "0x9858effd232b4033e47d90003d41ec34ecaeda94",
+    "standard_tron": "TPrkFhZ8LH8Mruco8vXyA496TaeFBrbmeU",
+    "legacy_evm": "0x881a3e1f684a9e40ef1c90b36c70a2d1273caeb0",
+    "legacy_tron": "TNNrLX8qUY6pYY29Wyh7bWCLZnuic39qjr"
+  },
+  {
+    "coin": 60,
+    "index": 1,
+    "standard_evm": "0x6fac4d18c912343bf86fa7049364dd4e424ab9c0",
+    "standard_tron": "TL9gR3f4FgNa9VZAsPt6xuKXPrfWAUJ5MW",
+    "legacy_evm": "0xfe3788fb1e37f3fe15db851a7a8ea1b361a097d3",
+    "legacy_tron": "TZ9PARqb4dWzFB47cobuyo8pnffXubUsQh"
+  },
+  {
+    "coin": 60,
+    "index": 2,
+    "standard_evm": "0xb6716976a3ebe8d39aceb04372f22ff8e6802d7a",
+    "standard_tron": "TSbsqyRqi1Fa1Yk3wV773wp56rYoJVmDoo",
+    "legacy_evm": "0x1ec83ec0c7c3acb86ceea31dffb80f8c55b36d01",
+    "legacy_tron": "TCmyA68zCWJqBAocsKBfajXaFHU2Ve4jMW"
+  },
+  {
+    "coin": 195,
+    "index": 0,
+    "standard_evm": "0xc8599111f29c1e1e061265b4af93ea1f274ad78a",
+    "standard_tron": "TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH",
+    "legacy_evm": "0x45e9d605e35eb2c84832529bc9ca0a3f3c215cf9",
+    "legacy_tron": "TGLskWNr9eezzYcqU9yrgZ8a9Sd7dU1nvx"
+  },
+  {
+    "coin": 195,
+    "index": 1,
+    "standard_evm": "0xb6e708a39781c96bd399c7657780ff9fe9f052a8",
+    "standard_tron": "TSeJkUh4Qv67VNFwY8LaAxERygNdy6NQZK",
+    "legacy_evm": "0x089a9d7a53ea36227fe6062c00585d458d1322a4",
+    "legacy_tron": "TAkhdSceeKykeBsbKqQuHVyJ15PqBc2fa3"
+  },
+  {
+    "coin": 195,
+    "index": 2,
+    "standard_evm": "0xf4f35fff5ca9ee43aca2c57ded9d9ec66ac42dd0",
+    "standard_tron": "TYJPRrdB5APNeRs4R7fYZSwW3TcrTKw2gx",
+    "legacy_evm": "0x2cc3d422d59fa803729770d312ac577fcc455def",
+    "legacy_tron": "TE3uKuv2JuJsJZoQ8e18SGysaDkXZ9VJt8"
+  }
+]

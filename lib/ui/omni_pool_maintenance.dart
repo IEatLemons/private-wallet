@@ -1,199 +1,326 @@
 part of '../main.dart';
 
-String _omniMaintenanceLabel(AppLocalizations strings, String code) =>
-    switch (code) {
-      'ready' => strings.omniAutoReady,
-      'backup_required' => strings.omniPoolNeedsBackup,
-      'unsupported' => strings.omniAutoUnsupported,
-      'error' => strings.omniAutoFailed,
-      _ => strings.omniAutoMonitoring,
-    };
+String _omniMaintenanceLabel(
+  AppLocalizations strings,
+  String code, {
+  String? errorCode,
+}) => switch (code) {
+  'ready' => strings.omniAutoReady,
+  'checking' => strings.msgSyncing,
+  'backup_required' =>
+    _omniRequestErrorText(strings, errorCode) ?? strings.omniPoolNeedsBackup,
+  'unsupported' => strings.omniAutoUnsupported,
+  'monitoring_only' => strings.omniAutoMonitoringOnly,
+  'policy_disabled' => strings.omniAutoPoliciesDisabled,
+  'error' =>
+    _omniRequestErrorText(strings, errorCode) ?? strings.omniAutoFailed,
+  _ => strings.omniAutoMonitoring,
+};
 
-class _OmniPoolMaintenanceCard extends StatefulWidget {
-  const _OmniPoolMaintenanceCard({
+class _OmniConnectionManagementPanel extends StatefulWidget {
+  const _OmniConnectionManagementPanel({
     required this.pools,
-    required this.connection,
-    required this.platform,
-    required this.hasSeed,
-    required this.onRefresh,
-    super.key,
+    required this.project,
   });
   final OmniAddressPools pools;
-  final OmniPoolConnection connection;
-  final String platform;
-  final bool hasSeed;
-  final Future<void> Function() onRefresh;
+  final OmniPoolProject project;
   @override
-  State<_OmniPoolMaintenanceCard> createState() =>
-      _OmniPoolMaintenanceCardState();
+  State<_OmniConnectionManagementPanel> createState() =>
+      _OmniConnectionManagementState();
 }
 
-class _OmniPoolMaintenanceCardState extends State<_OmniPoolMaintenanceCard> {
-  OmniPoolAutomaticMaintenance get controller => widget.pools.maintenance;
-  OmniPoolAutomaticSettings settings = const OmniPoolAutomaticSettings();
+class _OmniConnectionManagementState
+    extends State<_OmniConnectionManagementPanel> {
+  OmniPoolAutomaticMaintenance get maintenance => widget.pools.maintenance;
+  AppLocalizations get s => AppLocalizations.of(context);
+  OmniPoolConnectionSetup? setup;
+  OmniPoolS3Settings? destination;
+  OmniPoolConnectionReport? report;
+  Map<String, Object?>? selection;
+  String? error, notice, defaultPath;
   bool busy = false;
-  bool failed = false;
-  AppLocalizations get strings => AppLocalizations.of(context);
+  Timer? debounce;
+  int ticket = 0;
 
   @override
   void initState() {
     super.initState();
-    controller.addListener(_changed);
-    unawaited(_reload());
+    maintenance.addListener(_changed);
+    unawaited(_run(_load));
   }
 
   @override
   void dispose() {
-    controller.removeListener(_changed);
+    debounce?.cancel();
+    maintenance.removeListener(_changed);
     super.dispose();
   }
 
   void _changed() {
-    unawaited(_reload());
+    debounce?.cancel();
+    debounce = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        await _readReport();
+      } catch (_) {
+        if (mounted) setState(() => error = 'storage');
+      }
+    });
   }
 
-  Future<void> _reload() async {
-    try {
-      final next = await controller.settings(
-        widget.connection,
-        widget.platform,
-      );
-      if (mounted) setState(() => settings = next);
-      if (mounted) await widget.onRefresh();
-    } catch (_) {
-      if (mounted) setState(() => failed = true);
-    }
+  Future<void> _readReport() async {
+    final current = ++ticket;
+    final value = await maintenance.connectionReport(widget.project);
+    if (mounted && current == ticket) setState(() => report = value);
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _load() async {
+    final value = await maintenance.connectionSettings(widget.project);
+    final target = await widget.pools.s3Backups.settings(
+      widget.project.connection,
+    );
+    final folder = await maintenance.defaultDirectory(
+      widget.project.connection,
+    );
+    if (!mounted) return;
+    setState(() {
+      setup = value;
+      destination = target;
+      defaultPath = folder;
+    });
+    await _readReport();
+  }
+
+  Future<void> _run(Future<void> Function() fn) async {
     if (busy) return;
     setState(() {
       busy = true;
-      failed = false;
+      error = notice = null;
     });
     try {
-      await action();
-      await _reload();
+      await fn();
+    } on AddressPoolException catch (failure) {
+      if (mounted) setState(() => error = failure.code);
     } catch (_) {
-      if (mounted) setState(() => failed = true);
+      if (mounted) setState(() => error = 'unknown');
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  Future<void> _configure() async {
-    if (settings.enabled) {
-      await controller.configure(
-        widget.connection,
-        widget.platform,
-        enabled: false,
+  Future<String?> _password(String title, {bool create = false}) =>
+      showDialog<String>(
+        context: context,
+        builder: (_) => _OmniPoolSecretDialog(restore: !create, title: title),
       );
-      return;
+
+  Future<void> _save(bool enable) async {
+    String? password;
+    if (setup!.needsPassword) {
+      password = await _password(s.omniConnectionLocalFolder, create: true);
+      if (password == null || !mounted) return;
     }
-    final password = await showDialog<String>(
-      context: context,
-      builder: (_) => const _OmniPoolSecretDialog(restore: false),
-    );
-    if (password == null || !mounted) return;
-    final selection = await controller.selectBackupDirectory(
-      strings.omniAutoDirectory,
-    );
-    if (selection == null || !mounted) return;
-    await controller.configure(
-      widget.connection,
-      widget.platform,
-      enabled: true,
-      directory: selection['path'] as String,
-      directoryBookmark: selection['bookmark'] as String,
+    await maintenance.configureConnection(
+      widget.project,
+      enabled: enable,
+      selection: selection,
       passphrase: password,
     );
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _s3() async {
+    await showWalletPanel<void>(
+      context: context,
+      width: 640,
+      builder: (_) => _OmniPoolS3Center(
+        pools: widget.pools,
+        projects: [widget.project],
+        connection: widget.project.connection,
+        selected: (widget.project.id, null),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _archive() async {
+    final dir = await maintenance.selectBackupDirectory(
+      s.omniConnectionHistoryFolder,
+    );
+    if (!mounted || dir == null) return;
+    try {
+      await maintenance.addHistoryDirectory(widget.project, dir);
+    } on AddressPoolException catch (e) {
+      if (e.code != 'history_password' && e.code != 'backup') rethrow;
+      if (!mounted) return;
+      final password = await _password(s.omniConnectionHistoryPassword);
+      if (password == null || !mounted) return;
+      await maintenance.addHistoryDirectory(
+        widget.project,
+        dir,
+        password: password,
+      );
+    }
+    if (mounted) setState(() => notice = s.omniConnectionArchiveDone);
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = controller.status(widget.connection, widget.platform);
-    final label = _omniMaintenanceLabel(strings, state.code);
-    final mode = settings.enabled
-        ? strings.omniAutoEnabled
-        : strings.omniAutoMonitoring;
-    return WalletCard(
-      theme: _omniDashboardTheme(context),
+    final data = setup;
+    final target = destination;
+    final currentReport = report;
+    final theme = _omniDashboardTheme(context);
+    final level = Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
+    final path = selection == null
+        ? data?.directory
+        : selection!['path'] as String? ?? defaultPath;
+    final active = data?.enabled == true;
+    return WalletPanel(
+      theme: theme,
+      title: '${widget.project.name} · ${s.omniConnectionManagement}',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            strings.omniAutoTitle,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Text(strings.omniAutoDescription),
-          const SizedBox(height: 8),
-          Text(mode == label ? mode : '$mode · $label'),
-          if (state.checkedAt case final checked?)
+          Text(s.omniConnectionScopeHint),
+          if (busy) const LinearProgressIndicator(minHeight: 2),
+          if (error != null)
             Text(
-              '${strings.omniAutoLastCheck} ${DateFormat.yMd(strings.localeName).add_Hms().format(checked.toLocal())}',
+              _omniRequestErrorText(s, error) ?? s.omniAutoFailed,
+              style: TextStyle(color: theme.danger),
             ),
-          if (settings.directory.isNotEmpty)
-            Text('${strings.omniAutoDirectory}: ${settings.directory}'),
-          const SizedBox(height: 8),
-          Text(strings.omniAutoKeychain),
-          if (failed)
-            Text(
-              strings.omniAutoFailed,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: busy || !widget.hasSeed
-                    ? null
-                    : () => _run(_configure),
-                icon: Icon(
-                  settings.enabled
-                      ? Icons.pause_circle_outline
-                      : Icons.autorenew,
-                  size: 18,
-                ),
-                label: Text(
-                  settings.enabled
-                      ? strings.omniAutoDisable
-                      : strings.omniAutoConfigure,
-                ),
-              ),
-              if (settings.enabled)
-                OutlinedButton.icon(
-                  key: const ValueKey('omni-reselect-backup-directory'),
+          if (notice != null) Text(notice!),
+          if (data != null) ...[
+            const SizedBox(height: 18),
+            Text(s.omniConnectionLocalFolder, style: level),
+            SelectableText(path ?? ''),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.folder_open, size: 18),
+                  label: Text(s.omniAutoReselectDirectory),
                   onPressed: busy
                       ? null
                       : () => _run(() async {
-                          final selection = await controller
-                              .selectBackupDirectory(strings.omniAutoDirectory);
-                          if (selection != null && mounted) {
-                            await controller.changeBackupDirectory(
-                              widget.connection,
-                              widget.platform,
-                              selection,
-                            );
+                          final pick = await maintenance.selectBackupDirectory(
+                            s.omniAutoDirectory,
+                          );
+                          if (pick != null && mounted) {
+                            setState(() => selection = pick);
                           }
                         }),
-                  icon: const Icon(Icons.folder_open),
-                  label: Text(strings.omniAutoReselectDirectory),
                 ),
-              OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () => _run(() => controller.checkNow(force: true)),
-                icon: const Icon(Icons.health_and_safety_outlined, size: 18),
-                label: Text(strings.omniAutoCheck),
+                if (path != defaultPath)
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => setState(() => selection = {}),
+                    child: Text(s.omniConnectionDefaultFolder),
+                  ),
+              ],
+            ),
+            if (data.needsPassword || data.usesS3Key)
+              Text(
+                data.usesS3Key
+                    ? s.omniConnectionUsesS3Key
+                    : s.omniConnectionLocalPassword,
               ),
+            const Divider(height: 26),
+            if (target != null) ...[
+              Text(s.omniS3Destination, style: level),
+              SelectableText(
+                '${target.endpoint}/${target.bucket}/${target.prefix}',
+              ),
+              Text(s.omniConnectionS3Backfill),
             ],
-          ),
-          if (busy) const LinearProgressIndicator(minHeight: 2),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.cloud_outlined, size: 18),
+                label: Text(
+                  target == null
+                      ? s.omniConnectionS3Optional
+                      : s.omniS3Configure,
+                ),
+                onPressed: busy ? null : () => _run(_s3),
+              ),
+            ),
+            const Divider(height: 26),
+            if (active) Text(s.omniConnectionManaged, style: level),
+            Text(s.omniConnectionActiveHint),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (!active || selection != null)
+                  FilledButton.icon(
+                    key: const ValueKey('omni-connection-enable'),
+                    icon: const Icon(Icons.autorenew, size: 18),
+                    label: Text(
+                      active
+                          ? s.omniConnectionSave
+                          : s.omniConnectionSaveEnable,
+                    ),
+                    onPressed: busy ? null : () => _run(() => _save(true)),
+                  ),
+                if (active)
+                  OutlinedButton(
+                    onPressed: busy ? null : () => _run(() => _save(false)),
+                    child: Text(s.omniConnectionPause),
+                  ),
+              ],
+            ),
+            if (currentReport != null) ...[
+              const Divider(height: 26),
+              Text(
+                '${s.omniConnectionVerified} ${currentReport.verified}   ·   ${s.omniConnectionPending} ${currentReport.pending}',
+              ),
+              for (final item in currentReport.directoryIssues.entries)
+                Text(
+                  '${item.key} · ${_omniRequestErrorText(s, item.value) ?? s.omniAutoFailed}',
+                  style: TextStyle(color: theme.danger),
+                ),
+              for (final e in currentReport.issues.entries)
+                Text(
+                  '${e.key} · ${_omniRequestErrorText(s, e.value) ?? s.omniAutoFailed}',
+                  style: TextStyle(color: theme.danger),
+                ),
+            ],
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.folder_copy_outlined, size: 17),
+                  label: Text(s.omniConnectionHistoryFolder),
+                  onPressed: busy ? null : () => _run(_archive),
+                ),
+                if (target != null &&
+                    currentReport?.issues.values.contains('s3_recovery') ==
+                        true)
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => _run(() async {
+                            final key = await _password(s.omniS3RecoveryKey);
+                            if (key != null) {
+                              await maintenance.unlockHistory(
+                                widget.project,
+                                key,
+                              );
+                              if (mounted) {
+                                setState(
+                                  () => notice = s.omniConnectionRecoveryReady,
+                                );
+                              }
+                            }
+                          }),
+                    child: Text(s.omniConnectionUnlock),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

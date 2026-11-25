@@ -12,7 +12,7 @@ String _omniUploadStageName(
   OmniPoolUploadStage.inventory => strings.omniPoolSync,
 };
 
-String? _omniSignedErrorText(AppLocalizations strings, Object? code) =>
+String? _omniRequestErrorText(AppLocalizations strings, Object? code) =>
     switch (code) {
       'batch_conflict' => strings.omniPoolBatchConflict,
       'address_reserved' => strings.omniPoolAddressReserved,
@@ -20,6 +20,32 @@ String? _omniSignedErrorText(AppLocalizations strings, Object? code) =>
       'address_in_inventory' => strings.omniPoolAddressInInventory,
       'invalid_batch' => strings.omniPoolInvalidBatch,
       'replay' => strings.omniPoolReplayError,
+      'device_auth' => strings.omniWireDeviceAuth,
+      'endpoint' => strings.omniWireEndpoint,
+      'redirect' => strings.omniWireRedirect,
+      'service_unavailable' => strings.omniWireUnavailable,
+      'refill_expired' => strings.omniWireRefillExpired,
+      'refill_changed' => strings.omniWireRefillChanged,
+      'refill_missing' => strings.omniWireRefillMissing,
+      'refill_mismatch' => strings.omniWireRefillMismatch,
+      'refill_managed' => strings.omniAutoManaged,
+      'health_scope' => strings.omniAutoHealthScope,
+      'health_inventory' => strings.omniAutoHealthInventory,
+      'health_capability' => strings.omniAutoHealthCapability,
+      'health_policy' => strings.omniAutoHealthPolicy,
+      'health_heartbeat' => strings.omniAutoHealthHeartbeat,
+      'backup_directory' => strings.omniAutoDirectoryUnavailable,
+      'local_backup_setup' => strings.omniAutoLocalBackupRequired,
+      's3_settings' => strings.omniS3SettingsError,
+      's3_access' => strings.omniS3AccessError,
+      's3_unavailable' => strings.omniS3Unavailable,
+      's3_timeout' => strings.omniS3Timeout,
+      's3_invalid' => strings.omniS3Invalid,
+      's3_recovery' => strings.omniConnectionNeedsKey,
+      'history_directory' => strings.omniConnectionHistoryAccess,
+      'history_password' => strings.omniConnectionHistoryPassword,
+      'history_conflict' => strings.omniConnectionHistoryConflict,
+      's3_read_only' => strings.omniConnectionReadOnly,
       'rejected' => strings.omniPoolRequestRejected,
       _ => null,
     };
@@ -72,14 +98,16 @@ class _OmniPoolSyncLogPanelState extends State<_OmniPoolSyncLogPanel> {
     _ => strings.omniPoolLogRunning,
   };
 
-  String _operation(Object? value) => value == 'maintenance'
-      ? strings.omniAutoTitle
-      : value == 'upload'
-      ? strings.omniPoolUpload
-      : strings.omniPoolSync;
+  String _operation(Object? value) => switch (value) {
+    'backup_history' => strings.omniConnectionHistory,
+    'maintenance' => strings.omniAutoTitle,
+    'upload' => strings.omniPoolUpload,
+    'inventory_overview' => strings.omniDirectoryRefresh,
+    _ => strings.omniPoolSync,
+  };
 
   String _error(Object? code) =>
-      _omniSignedErrorText(strings, code) ??
+      _omniRequestErrorText(strings, code) ??
       switch (code) {
         'timeout' => strings.omniPoolRequestTimeout,
         'batch_missing' => strings.omniPoolLogBatchMissing,
@@ -168,6 +196,28 @@ class _OmniPoolSyncLogPanelState extends State<_OmniPoolSyncLogPanel> {
       ].join(' · '),
       'page' => strings.omniPoolLogPage(event['page'] as int, count ?? 0),
       'snapshot' => strings.omniPoolLogSnapshot(count ?? 0),
+      'automatic_restore' => strings.omniConnectionRestored,
+      'automatic_seed' => strings.omniAutoSeedCreated,
+      'automatic_generated' =>
+        '${strings.omniPoolGenerate} · ${strings.omniPoolBatchAddressCount(count ?? 0)}',
+      'automatic_backup' => strings.omniAutoBackupVerified,
+      's3_backup_verified' => strings.omniS3Verified,
+      's3_backup_started' => strings.omniS3Started,
+      's3_ciphertext_verified' => strings.omniS3CiphertextVerified,
+      'automatic_sync_pending' => strings.omniAutoSyncPending,
+      'maintenance_status' => _omniMaintenanceLabel(
+        strings,
+        event['status'] as String? ?? '',
+      ),
+      'refill_decision' => switch (event['reason']) {
+        'policy_disabled' => strings.omniAutoChainPolicyDisabled,
+        'disabled_or_not_required' => strings.omniAutoChainNotRequired,
+        'busy' => strings.omniAutoLeaseBusy,
+        'wallet_not_ready' => strings.omniAutoWalletNotReady,
+        'healthy' => strings.omniAutoStockHealthy,
+        'target_reached' => strings.omniAutoTargetReached,
+        _ => strings.omniAutoFailed,
+      },
       'request' =>
         '${strings.omniPoolLogRequest} ${event['method']} ${event['endpoint']}',
       'response' => [

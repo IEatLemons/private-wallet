@@ -5,7 +5,7 @@ WalletTheme _omniDashboardTheme(BuildContext context) =>
     ? WalletTheme.dark
     : WalletTheme.light;
 
-enum _OmniBatchState { all, needsBackup, ready, uploaded, abandoned }
+enum _OmniBatchState { all, needsBackup, ready, automatic, uploaded, abandoned }
 
 enum _OmniPlatformSection { overview, operations }
 
@@ -42,8 +42,8 @@ class _OmniDashboardMetric extends StatelessWidget {
     required this.secondary,
     required this.icon,
     required this.accent,
-    required this.selected,
-    required this.onTap,
+    this.selected = false,
+    this.onTap,
     this.warning,
     super.key,
   });
@@ -53,7 +53,7 @@ class _OmniDashboardMetric extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String? warning;
 
   @override
@@ -61,8 +61,8 @@ class _OmniDashboardMetric extends StatelessWidget {
     final theme = _omniDashboardTheme(context);
     final text = Theme.of(context).textTheme;
     return Semantics(
-      button: true,
-      selected: selected,
+      button: onTap != null,
+      selected: onTap == null ? null : selected,
       child: Material(
         color: theme.surface,
         shape: RoundedRectangleBorder(
@@ -100,7 +100,8 @@ class _OmniDashboardMetric extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Icon(Icons.chevron_right, size: 16, color: theme.muted),
+                    if (onTap != null)
+                      Icon(Icons.chevron_right, size: 16, color: theme.muted),
                   ],
                 ),
                 const SizedBox(height: 8),
