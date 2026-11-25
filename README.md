@@ -575,6 +575,13 @@ dart compile exe tool/recovery/recover_address.dart -o /tmp/recover-address
 python3 tool/recovery/test_recovery.py /tmp/recover-address
 ```
 
+### 独立 Linux 后台多目标恢复工具
+
+[`tool/address-recovery/`](tool/address-recovery/README.md) 可以整体复制到 Linux，
+首次通过 `build.sh` 编译后使用 Bash 管理后台搜索，不依赖钱包或 Flutter。
+支持多个 TRON/BSC 目标及链筛选，每命中一个立即保存并继续搜索，
+全部目标标准匹配后停止；支持安全停止、状态查看和断点续跑。
+
 ### OmniVault 自动健康检查与补库
 
 macOS 钱包的「OmniVault 地址库」会在应用运行期间定期检查已启用项目的平台健康；未启用自动补库时上报「仅健康监测」。选择项目与平台并创建或导入本地钱包后，可在「健康检查与自动补库」输入备份密码、选择备份目录并启用。服务端也必须在「地址库 → 健康与补库」启用相应链的策略。

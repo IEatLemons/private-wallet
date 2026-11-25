@@ -1,0 +1,13 @@
+.dart_tool/
+/build/
+/state/
+*.private.json
+*.log
+*.log.1
+*.env
+!*.env.example
+/input.json
+/input.yaml
+/input.yml
+/targets.txt
+/targets.local.*
