@@ -773,6 +773,9 @@ class OmniAddressPools {
   Future<List<OmniPoolProject>> projects() => _vault._serialize(() async {
     final projects = await _loadProjects();
     await s3Backups._adoptLegacy(projects);
+    for (final project in projects) {
+      await maintenance._adoptEnabledPlatform(project);
+    }
     return projects;
   });
 

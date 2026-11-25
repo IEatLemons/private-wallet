@@ -101,6 +101,7 @@ class Fixture {
 
   int openScopes = 0;
   bool denyBackupAccess = false, missingAfterAccess = false;
+  final deniedDirectories = <String>{};
   final receivedBookmarks = <Object?>[];
   final s3 = FixtureS3();
 
@@ -169,12 +170,17 @@ class Fixture {
       case 'pool.backupRevision':
         return '${mnemonic != null}/${batches.length}/$next/$tronNext';
       case 'pool.defaultBackupDirectory':
-        return (await Directory('${directory.path}/managed').create()).path;
+        try {
+          return (await Directory('${directory.path}/managed').create()).path;
+        } on FileSystemException {
+          throw PlatformException(code: 'backup_directory');
+        }
       case 'pool.s3StagingDirectory':
         return (await Directory('${directory.path}/staging').create()).path;
       case 'pool.beginBackupAccess':
         receivedBookmarks.add(args['bookmark']);
         if (denyBackupAccess ||
+            deniedDirectories.contains(args['directory']) ||
             !await Directory(args['directory'] as String).exists()) {
           throw PlatformException(code: 'backup_directory');
         }
@@ -582,6 +588,155 @@ class FixtureS3 {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'startup adopts enabled legacy refill and fills empty BSC and TRON pools when the old folder is inaccessible',
+    () async {
+      final f = Fixture()
+        ..mnemonic = null
+        ..tronEnabled = true
+        ..refillSupported = true;
+      await f.setup();
+      await f.enableWithLocalBackup(directoryBookmark: 'old-grant');
+      await f.pools.s3Backups.connect(
+        f.s3.target,
+        connection: f.c,
+        recoveryKey: f.pools.s3Backups.newRecoveryKey(),
+      );
+      f.deniedDirectories.add(f.directory.path);
+      final fresh = f.addPlatform('new-shop')..policyEnabled = true;
+      final upgraded = f.reopen();
+      final m = upgraded.maintenance;
+      final filled = Completer<void>();
+      m.addListener(() {
+        if (!filled.isCompleted && fresh.available('bsc') > 0) {
+          filled.complete();
+        }
+      });
+      m.start();
+      await filled.future.timeout(const Duration(seconds: 14));
+      await m.checkNow();
+      final project = (await upgraded.projects()).single;
+      final settings = await m.connectionSettings(project);
+      expect(settings.enabled && settings.managed, true);
+      expect(settings.preferredDirectory, f.directory.path);
+      expect(f.available('bsc'), 2);
+      expect(f.available('tron'), 2);
+      expect(fresh.created, 1);
+      expect(f.created, 1);
+      expect(f.s3.confirmedSnapshots, isNotEmpty);
+      expect(
+        f.events.map((e) => e['type']),
+        contains('automatic_backup_fallback'),
+      );
+      expect(
+        Directory(settings.directory).listSync().whereType<File>(),
+        hasLength(2),
+      );
+      expect((await m.connectionReport(project)).verified, 2);
+      f.deniedDirectories.clear();
+      f.policyEnabled = false;
+      fresh.policyEnabled = false;
+      await m.checkNow(force: true);
+      final resumed = await m.connectionSettings(project);
+      expect(resumed.preferredDirectory, isNull);
+      expect(resumed.directory, f.directory.path);
+      expect(f.directory.listSync().whereType<File>(), hasLength(2));
+      expect(f.created, 1);
+      expect(f.generated, 2);
+      expect(f.openScopes, 0);
+    },
+  );
+  test(
+    'an inaccessible known wallet backup never causes a replacement seed, and a saved pause survives upgrade',
+    () async {
+      final f = Fixture();
+      await f.setup();
+      await f.enableWithLocalBackup();
+      f.deniedDirectories.add(f.directory.path);
+      f.mnemonic = null;
+      final m = f.reopen().maintenance;
+      await m.checkNow();
+      expect(m.status(f.c, f.code).errorCode, 'history_directory');
+      expect(f.created, 0);
+      expect(f.remote, isEmpty);
+      final project = (await f.pools.projects()).single;
+      await m.configureConnection(project, enabled: false);
+      f.deniedDirectories.clear();
+      final later = f.reopen();
+      await later.maintenance.checkNow(force: true);
+      expect(
+        (await later.maintenance.connectionSettings(project)).enabled,
+        false,
+      );
+      expect(f.created, 0);
+      expect(f.remote, isEmpty);
+    },
+  );
+  test(
+    'returning to a folder preserves a divergent verified wallet file',
+    () async {
+      final f = Fixture()..policyEnabled = false;
+      await f.setup();
+      final m = f.pools.maintenance;
+      final p = (await f.pools.projects()).single;
+      await m.configureConnection(
+        p,
+        enabled: true,
+        passphrase: password,
+        selection: {'path': f.directory.path, 'bookmark': 'original'},
+      );
+      await m.checkNow(force: true);
+      final file = f.directory.listSync().whereType<File>().single;
+      final original = await file.readAsBytes();
+      f.deniedDirectories.add(f.directory.path);
+      f.mnemonic = f.pools.newMnemonic();
+      f.seedID = 'b' * 48;
+      await m.checkNow(force: true);
+      expect((await m.connectionSettings(p)).managed, true);
+      f.deniedDirectories.clear();
+      await m.checkNow(force: true);
+      expect(await file.readAsBytes(), original);
+      expect(m.status(f.c, f.code).errorCode, 'history_conflict');
+      expect(f.remote, isEmpty);
+      expect(f.openScopes, 0);
+    },
+  );
+  test(
+    'an empty selected folder can go offline before the first refill; S3 still gates both chains',
+    () async {
+      final f = Fixture()
+        ..mnemonic = null
+        ..tronEnabled = true;
+      await f.setup();
+      final p = (await f.pools.projects()).single;
+      await f.pools.s3Backups.connect(
+        f.s3.target,
+        connection: f.c,
+        recoveryKey: f.pools.s3Backups.newRecoveryKey(),
+      );
+      final m = f.pools.maintenance;
+      await m.configureConnection(
+        p,
+        enabled: true,
+        selection: {'path': f.directory.path, 'bookmark': 'original'},
+      );
+      f.deniedDirectories.add(f.directory.path);
+      f.s3.deny = true;
+      await m.checkNow(force: true);
+      expect(f.remote, isEmpty);
+      expect(f.created, 0);
+      f.s3.deny = false;
+      await m.checkNow(force: true);
+      expect(f.created, 1);
+      expect(f.available('bsc'), 2);
+      expect(f.available('tron'), 2);
+      expect(f.s3.confirmedSnapshots, isNotEmpty);
+      expect(
+        (await m.connectionSettings(p)).preferredDirectory,
+        f.directory.path,
+      );
+    },
+  );
   test(
     'one connection backs up offline history, recovers wallets and initializes its current and future platforms',
     () async {

@@ -2709,6 +2709,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniAutoBackupVerified => 'Encrypted backup written and verified.';
 
   @override
+  String get omniAutoBackupFallback =>
+      'Using the wallet’s local backup folder. Backups will return to the selected folder when it becomes writable.';
+
+  @override
   String get omniAutoSyncPending => 'Address refresh will retry automatically.';
 
   @override
@@ -3125,7 +3129,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get omniConnectionHistoryAccess =>
-      'Select the original folder again to allow backup of its old files.';
+      'The old backup folder cannot be read yet. The wallet will retry automatically.';
 
   @override
   String get omniConnectionUseKey => 'Use an existing recovery key';

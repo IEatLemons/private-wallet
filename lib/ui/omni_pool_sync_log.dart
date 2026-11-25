@@ -201,6 +201,7 @@ class _OmniPoolSyncLogPanelState extends State<_OmniPoolSyncLogPanel> {
       'automatic_generated' =>
         '${strings.omniPoolGenerate} · ${strings.omniPoolBatchAddressCount(count ?? 0)}',
       'automatic_backup' => strings.omniAutoBackupVerified,
+      'automatic_backup_fallback' => strings.omniAutoBackupFallback,
       's3_backup_verified' => strings.omniS3Verified,
       's3_backup_started' => strings.omniS3Started,
       's3_ciphertext_verified' => strings.omniS3CiphertextVerified,

@@ -2456,6 +2456,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniAutoBackupVerified => '已写入并验证本地加密备份。';
 
   @override
+  String get omniAutoBackupFallback => '当前使用钱包自带的本地备份目录。原目录恢复写入后会自动切回。';
+
+  @override
   String get omniAutoSyncPending => '地址列表将在下一轮自动重试刷新。';
 
   @override
@@ -2834,7 +2837,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniAutoPausedForLocalBackup => '自动补库已暂停，待设置本地备份';
 
   @override
-  String get omniConnectionHistoryAccess => '要补传此目录的旧文件，请重新选择原目录以授权读取。';
+  String get omniConnectionHistoryAccess => '旧备份目录暂时无法读取，钱包会自动重试。';
 
   @override
   String get omniConnectionUseKey => '使用已有恢复密钥';
@@ -5376,6 +5379,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniAutoBackupVerified => '已寫入並驗證本機加密備份。';
 
   @override
+  String get omniAutoBackupFallback => '目前使用錢包自帶的本機備份目錄。原目錄可寫入時會自動切回。';
+
+  @override
   String get omniAutoSyncPending => '地址清單將於下一輪自動重試更新。';
 
   @override
@@ -5755,7 +5761,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniAutoPausedForLocalBackup => '自動補庫已暫停，待設定本機備份';
 
   @override
-  String get omniConnectionHistoryAccess => '如需補傳此目錄的舊檔案，請重新選取原目錄以授權讀取。';
+  String get omniConnectionHistoryAccess => '舊備份目錄暫時無法讀取，錢包會自動重試。';
 
   @override
   String get omniConnectionUseKey => '使用已有復原金鑰';

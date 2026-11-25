@@ -1692,6 +1692,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   Widget _backupActions() =>
       _operationCard(strings.omniDashboardBackupActions, [
+        if (automaticBackup.usingFallback) Text(strings.omniAutoBackupFallback),
         if (automaticBackup.backupFile case final filename?) ...[
           SelectableText(
             '${automaticBackup.directory}${Platform.pathSeparator}$filename',

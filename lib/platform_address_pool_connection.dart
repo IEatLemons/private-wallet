@@ -7,6 +7,7 @@ typedef OmniPoolConnectionSetup = ({
   bool usesS3Key,
   bool managed,
   String directory,
+  String? preferredDirectory,
 });
 
 typedef OmniPoolConnectionReport = ({
@@ -110,6 +111,105 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
     Map<String, Object?> config,
   ) => pools._vault._store.write(_connectionStoreKey(c), jsonEncode(config));
 
+  // A previously enabled platform already has the user's backup key and
+  // directory choice. Adopt that opt-in once, leaving its snapshots and keys
+  // available for recovery. A saved connection pause always takes precedence.
+  Future<void> _adoptEnabledPlatform(OmniPoolProject project) async {
+    if (project.archived || project.platforms.isEmpty) return;
+    final c = project.connection;
+    final unchecked =
+        project.platforms
+            .map((p) => p.code)
+            .where((p) => !_checkedLegacy.contains((c.service, p)))
+            .toList()
+          ..sort();
+    if (unchecked.isEmpty) return;
+    if ((await _connectionConfig(c)).isEmpty) {
+      for (final p in unchecked) {
+        final old = await _legacyConfig(c, p);
+        if (old['enabled'] != true || !_hasLocalBackup(old)) continue;
+        await _saveConnectionConfig(c, {
+          'enabled': true,
+          'directory': old['directory'],
+          'directory_bookmark': old['directory_bookmark'] ?? old['bookmark'],
+          'managed': false,
+          'key': old['key'],
+          'salt': old['salt'],
+          'adopted_from': p,
+          'writer': _poolID(),
+          'generation': _poolID(),
+        });
+        break;
+      }
+    }
+    _checkedLegacy.addAll(unchecked.map((p) => (c.service, p)));
+  }
+
+  // The connection keeps its chosen folder while an app-owned directory
+  // serves as the local destination. Rotate the generation only on a switch
+  // so every wallet gets a fresh verified snapshot in the new destination.
+  Future<Map<String, Object?>> _resolveAutomaticDirectory(
+    OmniPoolConnection c,
+    int epoch,
+  ) => pools._vault._serialize(() async {
+    _check(epoch);
+    final saved = await _connectionConfig(c);
+    if (saved['enabled'] != true) return saved;
+    final preferred = saved['preferred_directory'] as String?;
+    if (saved['managed'] == true && preferred == null) {
+      final path = await defaultDirectory(c);
+      if (saved['directory'] != path) {
+        final moved = {...saved, 'directory': path, 'generation': _poolID()};
+        await _withLocalBackupDirectory(moved, epoch, (_) async {});
+        await _rememberSource(c, saved);
+        _check(epoch);
+        await _saveConnectionConfig(c, moved);
+        return moved;
+      }
+      return saved;
+    }
+    final custom = {
+      ...saved,
+      if (preferred != null) ...{
+        'directory': preferred,
+        'directory_bookmark': saved['preferred_bookmark'],
+        'bookmark': saved['preferred_bookmark'],
+        'managed': false,
+      },
+    };
+    try {
+      await _withLocalBackupDirectory(custom, epoch, (_) async {});
+    } on AddressPoolException catch (e) {
+      if (e.code != 'backup_directory') rethrow;
+      final path = await defaultDirectory(c);
+      if (preferred != null && saved['directory'] == path) return saved;
+      final fallback = {
+        ...saved,
+        'preferred_directory': custom['directory'],
+        'preferred_bookmark':
+            custom['directory_bookmark'] ?? custom['bookmark'],
+        'directory': path,
+        'managed': true,
+        'directory_bookmark': null,
+        'bookmark': null,
+        'generation': _poolID(),
+      };
+      await _withLocalBackupDirectory(fallback, epoch, (_) async {});
+      _check(epoch);
+      await _saveConnectionConfig(c, fallback);
+      return fallback;
+    }
+    if (preferred != null) {
+      await _rememberSource(c, saved);
+      custom.remove('preferred_directory');
+      custom.remove('preferred_bookmark');
+      custom['generation'] = _poolID();
+    }
+    _check(epoch);
+    if (!mapEquals(saved, custom)) await _saveConnectionConfig(c, custom);
+    return custom;
+  });
+
   String _progressKey(OmniPoolConnection c, String p) =>
       '${_connectionStoreKey(c)}.platform.${_scope(c, p)}';
   Future<Map<String, Object?>> _progress(OmniPoolConnection c, String p) async {
@@ -140,7 +240,11 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
     }
     final progress = _progressKey(c, p);
     await pools._vault._store.delete('$progress.s3');
-    await _saveProgress(c, p, {'needs_initial_sync': true});
+    await _saveProgress(c, p, {
+      'needs_initial_sync': true,
+      if ((await _connectionConfig(c))['adopted_from'] != null)
+        'pause_after_restore': true,
+    });
     _backupTargetChanged();
   }
 
@@ -172,6 +276,7 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
       usesS3Key: saved.isEmpty ? profile?.key != null : saved['s3_key'] == true,
       managed: saved['managed'] != false,
       directory: saved['directory'] as String? ?? await defaultDirectory(c),
+      preferredDirectory: saved['preferred_directory'] as String?,
     );
   }
 
@@ -189,7 +294,7 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
     final epoch = _epoch;
     await pools._vault._serialize(() async {
       final previous = await _connectionConfig(c);
-      final config = {...previous, 'enabled': enabled};
+      final config = {...previous, 'enabled': enabled}..remove('adopted_from');
       final profile = await pools.s3Backups._profile(c);
       if (enabled && profile != null && profile.key == null) {
         throw const AddressPoolException('s3_read_only');
@@ -218,6 +323,8 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
         }
       }
       if (selection != null || previous.isEmpty) {
+        config.remove('preferred_directory');
+        config.remove('preferred_bookmark');
         final managed = selection?['path'] == null;
         config.addAll({
           'managed': managed,
@@ -232,11 +339,27 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
         config['generation'] = _poolID();
       }
       if (enabled || selection != null || previous.isEmpty) {
-        await _withLocalBackupDirectory(config, epoch, (_) async {});
+        await _withLocalBackupDirectory(config, epoch, (dir) async {
+          if (previous.isEmpty || selection != null) {
+            try {
+              config['directory_started_empty'] = !await dir
+                  .list(followLinks: false)
+                  .any((entry) => entry.path.endsWith('.akpool'));
+            } on FileSystemException {
+              throw const AddressPoolException('backup_directory');
+            }
+          }
+        });
       }
       // Keep a previous custom folder discoverable after moving this connection.
       if (previous.isNotEmpty && previous['directory'] != config['directory']) {
         await _rememberSource(c, previous);
+      }
+      if (selection != null && previous['preferred_directory'] != null) {
+        await _rememberSource(c, {
+          'directory': previous['preferred_directory'],
+          'directory_bookmark': previous['preferred_bookmark'],
+        });
       }
       _check(epoch);
       await _saveConnectionConfig(c, config);
@@ -384,6 +507,13 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
     }
 
     final missing = <String>{};
+    final preferred = config['preferred_directory'] as String?;
+    if (preferred != null && config['directory_started_empty'] == true) {
+      // This destination was checked before enabling. Only platforms that
+      // subsequently wrote a snapshot can have missing wallet history here.
+      sourcePlatforms[preferred] = {};
+    }
+    final rollingFiles = <String, String>{};
     for (final p in codes) {
       if (!await pools.hasSeed(c, p)) missing.add(p);
       final legacy = await _legacyConfig(c, p);
@@ -395,11 +525,26 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
           previousPlatforms.add(p);
         }
       }
+      final progress = await _progress(c, p);
+      if (progress['backup_file'] case final String name) {
+        if (progress['generation'] == config['generation']) {
+          rollingFiles["${config['directory']}/$name"] = p;
+        }
+        if (preferred != null) {
+          sourcePlatforms.putIfAbsent(preferred, () => {}).add(p);
+        }
+      }
     }
     for (final entry in (await _readRecord(
       '${_connectionStoreKey(c)}.sources',
     )).values) {
       addSource(_poolObject(entry));
+    }
+    if (preferred != null) {
+      addSource({
+        'directory': preferred,
+        'directory_bookmark': config['preferred_bookmark'],
+      });
     }
     addSource(config);
     if (profile?.key != null) keys[profile!.salt!] = profile.key!;
@@ -416,16 +561,18 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
             ).firstMatch(name);
             final associated =
                 knownNames[file.path] ??
+                rollingFiles[file.path] ??
                 (managedName == null
                     ? null
                     : codes
                           .where((p) => _scope(c, p) == managedName.group(1))
                           .firstOrNull);
             final currentFile =
+                rollingFiles.containsKey(file.path) ||
                 managedName != null &&
-                associated != null &&
-                managedName.group(2) == config['writer'] &&
-                entry.key == config['directory'];
+                    associated != null &&
+                    managedName.group(2) == config['writer'] &&
+                    entry.key == config['directory'];
             if (currentFile && !missing.contains(associated)) {
               continue;
             }

@@ -521,20 +521,20 @@ final class MacWalletDatabase {
             let folder = directory.deletingLastPathComponent()
                 .appendingPathComponent("OmniVault Backups", isDirectory: true)
                 .appendingPathComponent(name, isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+            catch { throw WalletDatabaseError("backup_directory") }
             return folder.path
         case "pool.beginBackupAccess":
-            let url: URL
-            if let value = args["bookmark"] as? String, !value.isEmpty {
-                guard let data = Data(base64Encoded: value) else { throw WalletDatabaseError("backup_directory") }
-                var stale = false
-                do {
-                    url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale)
-                } catch { throw WalletDatabaseError("backup_directory") }
-            } else {
-                // Upgrade an old path only when the current process already has access.
-                url = URL(fileURLWithPath: try args.string("directory"), isDirectory: true)
+            var url = URL(fileURLWithPath: try args.string("directory"), isDirectory: true)
+            var validBookmark: String?
+            var stale = false
+            if let value = args["bookmark"] as? String, let data = Data(base64Encoded: value),
+               let resolved = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                url = resolved
+                if !stale { validBookmark = value }
             }
+            // A legacy bookmark may fail after an upgrade. The sandbox still
+            // enforces actual access when probing the original path below.
             let scoped = url.startAccessingSecurityScopedResource()
             do {
                 var isDirectory: ObjCBool = false
@@ -547,7 +547,7 @@ final class MacWalletDatabase {
                 let token = UUID().uuidString
                 var result: [String: Any] = ["token": token, "path": url.path]
                 if args["managed"] as? Bool != true {
-                    result["bookmark"] = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString()
+                    result["bookmark"] = try validBookmark ?? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString()
                 }
                 if scoped { backupAccesses[token] = url }
                 return result

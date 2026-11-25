@@ -4595,6 +4595,12 @@ abstract class AppLocalizations {
   /// **'Encrypted backup written and verified.'**
   String get omniAutoBackupVerified;
 
+  /// No description provided for @omniAutoBackupFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Using the wallet’s local backup folder. Backups will return to the selected folder when it becomes writable.'**
+  String get omniAutoBackupFallback;
+
   /// No description provided for @omniAutoSyncPending.
   ///
   /// In en, this message translates to:
@@ -5000,7 +5006,7 @@ abstract class AppLocalizations {
   /// No description provided for @omniConnectionHistoryAccess.
   ///
   /// In en, this message translates to:
-  /// **'Select the original folder again to allow backup of its old files.'**
+  /// **'The old backup folder cannot be read yet. The wallet will retry automatically.'**
   String get omniConnectionHistoryAccess;
 
   /// No description provided for @omniConnectionUseKey.

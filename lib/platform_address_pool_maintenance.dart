@@ -14,6 +14,7 @@ class OmniPoolAutomaticSettings {
     this.enabled = false,
     this.backupConfigured = false,
     this.needsBackupSetup = false,
+    this.usingFallback = false,
     this.directory = '',
     this.backupFile,
     this.backedUpAt,
@@ -21,6 +22,7 @@ class OmniPoolAutomaticSettings {
   final bool enabled;
   final bool backupConfigured;
   final bool needsBackupSetup;
+  final bool usingFallback;
   final String directory;
   final String? backupFile;
   final DateTime? backedUpAt;
@@ -46,6 +48,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
   final _historyFiles =
       <(String, String), ({String platform, (String, int, DateTime) stamp})>{};
   final _directoryErrors = <String, Map<String, String>>{};
+  final _checkedLegacy = <(String, String)>{};
   final _directoryNext = <String, DateTime>{};
   final _nextChain = <(String, String), DateTime>{};
   final _clients = <OmniPoolClient>{};
@@ -66,6 +69,20 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     _active = true;
     if (_timer != null) return;
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => _schedule());
+    unawaited(_startEnabled(_epoch).catchError((Object _) {}));
+  }
+
+  Future<void> _startEnabled(int epoch) async {
+    for (final project in await pools.projects()) {
+      if (project.archived) continue;
+      final c = project.connection;
+      if ((await _connectionConfig(c))['enabled'] == true ||
+          (await pools.s3Backups._profile(c))?.key != null) {
+        _check(epoch);
+        _schedule();
+        return;
+      }
+    }
   }
 
   void _schedule() => unawaited(checkNow().catchError((Object _) {}));
@@ -107,6 +124,14 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     return {
       ...connection,
       if (progress['generation'] == connection['generation']) ...progress,
+      if (legacy['backup_file'] is String &&
+          legacy['directory'] == connection['directory'] &&
+          legacy['salt'] == connection['salt'] &&
+          legacy['key'] == connection['key'])
+        'use_legacy_filename': true,
+      if (connection['adopted_from'] != null &&
+          progress['pause_after_restore'] == true)
+        'enabled': false,
       'abandoned': progress['abandoned'] ?? legacy['abandoned'] ?? [],
     };
   }
@@ -121,6 +146,8 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       enabled: value['enabled'] == true && configured,
       backupConfigured: configured,
       needsBackupSetup: value['enabled'] == true && !configured,
+      usingFallback:
+          value['enabled'] == true && value['preferred_directory'] != null,
       directory: value['directory'] as String? ?? '',
       backupFile: value['backup_file'] as String?,
       backedUpAt: DateTime.tryParse(value['backed_up_at'] as String? ?? ''),
@@ -612,7 +639,8 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
             0,
             min(32, safePlatform.length),
           );
-          final backupId = config['writer'] == null
+          final backupId =
+              config['writer'] == null || config['use_legacy_filename'] == true
               ? _digest(salt).substring(0, 20)
               : '${_scope(c, p)}-${config['writer']}';
           final name = 'asterkeel-$platformName-$backupId.akpool';
@@ -644,6 +672,21 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           if (existing != FileSystemEntityType.notFound &&
               existing != FileSystemEntityType.file) {
             throw const AddressPoolException('backup');
+          }
+          if (existing == FileSystemEntityType.file &&
+              config['writer'] != null &&
+              config['local_revision'] == null) {
+            // On adoption or return to a folder, the file may be the only
+            // copy of history written while this directory was unavailable.
+            final old = await _openPoolSnapshot(
+              await _readBounded(file.openRead(), _poolBackupLimit),
+              config['key'] as String,
+            );
+            if (old['service'] != c.service ||
+                old['platform'] != p ||
+                !_PoolRecoveryChoice._covers(content, old)) {
+              throw const AddressPoolException('history_conflict');
+            }
           }
           _check(epoch);
           await partial.rename(file.path);
@@ -876,7 +919,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       _check(epoch);
       if (project.archived) continue;
       final c = project.connection;
-      final management = await _connectionConfig(c);
+      var management = await _connectionConfig(c);
       final profile = await pools.s3Backups._profile(c);
       final managed = management['enabled'] == true;
       final historyDue = _historyNext[c.service];
@@ -885,7 +928,16 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           (force || historyDue == null || !_clock().isBefore(historyDue));
       var scanned = <String>{};
       _PoolHistoryScan? history;
+      String? destinationError;
       if (runHistory) {
+        if (managed) {
+          try {
+            management = await _resolveAutomaticDirectory(c, epoch);
+          } on AddressPoolException catch (error) {
+            _check(epoch);
+            destinationError = error.code;
+          }
+        }
         _historyNext[c.service] = _clock().add(const Duration(seconds: 60));
         scanned = await _localPlatforms(project);
         history = await _scanHistory(project, scanned, epoch);
@@ -941,10 +993,16 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
         await log.start('maintenance', null);
         try {
           final config = await _config(c, p);
+          if (destinationError != null) {
+            throw AddressPoolException(destinationError);
+          }
+          if (config['preferred_directory'] != null) {
+            await log.event({'type': 'automatic_backup_fallback'});
+          }
           if (_historyErrors[scope] case final String failure) {
             throw AddressPoolException(failure);
           }
-          if (managed) {
+          if (managed && config['enabled'] == true) {
             await _withLocalBackupDirectory(config, epoch, (_) async {});
             if (!await pools.hasSeed(c, p)) {
               await _preparePlatform(
@@ -1150,6 +1208,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
               error.code == 'maintenance_cancelled') {
             return;
           }
+          _next[scope] = _clock().add(const Duration(seconds: 60));
           state = error.code == 'endpoint'
               ? 'unsupported'
               : const {

@@ -70,7 +70,13 @@ class _OmniConnectionManagementState
   Future<void> _readReport() async {
     final current = ++ticket;
     final value = await maintenance.connectionReport(widget.project);
-    if (mounted && current == ticket) setState(() => report = value);
+    final latest = await maintenance.connectionSettings(widget.project);
+    if (mounted && current == ticket) {
+      setState(() {
+        report = value;
+        setup = latest;
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -194,6 +200,11 @@ class _OmniConnectionManagementState
             const SizedBox(height: 18),
             Text(s.omniConnectionLocalFolder, style: level),
             SelectableText(path ?? ''),
+            if (data.preferredDirectory case final String preferred
+                when selection == null) ...[
+              Text(s.omniAutoBackupFallback),
+              SelectableText(preferred),
+            ],
             Wrap(
               spacing: 8,
               children: [
