@@ -52,6 +52,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
   final _directoryNext = <String, DateTime>{};
   final _nextChain = <(String, String), DateTime>{};
   final _clients = <OmniPoolClient>{};
+  final _manualRefillScopes = <String>{};
   Timer? _timer;
   Future<void>? _running;
   bool _active = true;
@@ -68,7 +69,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     if (!pools._vault.supportsOmniVaultImport) return;
     _active = true;
     if (_timer != null) return;
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _schedule());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _schedule());
     unawaited(_startEnabled(_epoch).catchError((Object _) {}));
   }
 
@@ -444,7 +445,17 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       'POST',
       'health',
       query: {'platform': p},
-      payload: {'state': state, 'error_code': code},
+      payload: {
+        'state': state,
+        'error_code': code,
+        if (_manualRefillScopes.contains(_scope(c, p)))
+          'client_capabilities': {
+            'version': 1,
+            'manual_refill': true,
+            'generate_backup_upload': true,
+            'chains': ['bsc', 'tron'],
+          },
+      },
     );
     if (monitoringOnly &&
         response['state'] == 'recorded' &&
@@ -1026,6 +1037,20 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
             log: log,
           );
           await _rememberHealth(c, p, health, epoch, log: log);
+          final manualRefill = health['manual_refill_supported'] == true;
+          if (manualRefill) {
+            _manualRefillScopes.add(scope);
+          } else {
+            _manualRefillScopes.remove(scope);
+          }
+          final requestedRaw = manualRefill
+              ? health['requested_chains']
+              : const <Object?>[];
+          if (requestedRaw is! List ||
+              requestedRaw.any((v) => !_poolChains.contains(v))) {
+            throw const AddressPoolException('health_policy');
+          }
+          final requestedChains = requestedRaw.cast<String>().toSet();
           final capability = health['automatic_refill_supported'];
           final leaseSeconds = health['lease_seconds'];
           monitoringOnly = capability == false;
@@ -1074,7 +1099,9 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
             }
             if (seconds < interval) interval = seconds;
           }
-          _next[scope] = _clock().add(Duration(seconds: interval));
+          _next[scope] = _clock().add(
+            Duration(seconds: manualRefill ? 5 : interval),
+          );
           final automatic = config['enabled'] == true;
           if (automatic && !managed) {
             await _withLocalBackupDirectory(config, epoch, (_) async {});
@@ -1118,7 +1145,8 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
             }
             for (final policy in policies) {
               final chain = policy['chain'] as String;
-              if (policy['enabled'] == false) {
+              if (policy['enabled'] == false &&
+                  !requestedChains.contains(chain)) {
                 await log.event({
                   'type': 'refill_decision',
                   'chain': chain,
@@ -1128,7 +1156,10 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
               }
               final due = _nextChain[(scope, chain)];
               if (deferredChains.contains(chain) ||
-                  !force && due != null && _clock().isBefore(due)) {
+                  !force &&
+                      !requestedChains.contains(chain) &&
+                      due != null &&
+                      _clock().isBefore(due)) {
                 continue;
               }
               _nextChain[(scope, chain)] = _clock().add(

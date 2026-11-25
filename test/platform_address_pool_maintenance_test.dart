@@ -91,6 +91,8 @@ class Fixture {
   bool wrongHealthPlatform = false;
   bool? refillSupported;
   bool policyEnabled = true;
+  bool manualSupported = false;
+  final requestedChains = <String>[];
   bool tronEnabled = false;
   bool legacyHeartbeat = false;
   bool failAddressSync = false;
@@ -378,6 +380,10 @@ class Fixture {
       return reply({
         'platform': wrongHealthPlatform ? 'other' : code,
         'automatic_refill_supported': ?refillSupported,
+        if (manualSupported) ...{
+          'manual_refill_supported': true,
+          'requested_chains': requestedChains,
+        },
         if (refillSupported != false) 'lease_seconds': 900,
         'inventory': inventory(),
         'policies': [
@@ -588,6 +594,42 @@ class FixtureS3 {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'manual preparation is negotiated and bypasses disabled daily refill policies',
+    () async {
+      final f = Fixture()
+        ..manualSupported = true
+        ..policyEnabled = false;
+      f.requestedChains.add('bsc');
+      await f.setup();
+      await f.enableWithLocalBackup();
+      await f.pools.maintenance.checkNow(force: true);
+      expect(f.generated, 1);
+      expect(f.available('bsc'), 2);
+      expect(f.heartbeats.last['client_capabilities'], {
+        'version': 1,
+        'manual_refill': true,
+        'generate_backup_upload': true,
+        'chains': ['bsc', 'tron'],
+      });
+      expect(
+        f.batches.values.every(
+          (b) => b['backed_up'] == 1 && b['uploaded'] == 1,
+        ),
+        true,
+      );
+    },
+  );
+  test('manual requests cannot bypass local backup consent', () async {
+    final f = Fixture()
+      ..manualSupported = true
+      ..policyEnabled = false;
+    f.requestedChains.add('bsc');
+    await f.setup();
+    await f.pools.maintenance.checkNow(force: true);
+    expect(f.generated, 0);
+    expect(f.heartbeats.last['state'], 'monitoring');
+  });
   test(
     'startup adopts enabled legacy refill and fills empty BSC and TRON pools when the old folder is inaccessible',
     () async {

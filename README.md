@@ -637,3 +637,9 @@ flutter test test/funds_ui_test.dart --dart-define=RENDER_FUNDS=true
 # macOS 构建后可运行真实 SQLCipher 的隔离迁移／任务锁检查：
 ./tool/funds/check_native_storage.sh
 ```
+
+### OmniVault 后台主动备库
+
+支持新版 OmniVault「设备备库与模式切换」任务。钱包在服务端明确协商 `manual_refill_supported` 后，上报平台级生成、验证备份和上传能力；支持该协议的服务通常每 5 秒检查一次。后台可为仍使用旧助记词的平台预先生成库存，再由服务端在全部业务链上传完成后切换模式。
+
+钱包必须保持解锁、启用本地自动备库并配置有效的加密备份目录。仅在线或仅监控不会执行任务。显式任务可绕过日常自动补库策略的关闭状态和轮询冷却，但不会绕过本地备份验证、任务设备／平台校验或上传幂等保护。旧服务端继续使用原有健康请求格式。
