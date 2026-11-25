@@ -4007,6 +4007,42 @@ abstract class AppLocalizations {
   /// **'Backup and recovery phrases'**
   String get omniDashboardBackupActions;
 
+  /// No description provided for @omniBackupDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup details and recovery instructions'**
+  String get omniBackupDetails;
+
+  /// No description provided for @omniBackupFilePath.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup file path'**
+  String get omniBackupFilePath;
+
+  /// No description provided for @omniBackupS3.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 backup'**
+  String get omniBackupS3;
+
+  /// No description provided for @omniBackupVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get omniBackupVerified;
+
+  /// No description provided for @omniBackupReadbackVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-back verified'**
+  String get omniBackupReadbackVerified;
+
+  /// No description provided for @omniBackupPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting verification'**
+  String get omniBackupPending;
+
   /// No description provided for @omniDashboardGoToBackup.
   ///
   /// In en, this message translates to:

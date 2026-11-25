@@ -9,6 +9,110 @@ enum _OmniBatchState { all, needsBackup, ready, automatic, uploaded, abandoned }
 
 enum _OmniPlatformSection { overview, operations }
 
+class _OmniOperationColumns extends StatelessWidget {
+  const _OmniOperationColumns({
+    required this.first,
+    required this.second,
+    required this.minColumnWidth,
+  });
+
+  final Widget first, second;
+  final double minColumnWidth;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      const gap = 12.0;
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      if (bounds.maxWidth < 2 * minColumnWidth * scale + gap) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: [first, second],
+        );
+      }
+      return Table(
+        columnWidths: const {1: FixedColumnWidth(gap)},
+        defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+        children: [
+          TableRow(children: [first, const SizedBox.shrink(), second]),
+        ],
+      );
+    },
+  );
+}
+
+class _OmniBackupStatus extends StatelessWidget {
+  const _OmniBackupStatus({
+    required this.title,
+    required this.icon,
+    required this.verifiedLabel,
+    required this.verifiedAt,
+    this.pending = false,
+  });
+
+  final String title, verifiedLabel;
+  final IconData icon;
+  final DateTime? verifiedAt;
+  final bool pending;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context);
+    final theme = _omniDashboardTheme(context);
+    final text = Theme.of(context).textTheme;
+    final time = verifiedAt?.toLocal();
+    final waiting = pending || time == null;
+    final color = waiting
+        ? (theme.isDark ? theme.warning : const Color(0xFF895600))
+        : (theme.isDark ? theme.success : const Color(0xFF067857));
+    final date = time == null
+        ? null
+        : DateFormat.yMd(s.localeName).add_Hm().format(time);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(
+            icon,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(title, style: text.labelLarge),
+                  _OmniDashboardBadge(
+                    waiting ? s.omniBackupPending : verifiedLabel,
+                    color,
+                  ),
+                ],
+              ),
+              if (date != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    waiting ? s.omniAutoLastBackup(date) : date,
+                    style: text.bodySmall,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _OmniDashboardBadge extends StatelessWidget {
   const _OmniDashboardBadge(this.text, this.color);
 

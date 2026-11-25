@@ -62,6 +62,25 @@ OmniPoolConnection _connection([String url = _uri]) {
 
 const _poolChannel = MethodChannel('asterkeel/wallet_database');
 
+Map<String, Object?> _accountSummary() => {
+  'groups_count': 1,
+  'accounts_count': 1,
+  'active_id': 'test:0',
+  'selected': {
+    'id': 'test:0',
+    'group_id': 'test',
+    'group_name': 'Fixture',
+    'group_count': 1,
+    'kind': 'privateKey',
+    'name': 'Account',
+    'network_id': 56,
+    'account_index': 0,
+    'evm': '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf',
+    'tron': 'TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC',
+    'secret': '1'.padLeft(64, '0'),
+  },
+};
+
 MockClient _legacyPoolServer(
   Future<http.Response> Function(http.Request) handler,
 ) => MockClient(
@@ -632,24 +651,7 @@ void main() {
             case 'initialNetwork':
               return null;
             case 'summary':
-              return {
-                'groups_count': 1,
-                'accounts_count': 1,
-                'active_id': 'test:0',
-                'selected': {
-                  'id': 'test:0',
-                  'group_id': 'test',
-                  'group_name': 'Fixture',
-                  'group_count': 1,
-                  'kind': 'privateKey',
-                  'name': 'Account',
-                  'network_id': 56,
-                  'account_index': 0,
-                  'evm': '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf',
-                  'tron': 'TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC',
-                  'secret': '1'.padLeft(64, '0'),
-                },
-              };
+              return _accountSummary();
             case 'pool.localPlatforms':
               return [];
             case 'pool.backupRevision':
@@ -918,6 +920,128 @@ void main() {
       await tap(tester, find.text('关闭'));
       expect(find.textContaining('12. about'), findsNothing);
       expect(requests, before);
+    },
+  );
+
+  testWidgets(
+    'operations keep backup receipts visible and long paths in details across widths',
+    (tester) async {
+      _mockPoolNative(
+        (call) => switch (call.method) {
+          'needsMigration' => false,
+          'summary' => _accountSummary(),
+          'pool.localPlatforms' => ['uepay'],
+          'pool.hasSeed' => true,
+          'pool.list' => [],
+          _ => null,
+        },
+      );
+      final connection = _connection();
+      final store = MapSecretStore({
+        WalletVault.appPreferencesKey: jsonEncode({'appearance': 'dark'}),
+      });
+      final vault = WalletVault(store: store, useMacWalletDatabase: true);
+      final pools = OmniAddressPools(
+        vault,
+        clientFactory: () => MockClient(
+          (request) async => deviceReply(
+            request.url.path.endsWith('/capabilities')
+                ? {
+                    'platforms': [
+                      {
+                        'code': 'uepay',
+                        'name': 'UEPAY',
+                        'permissions': ['address_pool'],
+                      },
+                    ],
+                  }
+                : {'inventory': []},
+          ),
+        ),
+      );
+      await pools.addProject('测试环境', connection);
+      await start(tester, vault, RpcFixture(), omniAddressPools: pools);
+      pools.maintenance.stop();
+      String digest(String value) =>
+          sha256.convert(utf8.encode(value)).toString();
+      final scope = digest('${connection.service}\nuepay');
+      final directory =
+          '/Users/example/Library/Application Support/OmniVault Backups/$scope';
+      final file = 'asterkeel-uepay-$scope-${'a' * 48}.akpool';
+      const time = '2026-11-25T08:17:00Z';
+      store.values['stone_wallet.v1.omni_refill.$scope'] = jsonEncode({
+        'enabled': true,
+        'key': 'fixture',
+        'salt': 'fixture',
+        'directory': directory,
+        'preferred_directory': '/Volumes/Example',
+        'backup_file': file,
+        'backed_up_at': time,
+      });
+      const s3 = 'stone_wallet.v1.omni_s3';
+      store.values['$s3.connection.${digest(connection.service)}'] =
+          jsonEncode({
+            'endpoint': 'https://storage.example',
+            'bucket': 'fixture',
+            'prefix': 'wallet',
+            'region': 'us-east-1',
+            'access': 'fixture',
+            'secret': 'fixture',
+            'writer': 'test',
+            'key': 'fixture',
+          });
+      final receipt =
+          '$s3.${digest('https://storage.example/fixture/wallet\ntest')}.$scope';
+      store.values[receipt] = jsonEncode({
+        'confirmed': {'time': time},
+      });
+      await tap(tester, find.byKey(const ValueKey('wallet-nav-addressPool')));
+      final entry = find.byKey(
+        ValueKey(('omni-platform-entry', connection.service, 'uepay')),
+      );
+      await tap(tester, entry);
+      await tap(tester, section('操作'));
+
+      final local = find.text('本地加密备份'), cloud = find.text('S3 备份');
+      final generate = find.text('手动生成'), sync = find.text('同步与上传');
+      final details = find.text('备份详情与恢复说明'),
+          path = find.text('$directory/$file');
+      expect(find.text('已回读验证'), findsOneWidget);
+      expect(find.text('已验证'), findsOneWidget);
+      expect(path, findsNothing);
+      expect(tester.getTopLeft(cloud).dy, tester.getTopLeft(local).dy);
+      expect(tester.getTopLeft(sync).dy, tester.getTopLeft(generate).dy);
+      expect(
+        tester.getTopLeft(sync).dx,
+        greaterThan(tester.getTopLeft(generate).dx),
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(cloud).dy,
+        greaterThan(tester.getTopLeft(local).dy),
+      );
+      expect(
+        tester.getTopLeft(sync).dy,
+        greaterThan(tester.getTopLeft(generate).dy),
+      );
+      await tap(tester, details);
+      expect(path, findsOneWidget);
+      expect(tester.getSize(path).width, lessThan(390));
+      expect(tester.takeException(), isNull);
+      await tap(tester, details);
+      expect(path, findsNothing);
+      await tap(tester, find.byType(BackButton).last);
+      store.values[receipt] = jsonEncode({
+        'confirmed': {'time': time},
+        'needs_confirmation': true,
+      });
+      await tap(tester, entry);
+      await tap(tester, section('操作'));
+      expect(find.text('待验证'), findsOneWidget);
+      expect(find.textContaining('上次验证备份'), findsOneWidget);
+      expect(find.text('已回读验证'), findsNothing);
     },
   );
 

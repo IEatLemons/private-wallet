@@ -2382,6 +2382,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniDashboardBackupActions => 'Backup and recovery phrases';
 
   @override
+  String get omniBackupDetails => 'Backup details and recovery instructions';
+
+  @override
+  String get omniBackupFilePath => 'Backup file path';
+
+  @override
+  String get omniBackupS3 => 'S3 backup';
+
+  @override
+  String get omniBackupVerified => 'Verified';
+
+  @override
+  String get omniBackupReadbackVerified => 'Read-back verified';
+
+  @override
+  String get omniBackupPending => 'Awaiting verification';
+
+  @override
   String get omniDashboardGoToBackup => 'Go to backup';
 
   @override

@@ -2153,6 +2153,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniDashboardBackupActions => '备份与助记词';
 
   @override
+  String get omniBackupDetails => '备份详情与恢复说明';
+
+  @override
+  String get omniBackupFilePath => '备份文件路径';
+
+  @override
+  String get omniBackupS3 => 'S3 备份';
+
+  @override
+  String get omniBackupVerified => '已验证';
+
+  @override
+  String get omniBackupReadbackVerified => '已回读验证';
+
+  @override
+  String get omniBackupPending => '待验证';
+
+  @override
   String get omniDashboardGoToBackup => '前往备份';
 
   @override
@@ -5159,6 +5177,24 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniDashboardBackupActions => '備份與助記詞';
+
+  @override
+  String get omniBackupDetails => '備份詳情與還原說明';
+
+  @override
+  String get omniBackupFilePath => '備份檔案路徑';
+
+  @override
+  String get omniBackupS3 => 'S3 備份';
+
+  @override
+  String get omniBackupVerified => '已驗證';
+
+  @override
+  String get omniBackupReadbackVerified => '已回讀驗證';
+
+  @override
+  String get omniBackupPending => '待驗證';
 
   @override
   String get omniDashboardGoToBackup => '前往備份';
