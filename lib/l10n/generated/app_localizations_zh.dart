@@ -1897,6 +1897,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolReplayError => 'OmniVault 报告请求 ID 重复，或防重放服务暂不可用。';
 
   @override
+  String get omniWireDeviceAuth => 'OmniVault 返回 HTTP 401。请核对设备登记、公钥和本机时间。';
+
+  @override
+  String get omniWireEndpoint => '找不到所请求的钱包设备接口，请核对 HTTPS 地址及服务端版本。';
+
+  @override
+  String get omniWireRedirect => 'OmniVault 返回重定向，请填写最终的 HTTPS 服务地址。';
+
+  @override
+  String get omniWireUnavailable => 'OmniVault 或其网关暂时不可用。';
+
+  @override
+  String get omniWireRefillExpired => '补库任务的租约已过期。';
+
+  @override
+  String get omniWireRefillChanged => '库存或策略已变化，目前无需完成该补库任务。';
+
+  @override
+  String get omniWireRefillMissing => 'OmniVault 已找不到该补库任务。';
+
+  @override
+  String get omniWireRefillMismatch => '批次的链或地址数量与补库任务不一致。';
+
+  @override
+  String get omniAutoPending => '待自动补库';
+
+  @override
+  String get omniAutoManaged => '请通过「立即检查」继续处理该自动补库批次。';
+
+  @override
   String get omniPoolReceiptUnconfirmed => '这批地址的入库结果还未确认。重试时会先查询同一批次是否已入库。';
 
   @override
@@ -1944,7 +1974,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniPoolBackup => '保存本地加密备份';
 
   @override
-  String get omniPoolRestore => '恢复加密备份';
+  String get omniPoolBackupCopy => '另存一份加密备份';
+
+  @override
+  String get omniPoolRestore => '从备份文件恢复';
+
+  @override
+  String get omniPoolBackupRestored => '已恢复平台助记词和地址批次。';
+
+  @override
+  String get omniPoolRestoreHelp =>
+      '恢复时，请在另一台设备或空的钱包中打开同一个 OmniVault 连接和平台，然后选择「从备份文件恢复」。';
+
+  @override
+  String get omniPoolChooseBackupHelp => '选择此平台的 .akpool 文件，再输入创建备份时设置的密码。';
 
   @override
   String get omniPoolPassphrase => '备份口令（至少 12 个字符）';
@@ -2053,6 +2096,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniDashboardNotSynced => '库存尚未同步';
 
   @override
+  String get omniDirectoryInventoryTitle => '库存总览';
+
+  @override
+  String get omniDirectoryRefresh => '刷新库存';
+
+  @override
+  String get omniDirectoryConnections => '连接';
+
+  @override
+  String get omniDirectoryScope => '连接与平台';
+
+  @override
+  String get omniDirectoryPlatforms => '个平台';
+
+  @override
+  String get omniDirectoryCovered => '已同步';
+
+  @override
+  String get omniDirectoryNotSynced => '待同步';
+
+  @override
+  String get omniDirectoryCacheFailed => '无法读取已保存的库存。';
+
+  @override
+  String get omniDirectoryRefreshFailed => '有平台刷新失败，仍显示最近核验的库存。';
+
+  @override
+  String get omniDirectoryPlatformFailed => '刷新失败';
+
+  @override
   String get omniDashboardAuthorized => '设备已授权';
 
   @override
@@ -2078,6 +2151,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omniDashboardBackupActions => '备份与助记词';
+
+  @override
+  String get omniDashboardGoToBackup => '前往备份';
 
   @override
   String get omniDashboardSyncActions => '同步与上传';
@@ -2357,7 +2433,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omniAutoDescription =>
-      '按后台策略定期检查；启用后在本地生成地址，验证加密备份后再上传公开地址。应用运行期间持续检查。';
+      '钱包运行时会按 OmniVault 策略生成地址。每批先验证本地加密备份，再上传公开地址。';
+
+  @override
+  String get omniAutoUpdateBackup => '更新备份';
+
+  @override
+  String omniAutoLastBackup(String time) {
+    return '上次验证备份 $time';
+  }
+
+  @override
+  String get omniAutoReselectDirectory => '重新选择备份目录';
+
+  @override
+  String get omniAutoDirectoryUnavailable => '无法访问自动备份目录。重新选择目录后可继续。';
+
+  @override
+  String get omniAutoSeedCreated => '已在本机自动生成平台助记词。';
+
+  @override
+  String get omniAutoBackupVerified => '已写入并验证本地加密备份。';
+
+  @override
+  String get omniAutoSyncPending => '地址列表将在下一轮自动重试刷新。';
 
   @override
   String get omniAutoKeychain =>
@@ -2377,6 +2476,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omniAutoFailed => '健康或补库检查失败，请查看同步日志和备份目录。';
+
+  @override
+  String get omniAutoMonitoringOnly => '当前 OmniVault 服务端仅支持健康监测。升级服务端后才能自动补库。';
+
+  @override
+  String get omniAutoPoliciesDisabled => '服务端的 BSC 和 TRON 自动补库策略均未启用。';
+
+  @override
+  String get omniAutoHealthScope => '服务端返回的健康数据与当前平台不一致。';
+
+  @override
+  String get omniAutoHealthInventory => '服务端返回的库存数据无效。';
+
+  @override
+  String get omniAutoHealthCapability => '服务端返回的补库能力或租约信息无效。';
+
+  @override
+  String get omniAutoHealthPolicy => '服务端返回的链补库策略无效。';
+
+  @override
+  String get omniAutoHealthHeartbeat => '服务端返回的健康上报回执无效。';
+
+  @override
+  String get omniAutoChainPolicyDisabled => '服务端未启用此链的自动补库策略。';
+
+  @override
+  String get omniAutoChainNotRequired => '服务端已关闭自动补库，或当前平台无需此链。';
+
+  @override
+  String get omniAutoLeaseBusy => '另一台设备正在处理此链的补库任务。';
+
+  @override
+  String get omniAutoWalletNotReady => '服务端判定钱包当前无法领取补库任务。';
+
+  @override
+  String get omniAutoStockHealthy => '可用库存达到补库阈值。';
+
+  @override
+  String get omniAutoTargetReached => '库存已达到补库目标。';
 
   @override
   String get omniAutoLastCheck => '最近检查';
@@ -2576,7 +2714,214 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get omniAutoReselectDirectory => '重新选择备份目录';
+  String get omniS3Center => '备份中心';
+
+  @override
+  String get omniS3Destination => 'S3 备份位置';
+
+  @override
+  String get omniS3SetupHelp => '请使用已有存储桶。本机部署可填写回环 IP 和 S3 端口，其他主机须使用 HTTPS。';
+
+  @override
+  String get omniS3Endpoint => 'S3 服务地址';
+
+  @override
+  String get omniS3Bucket => '存储桶';
+
+  @override
+  String get omniS3Prefix => '对象前缀';
+
+  @override
+  String get omniS3Region => '签名区域';
+
+  @override
+  String get omniS3AccessKey => '访问密钥 ID';
+
+  @override
+  String get omniS3SecretKey => '访问密钥 Secret';
+
+  @override
+  String get omniS3RecoveryKey => '备份恢复密钥';
+
+  @override
+  String get omniS3SaveKey => '请将恢复密钥保存在这台 Mac 之外，恢复 S3 备份时需要它。';
+
+  @override
+  String get omniS3KeySaved => '我已保存恢复密钥';
+
+  @override
+  String get omniS3Connect => '验证并保存连接';
+
+  @override
+  String get omniS3CreateKey => '创建恢复密钥并启用备份';
+
+  @override
+  String get omniS3RestoreOnly => '仅连接以恢复备份';
+
+  @override
+  String get omniS3Configure => '修改 S3 连接';
+
+  @override
+  String get omniS3Connected => 'S3 连接已验证';
+
+  @override
+  String get omniS3Local => '本机 S3 · 位于这台 Mac';
+
+  @override
+  String get omniS3Remote => '通过 HTTPS 连接的 S3';
+
+  @override
+  String get omniS3Automatic => '接入 S3 后，自动补库会先验证本地备份文件和 S3 副本，再上传公开地址。';
+
+  @override
+  String get omniS3Verified => 'S3 备份已回读验证';
+
+  @override
+  String get omniS3Pending => 'S3 备份待验证';
+
+  @override
+  String get omniS3Restore => '从 S3 恢复平台';
+
+  @override
+  String get omniS3Platform => '平台';
+
+  @override
+  String get omniS3NoPlatforms => '连接 OmniVault 后即可选择平台。';
+
+  @override
+  String get omniS3ExistingWallet => '此平台已有本地钱包。请选择尚未初始化的平台进行恢复。';
+
+  @override
+  String get omniS3FindVersions => '查找备份版本';
+
+  @override
+  String get omniS3NoVersions => '此平台暂无已完成的备份。';
+
+  @override
+  String get omniS3Restored => '平台已恢复。查看恢复的批次后，可重新启用自动补库。';
+
+  @override
+  String get omniS3SettingsError => '请检查 S3 配置。本机 HTTP 须使用回环 IP，其他主机须使用 HTTPS。';
+
+  @override
+  String get omniS3AccessError => 'S3 拒绝访问。请检查访问密钥和存储桶权限。';
+
+  @override
+  String get omniS3Unavailable => 'S3 未成功响应。请检查服务地址后重试。';
+
+  @override
+  String get omniS3Invalid => 'S3 备份校验失败。请检查备份，或尝试较早的版本。';
+
+  @override
+  String get omniS3RecoveryError => '无法使用此恢复密钥验证该平台的备份。恢复要求本地平台尚未初始化。';
+
+  @override
+  String get omniS3Timeout => '等待 S3 响应超时，备份仍待验证。';
+
+  @override
+  String get omniS3Started => '开始验证 S3 快照';
+
+  @override
+  String get omniS3CiphertextVerified => 'S3 密文已回读校验，正在确认完成标记。';
+
+  @override
+  String get omniAutoSetLocalBackup => '设置本地备份';
+
+  @override
+  String get omniAutoLocalBackupRequired => '请先设置备份密码并选择可写入的本地备份目录，再启用自动补库。';
+
+  @override
+  String get omniAutoPausedForLocalBackup => '自动补库已暂停，待设置本地备份';
+
+  @override
+  String get omniConnectionHistoryAccess => '要补传此目录的旧文件，请重新选择原目录以授权读取。';
+
+  @override
+  String get omniConnectionUseKey => '使用已有恢复密钥';
+
+  @override
+  String get omniConnectionManagement => '备份与自动管理';
+
+  @override
+  String get omniConnectionScopeHint => '适用于此连接下现有和以后新增的所有平台。';
+
+  @override
+  String get omniConnectionSaveEnable => '保存并启用自动管理';
+
+  @override
+  String get omniConnectionSave => '保存备份设置';
+
+  @override
+  String get omniConnectionPause => '暂停自动管理';
+
+  @override
+  String get omniConnectionDefaultFolder => '使用默认目录';
+
+  @override
+  String get omniConnectionLocalFolder => '本地加密备份';
+
+  @override
+  String get omniConnectionS3Optional => '添加 S3 备份（可选）';
+
+  @override
+  String get omniConnectionLocalPassword => '设置一次备份密码，换机时用它恢复本地文件。';
+
+  @override
+  String get omniConnectionUsesS3Key => '本地文件也可以用已保存的 S3 恢复密钥恢复。';
+
+  @override
+  String get omniConnectionVerified => '已备份';
+
+  @override
+  String get omniConnectionPending => '待备份';
+
+  @override
+  String get omniConnectionHistory => '历史备份补传';
+
+  @override
+  String get omniConnectionHistoryFolder => '补入旧备份目录';
+
+  @override
+  String get omniConnectionHistoryPassword => '请用旧文件原来的备份密码解锁。';
+
+  @override
+  String get omniConnectionHistoryConflict => '找到多份不同的历史，请选择要恢复的备份。';
+
+  @override
+  String get omniConnectionUnlock => '解锁已有 S3 备份';
+
+  @override
+  String get omniConnectionNeedsKey => '请在连接设置中输入已有 S3 备份的恢复密钥。';
+
+  @override
+  String get omniConnectionReadOnly => '此 S3 连接仅用于恢复，请先启用 S3 备份。';
+
+  @override
+  String get omniConnectionMissingSeed => '本机缺少对应助记词';
+
+  @override
+  String get omniConnectionRestored => '已恢复并验证平台钱包历史';
+
+  @override
+  String get omniConnectionManaged => '自动管理已启用';
+
+  @override
+  String get omniConnectionManualRecovery => '恢复指定备份';
+
+  @override
+  String get omniConnectionArchiveDone => '已检查旧备份目录';
+
+  @override
+  String get omniConnectionRecoveryReady => '已验证备份恢复密钥';
+
+  @override
+  String get omniConnectionS3Backfill => '接通 S3 后自动补传已有的钱包历史。';
+
+  @override
+  String get omniConnectionBackupSource => '旧备份文件';
+
+  @override
+  String get omniConnectionActiveHint => '每批地址先验证加密备份，再向 OmniVault 上传公开地址。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4472,6 +4817,36 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniPoolReplayError => 'OmniVault 回報請求 ID 重複，或防重放服務暫不可用。';
 
   @override
+  String get omniWireDeviceAuth => 'OmniVault 回傳 HTTP 401。請核對裝置登記、公鑰及本機時間。';
+
+  @override
+  String get omniWireEndpoint => '找不到所請求的錢包裝置介面，請核對 HTTPS 位址及伺服器版本。';
+
+  @override
+  String get omniWireRedirect => 'OmniVault 回傳重新導向，請填寫最終的 HTTPS 服務位址。';
+
+  @override
+  String get omniWireUnavailable => 'OmniVault 或其閘道暫時無法使用。';
+
+  @override
+  String get omniWireRefillExpired => '補庫任務的租約已到期。';
+
+  @override
+  String get omniWireRefillChanged => '庫存或策略已變更，目前無須完成該補庫任務。';
+
+  @override
+  String get omniWireRefillMissing => 'OmniVault 已找不到該補庫任務。';
+
+  @override
+  String get omniWireRefillMismatch => '批次的鏈或地址數量與補庫任務不符。';
+
+  @override
+  String get omniAutoPending => '待自動補庫';
+
+  @override
+  String get omniAutoManaged => '請透過「立即檢查」繼續處理該自動補庫批次。';
+
+  @override
   String get omniPoolReceiptUnconfirmed => '這批地址的入庫結果尚未確認。重試時會先查詢同一批次是否已入庫。';
 
   @override
@@ -4519,7 +4894,20 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniPoolBackup => '儲存本機加密備份';
 
   @override
-  String get omniPoolRestore => '還原加密備份';
+  String get omniPoolBackupCopy => '另存一份加密備份';
+
+  @override
+  String get omniPoolRestore => '從備份檔案還原';
+
+  @override
+  String get omniPoolBackupRestored => '已還原平台助記詞和地址批次。';
+
+  @override
+  String get omniPoolRestoreHelp =>
+      '還原時，請在另一台裝置或空的錢包中開啟同一個 OmniVault 連線與平台，然後選擇「從備份檔案還原」。';
+
+  @override
+  String get omniPoolChooseBackupHelp => '選擇此平台的 .akpool 檔案，再輸入建立備份時設定的密碼。';
 
   @override
   String get omniPoolPassphrase => '備份密碼（至少 12 個字元）';
@@ -4628,6 +5016,36 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniDashboardNotSynced => '庫存尚未同步';
 
   @override
+  String get omniDirectoryInventoryTitle => '庫存總覽';
+
+  @override
+  String get omniDirectoryRefresh => '重新整理庫存';
+
+  @override
+  String get omniDirectoryConnections => '連線';
+
+  @override
+  String get omniDirectoryScope => '連線與平台';
+
+  @override
+  String get omniDirectoryPlatforms => '個平台';
+
+  @override
+  String get omniDirectoryCovered => '已同步';
+
+  @override
+  String get omniDirectoryNotSynced => '待同步';
+
+  @override
+  String get omniDirectoryCacheFailed => '無法讀取已儲存的庫存。';
+
+  @override
+  String get omniDirectoryRefreshFailed => '有平台重新整理失敗，仍顯示最近核驗的庫存。';
+
+  @override
+  String get omniDirectoryPlatformFailed => '重新整理失敗';
+
+  @override
   String get omniDashboardAuthorized => '裝置已授權';
 
   @override
@@ -4653,6 +5071,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniDashboardBackupActions => '備份與助記詞';
+
+  @override
+  String get omniDashboardGoToBackup => '前往備份';
 
   @override
   String get omniDashboardSyncActions => '同步與上傳';
@@ -4932,7 +5353,30 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniAutoDescription =>
-      '按後台策略定期檢查；啟用後在本機產生地址，驗證加密備份後再上傳公開地址。應用程式執行期間持續檢查。';
+      '錢包執行時會依 OmniVault 策略產生地址。每批先驗證本機加密備份，再上傳公開地址。';
+
+  @override
+  String get omniAutoUpdateBackup => '更新備份';
+
+  @override
+  String omniAutoLastBackup(String time) {
+    return '上次驗證備份 $time';
+  }
+
+  @override
+  String get omniAutoReselectDirectory => '重新選擇備份目錄';
+
+  @override
+  String get omniAutoDirectoryUnavailable => '無法存取自動備份目錄。重新選擇目錄後即可繼續。';
+
+  @override
+  String get omniAutoSeedCreated => '已在本機自動產生平台助記詞。';
+
+  @override
+  String get omniAutoBackupVerified => '已寫入並驗證本機加密備份。';
+
+  @override
+  String get omniAutoSyncPending => '地址清單將於下一輪自動重試更新。';
 
   @override
   String get omniAutoKeychain =>
@@ -4952,6 +5396,45 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniAutoFailed => '健康或補庫檢查失敗，請查看同步日誌與備份目錄。';
+
+  @override
+  String get omniAutoMonitoringOnly => '目前 OmniVault 伺服器僅支援健康監測。升級伺服器後才能自動補庫。';
+
+  @override
+  String get omniAutoPoliciesDisabled => '伺服器的 BSC 和 TRON 自動補庫策略均未啟用。';
+
+  @override
+  String get omniAutoHealthScope => '伺服器傳回的健康資料與目前平台不符。';
+
+  @override
+  String get omniAutoHealthInventory => '伺服器傳回的庫存資料無效。';
+
+  @override
+  String get omniAutoHealthCapability => '伺服器傳回的補庫能力或租約資訊無效。';
+
+  @override
+  String get omniAutoHealthPolicy => '伺服器傳回的鏈補庫策略無效。';
+
+  @override
+  String get omniAutoHealthHeartbeat => '伺服器傳回的健康回報回執無效。';
+
+  @override
+  String get omniAutoChainPolicyDisabled => '伺服器未啟用此鏈的自動補庫策略。';
+
+  @override
+  String get omniAutoChainNotRequired => '伺服器已關閉自動補庫，或目前平台無需此鏈。';
+
+  @override
+  String get omniAutoLeaseBusy => '另一台裝置正在處理此鏈的補庫任務。';
+
+  @override
+  String get omniAutoWalletNotReady => '伺服器判定錢包目前無法領取補庫任務。';
+
+  @override
+  String get omniAutoStockHealthy => '可用庫存達到補庫門檻。';
+
+  @override
+  String get omniAutoTargetReached => '庫存已達到補庫目標。';
 
   @override
   String get omniAutoLastCheck => '最近檢查';
@@ -5151,5 +5634,213 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get omniAutoReselectDirectory => '重新選擇備份目錄';
+  String get omniS3Center => '備份中心';
+
+  @override
+  String get omniS3Destination => 'S3 備份位置';
+
+  @override
+  String get omniS3SetupHelp =>
+      '請使用現有儲存貯體。本機部署可填寫迴路 IP 和 S3 連接埠，其他主機須使用 HTTPS。';
+
+  @override
+  String get omniS3Endpoint => 'S3 服務位址';
+
+  @override
+  String get omniS3Bucket => '儲存貯體';
+
+  @override
+  String get omniS3Prefix => '物件前綴';
+
+  @override
+  String get omniS3Region => '簽章區域';
+
+  @override
+  String get omniS3AccessKey => '存取金鑰 ID';
+
+  @override
+  String get omniS3SecretKey => '存取金鑰 Secret';
+
+  @override
+  String get omniS3RecoveryKey => '備份復原金鑰';
+
+  @override
+  String get omniS3SaveKey => '請將復原金鑰儲存在這台 Mac 之外，復原 S3 備份時需要使用。';
+
+  @override
+  String get omniS3KeySaved => '我已儲存復原金鑰';
+
+  @override
+  String get omniS3Connect => '驗證並儲存連線';
+
+  @override
+  String get omniS3CreateKey => '建立復原金鑰並啟用備份';
+
+  @override
+  String get omniS3RestoreOnly => '僅連線以復原備份';
+
+  @override
+  String get omniS3Configure => '修改 S3 連線';
+
+  @override
+  String get omniS3Connected => 'S3 連線已驗證';
+
+  @override
+  String get omniS3Local => '本機 S3 · 位於這台 Mac';
+
+  @override
+  String get omniS3Remote => '透過 HTTPS 連線的 S3';
+
+  @override
+  String get omniS3Automatic => '連接 S3 後，自動補庫會先驗證本機備份檔案和 S3 副本，再上傳公開地址。';
+
+  @override
+  String get omniS3Verified => 'S3 備份已回讀驗證';
+
+  @override
+  String get omniS3Pending => 'S3 備份待驗證';
+
+  @override
+  String get omniS3Restore => '從 S3 復原平台';
+
+  @override
+  String get omniS3Platform => '平台';
+
+  @override
+  String get omniS3NoPlatforms => '連線 OmniVault 後即可選擇平台。';
+
+  @override
+  String get omniS3ExistingWallet => '此平台已有本機錢包。請選擇尚未初始化的平台進行復原。';
+
+  @override
+  String get omniS3FindVersions => '尋找備份版本';
+
+  @override
+  String get omniS3NoVersions => '此平台暫無已完成的備份。';
+
+  @override
+  String get omniS3Restored => '平台已復原。查看復原的批次後，可重新啟用自動補庫。';
+
+  @override
+  String get omniS3SettingsError => '請檢查 S3 設定。本機 HTTP 須使用迴路 IP，其他主機須使用 HTTPS。';
+
+  @override
+  String get omniS3AccessError => 'S3 拒絕存取。請檢查存取金鑰和儲存貯體權限。';
+
+  @override
+  String get omniS3Unavailable => 'S3 未成功回應。請檢查服務位址後重試。';
+
+  @override
+  String get omniS3Invalid => 'S3 備份驗證失敗。請檢查備份，或嘗試較早的版本。';
+
+  @override
+  String get omniS3RecoveryError => '無法使用此復原金鑰驗證該平台的備份。復原要求本機平台尚未初始化。';
+
+  @override
+  String get omniS3Timeout => '等待 S3 回應逾時，備份仍待驗證。';
+
+  @override
+  String get omniS3Started => '開始驗證 S3 快照';
+
+  @override
+  String get omniS3CiphertextVerified => 'S3 密文已讀回驗證，正在確認完成標記。';
+
+  @override
+  String get omniAutoSetLocalBackup => '設定本機備份';
+
+  @override
+  String get omniAutoLocalBackupRequired => '請先設定備份密碼並選擇可寫入的本機備份目錄，再啟用自動補庫。';
+
+  @override
+  String get omniAutoPausedForLocalBackup => '自動補庫已暫停，待設定本機備份';
+
+  @override
+  String get omniConnectionHistoryAccess => '如需補傳此目錄的舊檔案，請重新選取原目錄以授權讀取。';
+
+  @override
+  String get omniConnectionUseKey => '使用已有復原金鑰';
+
+  @override
+  String get omniConnectionManagement => '備份與自動管理';
+
+  @override
+  String get omniConnectionScopeHint => '適用於此連線下現有和以後新增的所有平台。';
+
+  @override
+  String get omniConnectionSaveEnable => '儲存並啟用自動管理';
+
+  @override
+  String get omniConnectionSave => '儲存備份設定';
+
+  @override
+  String get omniConnectionPause => '暫停自動管理';
+
+  @override
+  String get omniConnectionDefaultFolder => '使用預設目錄';
+
+  @override
+  String get omniConnectionLocalFolder => '本機加密備份';
+
+  @override
+  String get omniConnectionS3Optional => '新增 S3 備份（選用）';
+
+  @override
+  String get omniConnectionLocalPassword => '設定一次備份密碼，換機時用它還原本機檔案。';
+
+  @override
+  String get omniConnectionUsesS3Key => '本機檔案也可以用已儲存的 S3 復原金鑰還原。';
+
+  @override
+  String get omniConnectionVerified => '已備份';
+
+  @override
+  String get omniConnectionPending => '待備份';
+
+  @override
+  String get omniConnectionHistory => '歷史備份補傳';
+
+  @override
+  String get omniConnectionHistoryFolder => '加入舊備份目錄';
+
+  @override
+  String get omniConnectionHistoryPassword => '請使用舊檔案原本的備份密碼解鎖。';
+
+  @override
+  String get omniConnectionHistoryConflict => '找到多份不同的歷史，請選擇要還原的備份。';
+
+  @override
+  String get omniConnectionUnlock => '解鎖已有 S3 備份';
+
+  @override
+  String get omniConnectionNeedsKey => '請在連線設定中輸入已有 S3 備份的復原金鑰。';
+
+  @override
+  String get omniConnectionReadOnly => '此 S3 連線僅用於還原，請先啟用 S3 備份。';
+
+  @override
+  String get omniConnectionMissingSeed => '本機缺少對應助記詞';
+
+  @override
+  String get omniConnectionRestored => '已還原並驗證平台錢包歷史';
+
+  @override
+  String get omniConnectionManaged => '自動管理已啟用';
+
+  @override
+  String get omniConnectionManualRecovery => '還原指定備份';
+
+  @override
+  String get omniConnectionArchiveDone => '已檢查舊備份目錄';
+
+  @override
+  String get omniConnectionRecoveryReady => '已驗證備份復原金鑰';
+
+  @override
+  String get omniConnectionS3Backfill => '接通 S3 後自動補傳已有的錢包歷史。';
+
+  @override
+  String get omniConnectionBackupSource => '舊備份檔案';
+
+  @override
+  String get omniConnectionActiveHint => '每批地址先驗證加密備份，再向 OmniVault 上傳公開地址。';
 }

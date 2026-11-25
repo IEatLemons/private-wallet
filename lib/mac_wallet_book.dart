@@ -65,6 +65,9 @@ extension MacWalletBook on WalletVault {
       if (error.code == 'fund_source_busy') {
         throw const FundsException('source_busy');
       }
+      if (method.startsWith('pool.') && error.code == 'backup_directory') {
+        throw const AddressPoolException('backup_directory');
+      }
       if (method == 'pool.exportMnemonic' &&
           const {
             'seed_auth_cancelled',

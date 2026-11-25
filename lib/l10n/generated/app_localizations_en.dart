@@ -2098,6 +2098,44 @@ class AppLocalizationsEn extends AppLocalizations {
       'OmniVault reported a duplicate request ID or unavailable replay protection.';
 
   @override
+  String get omniWireDeviceAuth =>
+      'OmniVault returned HTTP 401. Check device registration, the device public key and this Mac’s clock.';
+
+  @override
+  String get omniWireEndpoint =>
+      'The requested wallet device endpoint is unavailable. Check the HTTPS address and server version.';
+
+  @override
+  String get omniWireRedirect =>
+      'OmniVault returned a redirect. Use the final HTTPS server address.';
+
+  @override
+  String get omniWireUnavailable =>
+      'OmniVault or its gateway is temporarily unavailable.';
+
+  @override
+  String get omniWireRefillExpired => 'The refill lease has expired.';
+
+  @override
+  String get omniWireRefillChanged =>
+      'The refill is no longer needed under the current inventory or policy.';
+
+  @override
+  String get omniWireRefillMissing =>
+      'OmniVault no longer has this refill job.';
+
+  @override
+  String get omniWireRefillMismatch =>
+      'The batch chain or address count does not match the refill job.';
+
+  @override
+  String get omniAutoPending => 'Automatic refill pending';
+
+  @override
+  String get omniAutoManaged =>
+      'Use Check now to resume this automatic refill batch.';
+
+  @override
   String get omniPoolReceiptUnconfirmed =>
       'Batch receipt unconfirmed. Retrying checks whether this batch is already in inventory first.';
 
@@ -2154,7 +2192,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniPoolBackup => 'Save local encrypted backup';
 
   @override
-  String get omniPoolRestore => 'Restore encrypted backup';
+  String get omniPoolBackupCopy => 'Save a separate backup';
+
+  @override
+  String get omniPoolRestore => 'Restore from backup file';
+
+  @override
+  String get omniPoolBackupRestored =>
+      'Platform recovery phrases and address batches restored.';
+
+  @override
+  String get omniPoolRestoreHelp =>
+      'To recover this platform, open the same OmniVault connection and platform in a wallet with no local platform wallet, then choose Restore from backup file.';
+
+  @override
+  String get omniPoolChooseBackupHelp =>
+      'Choose the platform’s .akpool file and enter the password used to create the backup.';
 
   @override
   String get omniPoolPassphrase => 'Backup passphrase (12+ characters)';
@@ -2271,6 +2324,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniDashboardNotSynced => 'Inventory not synced yet';
 
   @override
+  String get omniDirectoryInventoryTitle => 'Inventory overview';
+
+  @override
+  String get omniDirectoryRefresh => 'Refresh inventory';
+
+  @override
+  String get omniDirectoryConnections => 'Connections';
+
+  @override
+  String get omniDirectoryScope => 'Connections and platforms';
+
+  @override
+  String get omniDirectoryPlatforms => 'Platforms';
+
+  @override
+  String get omniDirectoryCovered => 'reporting';
+
+  @override
+  String get omniDirectoryNotSynced => 'Awaiting sync';
+
+  @override
+  String get omniDirectoryCacheFailed => 'Could not read the saved inventory.';
+
+  @override
+  String get omniDirectoryRefreshFailed =>
+      'Some platforms could not refresh. Their last verified inventory is shown when available.';
+
+  @override
+  String get omniDirectoryPlatformFailed => 'Refresh failed';
+
+  @override
   String get omniDashboardAuthorized => 'Device authorized';
 
   @override
@@ -2296,6 +2380,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get omniDashboardBackupActions => 'Backup and recovery phrases';
+
+  @override
+  String get omniDashboardGoToBackup => 'Go to backup';
 
   @override
   String get omniDashboardSyncActions => 'Sync and upload';
@@ -2597,7 +2684,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get omniAutoDescription =>
-      'Check server policies on a schedule. When enabled, generate locally, verify an encrypted backup, then upload public addresses. Checks continue while the app is running.';
+      'While the wallet is running, OmniVault policies determine when addresses are generated. The wallet verifies the local encrypted backup before uploading public addresses.';
+
+  @override
+  String get omniAutoUpdateBackup => 'Update backup';
+
+  @override
+  String omniAutoLastBackup(String time) {
+    return 'Last verified backup $time';
+  }
+
+  @override
+  String get omniAutoReselectDirectory => 'Reselect backup folder';
+
+  @override
+  String get omniAutoDirectoryUnavailable =>
+      'The automatic backup folder is unavailable. Select it again to resume.';
+
+  @override
+  String get omniAutoSeedCreated =>
+      'Generated the platform recovery phrase on this device.';
+
+  @override
+  String get omniAutoBackupVerified => 'Encrypted backup written and verified.';
+
+  @override
+  String get omniAutoSyncPending => 'Address refresh will retry automatically.';
 
   @override
   String get omniAutoKeychain =>
@@ -2619,6 +2731,56 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get omniAutoFailed =>
       'Health/refill check failed. Review the sync logs and backup folder.';
+
+  @override
+  String get omniAutoMonitoringOnly =>
+      'This OmniVault server supports health monitoring only. Update the server to enable automatic refill.';
+
+  @override
+  String get omniAutoPoliciesDisabled =>
+      'Automatic refill policies are disabled on the server for both chains.';
+
+  @override
+  String get omniAutoHealthScope =>
+      'The health response belongs to another platform.';
+
+  @override
+  String get omniAutoHealthInventory =>
+      'The server returned invalid inventory counts.';
+
+  @override
+  String get omniAutoHealthCapability =>
+      'The server returned invalid refill capability or lease information.';
+
+  @override
+  String get omniAutoHealthPolicy =>
+      'The server returned an invalid chain refill policy.';
+
+  @override
+  String get omniAutoHealthHeartbeat =>
+      'The server returned an invalid health acknowledgement.';
+
+  @override
+  String get omniAutoChainPolicyDisabled =>
+      'The server\'s refill policy for this chain is disabled.';
+
+  @override
+  String get omniAutoChainNotRequired =>
+      'Automatic refill is disabled or this platform does not require this chain.';
+
+  @override
+  String get omniAutoLeaseBusy => 'Another device holds the refill lease.';
+
+  @override
+  String get omniAutoWalletNotReady =>
+      'The server considers the wallet unavailable for refill.';
+
+  @override
+  String get omniAutoStockHealthy =>
+      'Available inventory meets the refill threshold.';
+
+  @override
+  String get omniAutoTargetReached => 'Inventory reached the refill target.';
 
   @override
   String get omniAutoLastCheck => 'Last check';
@@ -2826,5 +2988,238 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get omniAutoReselectDirectory => 'Reselect backup folder';
+  String get omniS3Center => 'Backup Center';
+
+  @override
+  String get omniS3Destination => 'S3 backup destination';
+
+  @override
+  String get omniS3SetupHelp =>
+      'Use an existing bucket. On this Mac, enter the loopback IP and S3 port. Other hosts require HTTPS.';
+
+  @override
+  String get omniS3Endpoint => 'S3 endpoint';
+
+  @override
+  String get omniS3Bucket => 'Bucket';
+
+  @override
+  String get omniS3Prefix => 'Object prefix';
+
+  @override
+  String get omniS3Region => 'Signing region';
+
+  @override
+  String get omniS3AccessKey => 'Access key ID';
+
+  @override
+  String get omniS3SecretKey => 'Secret access key';
+
+  @override
+  String get omniS3RecoveryKey => 'Backup recovery key';
+
+  @override
+  String get omniS3SaveKey =>
+      'Save this recovery key outside this Mac. You will need it to restore S3 backups.';
+
+  @override
+  String get omniS3KeySaved => 'I saved the recovery key';
+
+  @override
+  String get omniS3Connect => 'Verify and save connection';
+
+  @override
+  String get omniS3CreateKey => 'Create recovery key and enable backup';
+
+  @override
+  String get omniS3RestoreOnly => 'Connect for recovery only';
+
+  @override
+  String get omniS3Configure => 'Edit S3 connection';
+
+  @override
+  String get omniS3Connected => 'S3 connection verified';
+
+  @override
+  String get omniS3Local => 'Local S3 on this Mac';
+
+  @override
+  String get omniS3Remote => 'S3 over HTTPS';
+
+  @override
+  String get omniS3Automatic =>
+      'With S3 connected, automatic replenishment verifies both the local backup file and its additional S3 copy before uploading public addresses.';
+
+  @override
+  String get omniS3Verified => 'S3 backup read back and verified';
+
+  @override
+  String get omniS3Pending => 'S3 backup awaiting verification';
+
+  @override
+  String get omniS3Restore => 'Restore platform from S3';
+
+  @override
+  String get omniS3Platform => 'Platform';
+
+  @override
+  String get omniS3NoPlatforms =>
+      'Connect to OmniVault to load the platform list.';
+
+  @override
+  String get omniS3ExistingWallet =>
+      'This platform already has a local wallet. Choose an empty platform to restore.';
+
+  @override
+  String get omniS3FindVersions => 'Find backup versions';
+
+  @override
+  String get omniS3NoVersions =>
+      'No completed backup was found for this platform.';
+
+  @override
+  String get omniS3Restored =>
+      'Platform restored. Review the restored batches and enable automatic replenishment when ready.';
+
+  @override
+  String get omniS3SettingsError =>
+      'Check the S3 connection settings. Use HTTPS or a loopback IP for local HTTP.';
+
+  @override
+  String get omniS3AccessError =>
+      'S3 denied access. Check the credentials and bucket permissions.';
+
+  @override
+  String get omniS3Unavailable =>
+      'S3 did not respond successfully. Check the endpoint and retry.';
+
+  @override
+  String get omniS3Invalid =>
+      'S3 backup verification failed. Check the backup or try an earlier version.';
+
+  @override
+  String get omniS3RecoveryError =>
+      'No backup matches this recovery key and platform. Only empty platforms can be restored.';
+
+  @override
+  String get omniS3Timeout =>
+      'S3 did not respond in time. The backup is still pending.';
+
+  @override
+  String get omniS3Started => 'Started S3 snapshot verification';
+
+  @override
+  String get omniS3CiphertextVerified =>
+      'S3 ciphertext verified. Checking the completion marker.';
+
+  @override
+  String get omniAutoSetLocalBackup => 'Set up local backup';
+
+  @override
+  String get omniAutoLocalBackupRequired =>
+      'Set a password and a writable local backup folder before enabling automatic replenishment.';
+
+  @override
+  String get omniAutoPausedForLocalBackup =>
+      'Automatic replenishment paused pending local backup setup';
+
+  @override
+  String get omniConnectionHistoryAccess =>
+      'Select the original folder again to allow backup of its old files.';
+
+  @override
+  String get omniConnectionUseKey => 'Use an existing recovery key';
+
+  @override
+  String get omniConnectionManagement => 'Backup and automation';
+
+  @override
+  String get omniConnectionScopeHint =>
+      'Applies to every current and future platform on this connection.';
+
+  @override
+  String get omniConnectionSaveEnable => 'Save and enable automation';
+
+  @override
+  String get omniConnectionSave => 'Save backup settings';
+
+  @override
+  String get omniConnectionPause => 'Pause automation';
+
+  @override
+  String get omniConnectionDefaultFolder => 'Use default folder';
+
+  @override
+  String get omniConnectionLocalFolder => 'Local encrypted backups';
+
+  @override
+  String get omniConnectionS3Optional => 'Add S3 backup (optional)';
+
+  @override
+  String get omniConnectionLocalPassword =>
+      'Set a backup password once to restore these files on another device.';
+
+  @override
+  String get omniConnectionUsesS3Key =>
+      'Use your saved S3 recovery key to restore these local files.';
+
+  @override
+  String get omniConnectionVerified => 'Backed up';
+
+  @override
+  String get omniConnectionPending => 'Pending backup';
+
+  @override
+  String get omniConnectionHistory => 'Back up existing data';
+
+  @override
+  String get omniConnectionHistoryFolder => 'Add an old backup folder';
+
+  @override
+  String get omniConnectionHistoryPassword =>
+      'Unlock old files with their original backup password.';
+
+  @override
+  String get omniConnectionHistoryConflict =>
+      'Multiple backup histories exist. Select the one to restore.';
+
+  @override
+  String get omniConnectionUnlock => 'Unlock existing S3 backups';
+
+  @override
+  String get omniConnectionNeedsKey =>
+      'Enter the original S3 recovery key for this connection.';
+
+  @override
+  String get omniConnectionReadOnly =>
+      'Enable writes to S3 to use it for automatic backup.';
+
+  @override
+  String get omniConnectionMissingSeed => 'No matching local mnemonic';
+
+  @override
+  String get omniConnectionRestored => 'Restored verified wallet history';
+
+  @override
+  String get omniConnectionManaged => 'Automation enabled';
+
+  @override
+  String get omniConnectionManualRecovery => 'Restore a specific backup';
+
+  @override
+  String get omniConnectionArchiveDone => 'Backup folder checked';
+
+  @override
+  String get omniConnectionRecoveryReady => 'Backup keys verified';
+
+  @override
+  String get omniConnectionS3Backfill =>
+      'Existing wallet history is copied automatically after S3 connects.';
+
+  @override
+  String get omniConnectionBackupSource => 'Old backup files';
+
+  @override
+  String get omniConnectionActiveHint =>
+      'Verified backups protect each batch before public addresses are uploaded.';
 }

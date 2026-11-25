@@ -36,6 +36,7 @@ part 'ui/platform_address_pool.dart';
 part 'ui/omni_pool_dashboard.dart';
 part 'ui/omni_pool_sync_log.dart';
 part 'ui/omni_pool_maintenance.dart';
+part 'ui/omni_pool_s3.dart';
 part 'ui/address_recovery.dart';
 part 'ui/transfers.dart';
 part 'ui/funds.dart';

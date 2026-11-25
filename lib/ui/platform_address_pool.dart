@@ -31,6 +31,16 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   int selection = 0;
   bool authorized = false, showArchived = false;
   String projectQuery = '';
+  Map<(String, String), OmniPoolInventorySummary> _directoryInventory = {};
+  Map<String, OmniPoolConnectionReport> _backupReports = {};
+  Set<String> _backupReportFailures = {};
+  Set<String> _walletIds = {};
+  Set<String> _localBatchIds = {};
+  Map<(String, String), String> _inventoryFailures = {};
+  int _inventoryRead = 0;
+  bool _inventoryReadFailed = false;
+  bool _refreshingInventory = false;
+  Timer? _directoryReload;
   String? notice;
   ({String? id, OmniPoolUploadStage stage})? uploadStep;
   AddressPoolException? uploadFailure;
@@ -42,6 +52,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   String filter = '';
   String search = '';
   _OmniPlatformSection section = _OmniPlatformSection.overview;
+  final _backupActionsAnchor = GlobalKey();
   bool showBatches = false;
   int batchPage = 0;
   int uploadPage = 0;
@@ -51,6 +62,8 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   final addressSearch = TextEditingController();
   int page = 0;
   bool hasSeed = false;
+  OmniPoolAutomaticSettings automaticBackup = const OmniPoolAutomaticSettings();
+  OmniPoolS3PlatformStatus? s3Backup;
   bool busy = false;
   bool setup = false;
   String? error;
@@ -63,12 +76,20 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   @override
   void initState() {
     super.initState();
+    pools.maintenance.addListener(_onDirectoryHealthChanged);
     startWhenVisible();
   }
 
   @override
   void didUpdateWidget(covariant _OmniPoolPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.pools != pools) {
+      oldWidget.pools.maintenance.removeListener(_onDirectoryHealthChanged);
+      pools.maintenance.addListener(_onDirectoryHealthChanged);
+    }
+    if (!oldWidget.active && started && widget.active && projectId == null) {
+      unawaited(_loadDirectoryInventory());
+    }
     startWhenVisible();
   }
 
@@ -82,6 +103,8 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   @override
   void dispose() {
+    _directoryReload?.cancel();
+    pools.maintenance.removeListener(_onDirectoryHealthChanged);
     for (final field in [name, url, key, fingerprint, count, addressSearch]) {
       field.dispose();
     }
@@ -112,8 +135,112 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     final saved = await pools.projects();
     if (!mounted) return;
     projects = saved;
+    unawaited(_loadDirectoryInventory());
     final identity = await pools.device();
     if (mounted) device = identity;
+  }
+
+  Iterable<(OmniPoolProject, OmniPoolPlatform)> get _activePlatforms sync* {
+    for (final project in projects) {
+      if (project.archived) continue;
+      for (final platform in project.platforms) {
+        yield (project, platform);
+      }
+    }
+  }
+
+  Future<void> _loadDirectoryInventory() async {
+    final ticket = ++_inventoryRead;
+    try {
+      final data = await pools.inventoryOverview(projects);
+      if (!mounted || ticket != _inventoryRead) return;
+      setState(() {
+        _directoryInventory = data;
+        _inventoryReadFailed = false;
+      });
+    } catch (_) {
+      if (mounted && ticket == _inventoryRead) {
+        setState(() => _inventoryReadFailed = true);
+      }
+    }
+    final reports = <String, OmniPoolConnectionReport>{};
+    final failures = <String>{};
+    for (final item in projects.where((p) => !p.archived)) {
+      if (!mounted || ticket != _inventoryRead) return;
+      try {
+        reports[item.id] = await pools.maintenance.connectionReport(item);
+      } catch (_) {
+        failures.add(item.id);
+      }
+    }
+    if (mounted && ticket == _inventoryRead) {
+      setState(() {
+        _backupReports = reports;
+        _backupReportFailures = failures;
+      });
+    }
+  }
+
+  void _onDirectoryHealthChanged() {
+    if (!widget.active || setup) return;
+    _directoryReload?.cancel();
+    _directoryReload = Timer(const Duration(milliseconds: 180), () {
+      if (projectId == null) {
+        unawaited(_refreshCachedProjects());
+      } else if (platform != null) {
+        unawaited(run(readLocal));
+      }
+    });
+  }
+
+  Future<void> _refreshCachedProjects() async {
+    List<OmniPoolProject> next;
+    try {
+      next = await pools.projects();
+    } catch (_) {
+      if (mounted && projectId == null) {
+        setState(() => _inventoryReadFailed = true);
+      }
+      return;
+    }
+    if (!mounted || projectId != null) return;
+    setState(() => projects = next);
+    await _loadDirectoryInventory();
+  }
+
+  Future<void> _refreshDirectoryInventory() async {
+    final targets = _activePlatforms.toList();
+    if (targets.isEmpty || _refreshingInventory) return;
+    setState(() {
+      _refreshingInventory = true;
+      _inventoryFailures = {};
+    });
+    final failures = <(String, String), String>{};
+    const concurrency = 3;
+    for (var offset = 0; offset < targets.length; offset += concurrency) {
+      if (!mounted) return;
+      await Future.wait([
+        for (final (item, target) in targets.skip(offset).take(concurrency))
+          () async {
+            try {
+              await pools.refreshInventory(item.connection, target.code);
+            } on AddressPoolException catch (failure) {
+              failures[(item.id, target.code)] = failure.timedOut
+                  ? 'timeout'
+                  : failure.code;
+            } catch (_) {
+              failures[(item.id, target.code)] = 'unknown';
+            }
+          }(),
+      ]);
+    }
+    if (!mounted) return;
+    await _loadDirectoryInventory();
+    if (!mounted) return;
+    setState(() {
+      _refreshingInventory = false;
+      _inventoryFailures = failures;
+    });
   }
 
   void updateProject(OmniPoolProject next) {
@@ -130,6 +257,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     authorized = false;
     platform = value;
     hasSeed = false;
+    automaticBackup = const OmniPoolAutomaticSettings();
     batches = [];
     uploadStep = null;
     uploadFailure = null;
@@ -160,6 +288,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       error = null;
       notice = null;
     });
+    unawaited(_loadDirectoryInventory());
     return true;
   }
 
@@ -188,6 +317,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       final result = await pools.refreshProject(next);
       if (!mounted) return;
       setState(() => updateProject(result));
+      unawaited(_loadDirectoryInventory());
       if (!openDetail || ticket != selection) return;
       if (result.status == OmniPoolProjectStatus.unavailable) {
         setState(() => error = result.failure ?? 'network');
@@ -296,8 +426,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             Text(
               failure.timedOut
                   ? strings.omniPoolRequestTimeout
-                  : _omniSignedErrorText(strings, failure.code) ??
-                        errorText(failure.code),
+                  : errorText(failure.code),
             ),
             if (step.stage == OmniPoolUploadStage.confirmAfterDisconnect &&
                 failure.uploadReceiptUncertain)
@@ -318,16 +447,31 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       batches = [];
       snapshot = {};
       hasSeed = false;
+      automaticBackup = const OmniPoolAutomaticSettings();
+      s3Backup = null;
       return;
     }
     final exists = await pools.hasSeed(c, p);
     final list = await pools.batches(c, p);
     final data = await pools.snapshot(c, p);
+    final batchIds = list.map((b) => b['id'] as String).toSet();
+    final unknown = (data['addresses'] as List? ?? []).whereType<Map>().any(
+      (a) => a['wallet_id'] is String && !batchIds.contains(a['batch_id']),
+    );
+    final walletIds = exists && unknown
+        ? (await pools.seedSummaries(c, p)).map((s) => s.id).toSet()
+        : <String>{};
+    final backup = await pools.maintenance.settings(c, p);
+    final destination = await pools.s3Backups.status(c, p);
     if (!mounted || ticket != selection) return;
     setState(() {
       hasSeed = exists;
+      _walletIds = walletIds;
+      _localBatchIds = batchIds;
       batches = list;
       snapshot = data;
+      automaticBackup = backup;
+      s3Backup = destination;
     });
   }
 
@@ -351,6 +495,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     final saved = await pools.addProject(name.text, next);
     if (!mounted) return;
     updateProject(saved);
+    unawaited(_loadDirectoryInventory());
     setup = false;
     showArchived = saved.archived;
     projectQuery = found ? saved.name : '';
@@ -359,6 +504,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         : found
         ? strings.omniProjectExists
         : null;
+    if (!found && !saved.archived) await _manageConnection(saved);
   });
 
   Future<void> configure(OmniPoolProject next, {bool? archived}) =>
@@ -385,6 +531,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         );
         if (!mounted) return;
         updateProject(updated);
+        unawaited(_loadDirectoryInventory());
         notice = archived == true
             ? strings.omniProjectArchived
             : archived == false
@@ -438,19 +585,23 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   Future<void> backup({required bool restore}) => run(() async {
     final c = connection!, p = platform!;
-    final passphrase = await showDialog<String>(
-      context: context,
-      builder: (_) => _OmniPoolSecretDialog(restore: restore),
-    );
-    if (passphrase == null || !mounted) return;
+    String? sourcePath;
     if (restore) {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['akpool'],
       );
-      final path = result?.files.single.path;
-      if (path == null || !mounted) return;
-      await pools.restore(c, p, File(path), passphrase);
+      sourcePath = result?.files.single.path;
+      if (sourcePath == null || !mounted) return;
+    }
+    final passphrase = await showDialog<String>(
+      context: context,
+      builder: (_) => _OmniPoolSecretDialog(restore: restore),
+    );
+    if (passphrase == null || !mounted) return;
+    if (sourcePath != null) {
+      await pools.restore(c, p, File(sourcePath), passphrase);
+      if (mounted) _reportOperation(strings.omniPoolBackupRestored);
     } else {
       final path = await FilePicker.platform.saveFile(
         fileName:
@@ -465,18 +616,23 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     await readLocal();
   });
 
-  String errorText(String code) => switch (code) {
-    'access' => strings.omniPoolAccessError,
-    'connection' => strings.omniPoolConnectionError,
-    'backup_required' => strings.omniPoolNeedsBackup,
-    'backup' || 'passphrase' => strings.omniPoolBackupError,
-    'seed_export' => strings.omniPoolExportError,
-    'network' => strings.omniPoolNetworkError,
-    'binding' || 'signature' || 'response' => strings.omniPoolVerificationError,
-    'range' || 'input' => strings.omniPoolInputError,
-    'project_name' => strings.omniProjectNameError,
-    _ => strings.omniPoolError,
-  };
+  String errorText(String code) =>
+      _omniRequestErrorText(strings, code) ??
+      switch (code) {
+        'access' => strings.omniPoolAccessError,
+        'connection' => strings.omniPoolConnectionError,
+        'backup_required' => strings.omniPoolNeedsBackup,
+        'backup' || 'passphrase' => strings.omniPoolBackupError,
+        'seed_export' => strings.omniPoolExportError,
+        'network' => strings.omniPoolNetworkError,
+        'timeout' => strings.omniPoolRequestTimeout,
+        'binding' ||
+        'signature' ||
+        'response' => strings.omniPoolVerificationError,
+        'range' || 'input' => strings.omniPoolInputError,
+        'project_name' => strings.omniProjectNameError,
+        _ => strings.omniPoolError,
+      };
 
   Widget connectionForm() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -566,6 +722,224 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     OmniPoolProjectStatus.unavailable => strings.omniProjectUnavailable,
   };
 
+  bool _lowInventory(OmniPoolInventorySummary? summary) =>
+      summary?.chains.values.any((row) => row.available < row.threshold) ??
+      false;
+
+  Widget _directoryDashboard() {
+    final theme = _omniDashboardTheme(context);
+    final targets = _activePlatforms.toList();
+    final summaries = [
+      for (final (item, target) in targets)
+        _directoryInventory[(item.id, target.code)],
+    ];
+    final missing = summaries
+        .where((summary) => summary == null || summary.chains.length < 2)
+        .length;
+    final low = summaries.where(_lowInventory).length;
+
+    Widget stock(String chain, Color accent, IconData icon) {
+      final known = [for (final summary in summaries) ?summary?.chains[chain]];
+      final available = known.isEmpty
+          ? null
+          : known.fold<int>(0, (sum, row) => sum + row.available);
+      final allocated = known.isEmpty
+          ? null
+          : known.fold<int>(0, (sum, row) => sum + row.allocated);
+      return _OmniDashboardMetric(
+        key: ValueKey(('omni-directory-stock', chain)),
+        title: chain.toUpperCase(),
+        value: _dashboardCount(available),
+        label: strings.omniPoolAvailable,
+        secondary: [
+          Text('${strings.omniPoolAllocated} ${_dashboardCount(allocated)}'),
+          Text(
+            '${known.length}/${targets.length} ${strings.omniDirectoryCovered}',
+          ),
+        ],
+        icon: icon,
+        accent: accent,
+      );
+    }
+
+    final cards = [
+      _OmniDashboardMetric(
+        title: strings.omniDirectoryScope,
+        value: _dashboardCount(targets.length),
+        label: strings.omniDirectoryPlatforms,
+        secondary: [
+          Text(
+            '${strings.omniDirectoryConnections} ${_dashboardCount(projects.where((item) => !item.archived).length)}',
+          ),
+        ],
+        icon: Icons.dns_outlined,
+        accent: theme.primary,
+      ),
+      stock(
+        'bsc',
+        theme.isDark ? theme.warning : const Color(0xFFA46708),
+        Icons.grid_view_rounded,
+      ),
+      stock(
+        'tron',
+        theme.isDark ? theme.danger : const Color(0xFFB44055),
+        Icons.hub_outlined,
+      ),
+      _OmniDashboardMetric(
+        title: strings.omniDashboardLowStock,
+        value: _dashboardCount(
+          summaries.every((s) => s == null || s.chains.isEmpty) ? null : low,
+        ),
+        label: strings.omniDirectoryPlatforms,
+        secondary: [
+          Text('${strings.omniDirectoryNotSynced} ${_dashboardCount(missing)}'),
+        ],
+        icon: Icons.warning_amber_rounded,
+        accent: low > 0 ? theme.danger : theme.muted,
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            Text(
+              strings.omniDirectoryInventoryTitle,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('omni-refresh-inventory'),
+              onPressed: busy || _refreshingInventory || targets.isEmpty
+                  ? null
+                  : _refreshDirectoryInventory,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(
+                _refreshingInventory
+                    ? strings.msgSyncing
+                    : strings.omniDirectoryRefresh,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const spacing = 10.0;
+            final columns = constraints.maxWidth >= 740
+                ? 4
+                : constraints.maxWidth >= 345
+                ? 2
+                : 1;
+            final width =
+                (constraints.maxWidth - (columns - 1) * spacing) / columns;
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final card in cards) SizedBox(width: width, child: card),
+              ],
+            );
+          },
+        ),
+        if (_inventoryReadFailed || _inventoryFailures.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            _inventoryReadFailed
+                ? strings.omniDirectoryCacheFailed
+                : strings.omniDirectoryRefreshFailed,
+            style: TextStyle(color: theme.danger),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _directoryPlatformTile(OmniPoolProject item, OmniPoolPlatform target) {
+    final theme = _omniDashboardTheme(context);
+    final id = (item.id, target.code);
+    final summary = _directoryInventory[id];
+    final checked = dateLabel(summary?.checkedAt);
+    final low = _lowInventory(summary);
+    final stats = [
+      for (final chain in ['bsc', 'tron'])
+        Text(
+          '${chain.toUpperCase()}  ${_dashboardCount(summary?.chains[chain]?.available)}',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: switch (summary?.chains[chain]) {
+              final row? when row.available < row.threshold => theme.danger,
+              _ => theme.text,
+            },
+          ),
+        ),
+    ];
+    return ListTile(
+      key: ValueKey(('omni-platform-entry', item.id, target.code)),
+      leading: const Icon(Icons.inventory_2_outlined),
+      title: item.archived
+          ? Text(target.name)
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth >= 500 &&
+                    MediaQuery.textScalerOf(context).scale(1) <= 1.25) {
+                  return Row(
+                    children: [
+                      Expanded(child: Text(target.name)),
+                      for (final stat in stats)
+                        SizedBox(
+                          width: 112,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: stat,
+                          ),
+                        ),
+                    ],
+                  );
+                }
+                return Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [Text(target.name), ...stats],
+                );
+              },
+            ),
+      subtitle: Wrap(
+        spacing: 10,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (target.name != target.code) Text(target.code),
+          if (!item.archived) ...[
+            Text(
+              checked == null
+                  ? strings.omniDashboardNotSynced
+                  : strings.omniProjectInventoryTime(checked),
+            ),
+            if (low)
+              _OmniDashboardBadge(strings.omniDashboardLowStock, theme.danger),
+            if (_inventoryFailures[id] case final code?)
+              Tooltip(
+                message: errorText(code),
+                child: _OmniDashboardBadge(
+                  strings.omniDirectoryPlatformFailed,
+                  theme.danger,
+                ),
+              ),
+          ],
+        ],
+      ),
+      trailing: item.archived ? null : const Icon(Icons.chevron_right),
+      onTap: busy || item.archived ? null : () => openPlatform(item, target),
+    );
+  }
+
   Widget projectList() {
     final theme = Theme.of(context);
     final visible = projects.where((p) => p.archived == showArchived);
@@ -589,53 +963,76 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
               group.$2.isNotEmpty,
         );
 
+    final actions = Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        FilledButton.icon(
+          key: const ValueKey('omni-add-project'),
+          onPressed: busy || device == null ? null : addConnection,
+          icon: const Icon(Icons.add),
+          label: Text(strings.omniProjectAdd),
+        ),
+        if (projects.any((p) => p.archived))
+          TextButton(
+            onPressed: busy
+                ? null
+                : () => setState(() {
+                    showArchived = !showArchived;
+                    notice = null;
+                  }),
+            child: Text(
+              showArchived
+                  ? strings.omniProjectActive
+                  : strings.omniProjectArchiveList,
+            ),
+          ),
+        if (device == null && !busy)
+          OutlinedButton(
+            onPressed: () => run(load),
+            child: Text(strings.omniPoolRetry),
+          ),
+      ],
+    );
+    final search = TextFormField(
+      key: ValueKey(('omni-project-search', showArchived)),
+      initialValue: projectQuery,
+      onChanged: (value) => setState(() => projectQuery = value),
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: strings.omniProjectSearch,
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FilledButton.icon(
-              key: const ValueKey('omni-add-project'),
-              onPressed: busy || device == null ? null : addConnection,
-              icon: const Icon(Icons.add),
-              label: Text(strings.omniProjectAdd),
-            ),
-            if (projects.any((p) => p.archived))
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () => setState(() {
-                        showArchived = !showArchived;
-                        notice = null;
-                      }),
-                child: Text(
-                  showArchived
-                      ? strings.omniProjectActive
-                      : strings.omniProjectArchiveList,
-                ),
-              ),
-            if (device == null && !busy)
-              OutlinedButton(
-                onPressed: () => run(load),
-                child: Text(strings.omniPoolRetry),
-              ),
-          ],
-        ),
-        if (projects.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          TextFormField(
-            key: ValueKey(('omni-project-search', showArchived)),
-            initialValue: projectQuery,
-            onChanged: (value) => setState(() => projectQuery = value),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: strings.omniProjectSearch,
-            ),
-          ),
+        if (!showArchived && projects.isNotEmpty) ...[
+          _directoryDashboard(),
+          const SizedBox(height: 18),
         ],
+        if (projects.isEmpty)
+          actions
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 680 &&
+                  MediaQuery.textScalerOf(context).scale(1) <= 1.25) {
+                return Row(
+                  children: [
+                    Expanded(child: search),
+                    const SizedBox(width: 12),
+                    actions,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [actions, const SizedBox(height: 10), search],
+              );
+            },
+          ),
         const SizedBox(height: 16),
         if (groups.isEmpty && !busy)
           Text(
@@ -659,6 +1056,8 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                         strings.msgSyncing
                       else
                         statusLabel(item),
+                      if (item.status == OmniPoolProjectStatus.unavailable)
+                        ?_omniRequestErrorText(strings, item.failure),
                       if (dateLabel(item.checkedAt) case final time?)
                         strings.omniProjectCheckTime(time),
                       if (item.status == OmniPoolProjectStatus.unavailable)
@@ -702,6 +1101,56 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                     ],
                   ),
                 ),
+                if (!item.archived)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      0,
+                      16,
+                      10,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Wrap(
+                        spacing: 14,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            key: ValueKey(('omni-connection-manage', item.id)),
+                            onPressed: busy
+                                ? null
+                                : () => _manageConnection(item),
+                            icon: const Icon(Icons.tune, size: 17),
+                            label: Text(strings.omniConnectionManagement),
+                          ),
+                          if (_backupReports[item.id] case final report?) ...[
+                            Text(
+                              '${strings.omniConnectionVerified} ${report.verified} · ${strings.omniConnectionPending} ${report.pending}',
+                            ),
+                            if (report.issues.isNotEmpty ||
+                                report.directoryIssues.isNotEmpty)
+                              Text(
+                                [
+                                  ...report.directoryIssues.values.toSet().map(
+                                    errorText,
+                                  ),
+                                  ...report.issues.keys,
+                                ].join(' · '),
+                                style: TextStyle(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                          ],
+                          if (_backupReportFailures.contains(item.id))
+                            Text(
+                              errorText('storage'),
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (item.platforms.isEmpty && !item.archived)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -726,30 +1175,29 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   ),
                 for (final target in platforms) ...[
                   const Divider(height: 1),
-                  ListTile(
-                    key: ValueKey((
-                      'omni-platform-entry',
-                      item.id,
-                      target.code,
-                    )),
-                    leading: const Icon(Icons.inventory_2_outlined),
-                    title: Text(target.name),
-                    subtitle: target.name == target.code
-                        ? null
-                        : Text(target.code),
-                    trailing: item.archived
-                        ? null
-                        : const Icon(Icons.chevron_right),
-                    onTap: busy || item.archived
-                        ? null
-                        : () => openPlatform(item, target),
-                  ),
+                  _directoryPlatformTile(item, target),
                 ],
               ],
             ),
           ),
       ],
     );
+  }
+
+  void _openBackupActions() {
+    final ticket = selection;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => section = _OmniPlatformSection.operations);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          selection != ticket ||
+          section != _OmniPlatformSection.operations) {
+        return;
+      }
+      if (_backupActionsAnchor.currentContext case final target?) {
+        unawaited(Scrollable.ensureVisible(target));
+      }
+    });
   }
 
   Widget _platformSectionSelector(double gutter) {
@@ -845,12 +1293,27 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     int needsBackup,
   ) {
     final theme = _omniDashboardTheme(context);
+    final stored = OmniPoolInventorySummary.fromRows(
+      snapshot['inventory'],
+      snapshot['inventory_checked_at'] ??
+          snapshot['health_checked_at'] ??
+          snapshot['synced_at'],
+    );
+    final overview = _directoryInventory[(c.service, p)];
+    final overviewTime = overview?.checkedAt;
+    final storedTime = stored.checkedAt;
+    final inventory =
+        overview != null &&
+            overviewTime != null &&
+            (storedTime == null || overviewTime.isAfter(storedTime))
+        ? overview
+        : stored;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _platformOverviewToolbar(c, p),
+        _platformOverviewToolbar(c, p, inventory.checkedAt),
         const SizedBox(height: 14),
-        _overview(pending, needsBackup),
+        _overview(inventory.chains, pending, needsBackup),
         const SizedBox(height: 12),
         WalletCard(
           theme: theme,
@@ -893,10 +1356,14 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     );
   }
 
-  Widget _platformOverviewToolbar(OmniPoolConnection c, String p) {
+  Widget _platformOverviewToolbar(
+    OmniPoolConnection c,
+    String p,
+    DateTime? checkedAt,
+  ) {
     final theme = _omniDashboardTheme(context);
     final text = Theme.of(context).textTheme;
-    final synced = dateLabel(snapshot['synced_at']);
+    final synced = dateLabel(checkedAt);
     final details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -926,13 +1393,20 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
               : strings.omniProjectInventoryTime(synced),
           style: text.bodySmall,
         ),
+        if (automaticBackup.enabled)
+          if (s3Backup case final backup?)
+            Text(_omniS3StatusLabel(strings, backup), style: text.bodySmall),
         ListenableBuilder(
           listenable: pools.maintenance,
           builder: (context, _) {
             final health = pools.maintenance.status(c, p);
             final checkedAt = health.checkedAt;
             if (checkedAt == null) return const SizedBox.shrink();
-            final status = _omniMaintenanceLabel(strings, health.code);
+            final status = _omniMaintenanceLabel(
+              strings,
+              health.code,
+              errorCode: health.errorCode,
+            );
             final when = DateFormat.yMd(
               strings.localeName,
             ).add_Hm().format(checkedAt.toLocal());
@@ -995,14 +1469,15 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   Color _inventoryGreen(WalletTheme theme) =>
       theme.isDark ? theme.success : const Color(0xFF067857);
 
-  Widget _overview(int pending, int needsBackup) {
+  Widget _overview(
+    Map<String, OmniPoolChainInventory> inventory,
+    int pending,
+    int needsBackup,
+  ) {
     final theme = _omniDashboardTheme(context);
-    final inventory = (snapshot['inventory'] as List?)?.cast<Map>() ?? [];
     Widget chainMetric(String name) {
-      final item = inventory.where((row) => row['chain'] == name).firstOrNull;
-      final low =
-          item != null &&
-          (item['available'] as int) < (item['threshold'] as int);
+      final item = inventory[name];
+      final low = item != null && item.available < item.threshold;
       final selected = !showBatches && chain == name;
       final accent = name == 'bsc'
           ? (theme.isDark ? theme.warning : const Color(0xFFA46708))
@@ -1010,14 +1485,14 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       return _OmniDashboardMetric(
         key: ValueKey(('omni-chain-metric', name)),
         title: name.toUpperCase(),
-        value: _dashboardCount(item?['available']),
+        value: _dashboardCount(item?.available),
         label: strings.omniPoolAvailable,
         secondary: [
           Text(
-            "${strings.omniPoolAllocated} ${_dashboardCount(item?['allocated'])}",
+            "${strings.omniPoolAllocated} ${_dashboardCount(item?.allocated)}",
           ),
           Text(
-            "${strings.omniPoolThreshold} ${_dashboardCount(item?['threshold'])}",
+            "${strings.omniPoolThreshold} ${_dashboardCount(item?.threshold)}",
           ),
         ],
         icon: name == 'bsc' ? Icons.grid_view_rounded : Icons.hub_outlined,
@@ -1087,11 +1562,36 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   ) {
     final cards = [
       if (authorized && hasSeed) _generationActions(c, p),
-      if (authorized || hasSeed) _backupActions(),
+      if (authorized || hasSeed)
+        KeyedSubtree(key: _backupActionsAnchor, child: _backupActions()),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            OutlinedButton.icon(
+              onPressed: busy ? null : () => _manageConnection(project!),
+              icon: const Icon(Icons.tune, size: 18),
+              label: Text(
+                '${project!.name} · ${strings.omniConnectionManagement}',
+              ),
+            ),
+            TextButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => run(() async {
+                      await pools.maintenance.checkNow(force: true);
+                      await readLocal();
+                    }),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(strings.omniAutoCheck),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         if (cards.isNotEmpty) ...[
           LayoutBuilder(
             builder: (context, constraints) {
@@ -1117,15 +1617,6 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             if (uploadStep != null) uploadStatus(),
           ]),
         ],
-        const SizedBox(height: 12),
-        _OmniPoolMaintenanceCard(
-          key: ValueKey(('omni-maintenance', c.service, p)),
-          pools: pools,
-          connection: c,
-          platform: p,
-          hasSeed: hasSeed,
-          onRefresh: readLocal,
-        ),
       ],
     );
   }
@@ -1201,13 +1692,35 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   Widget _backupActions() =>
       _operationCard(strings.omniDashboardBackupActions, [
+        if (automaticBackup.backupFile case final filename?) ...[
+          SelectableText(
+            '${automaticBackup.directory}${Platform.pathSeparator}$filename',
+          ),
+          if (automaticBackup.backedUpAt case final time?)
+            Text(
+              strings.omniAutoLastBackup(
+                DateFormat.yMd(
+                  strings.localeName,
+                ).add_Hm().format(time.toLocal()),
+              ),
+            ),
+          const SizedBox(height: 8),
+        ],
+        if (s3Backup case final backup?) ...[
+          Text(_omniS3StatusLabel(strings, backup)),
+          const SizedBox(height: 8),
+        ],
         _operationButtons(
           hasSeed
               ? [
                   OutlinedButton.icon(
                     onPressed: busy ? null : () => backup(restore: false),
                     icon: const Icon(Icons.lock_outline, size: 17),
-                    label: Text(strings.omniPoolBackup),
+                    label: Text(
+                      automaticBackup.enabled
+                          ? strings.omniPoolBackupCopy
+                          : strings.omniPoolBackup,
+                    ),
                   ),
                   OutlinedButton.icon(
                     onPressed: busy ? null : exportPlatformMnemonic,
@@ -1216,6 +1729,11 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   ),
                 ]
               : [
+                  FilledButton.icon(
+                    onPressed: busy ? null : () => backup(restore: true),
+                    icon: const Icon(Icons.settings_backup_restore, size: 17),
+                    label: Text(strings.omniPoolRestore),
+                  ),
                   FilledButton(
                     onPressed: busy ? null : () => initialize(create: true),
                     child: Text(strings.omniPoolCreate),
@@ -1224,11 +1742,13 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                     onPressed: busy ? null : () => initialize(create: false),
                     child: Text(strings.msgImportRecoveryPhrase),
                   ),
-                  OutlinedButton(
-                    onPressed: busy ? null : () => backup(restore: true),
-                    child: Text(strings.omniPoolRestore),
-                  ),
                 ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          hasSeed
+              ? strings.omniPoolRestoreHelp
+              : strings.omniPoolChooseBackupHelp,
         ),
       ]);
 
@@ -1297,6 +1817,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   _OmniBatchState _batchState(Map<String, Object?> item) {
     if (item['uploaded'] == 1) return _OmniBatchState.uploaded;
     if (item['automatic_abandoned'] == true) return _OmniBatchState.abandoned;
+    if (item['automatic_refill'] == true) return _OmniBatchState.automatic;
     if (item['backed_up'] == 1) return _OmniBatchState.ready;
     return _OmniBatchState.needsBackup;
   }
@@ -1305,6 +1826,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     _OmniBatchState.all => strings.omniAllRows,
     _OmniBatchState.needsBackup => strings.omniDashboardNeedsBackup,
     _OmniBatchState.ready => strings.omniPoolReady,
+    _OmniBatchState.automatic => strings.omniAutoPending,
     _OmniBatchState.uploaded => strings.omniPoolUploaded,
     _OmniBatchState.abandoned => strings.omniAutoAbandoned,
   };
@@ -1350,6 +1872,16 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                     batchFilter = state!;
                     batchPage = 0;
                   }),
+                ),
+              ),
+            if (!uploading && (hasSeed || authorized))
+              OutlinedButton.icon(
+                onPressed: _openBackupActions,
+                icon: const Icon(Icons.lock_outline, size: 17),
+                label: Text(
+                  hasSeed
+                      ? strings.omniDashboardGoToBackup
+                      : strings.omniPoolRestore,
                 ),
               ),
           ],
@@ -1841,6 +2373,14 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     ],
   );
 
+  bool _missingMnemonic(Map row) {
+    if (_localBatchIds.contains(row['batch_id'])) return false;
+    final id = row['wallet_id'];
+    return id is String && id.isNotEmpty
+        ? !_walletIds.contains(id)
+        : !_localBatchIds.contains(row['batch_id']);
+  }
+
   Widget _addressDirectoryRow(
     Map row, {
     required bool detailed,
@@ -1860,6 +2400,19 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         _ => theme.isDark ? theme.muted : const Color(0xFF5E6A83),
       },
     );
+    final status = _missingMnemonic(row)
+        ? Wrap(
+            spacing: 4,
+            runSpacing: 2,
+            children: [
+              badge,
+              Text(
+                strings.omniConnectionMissingSeed,
+                style: TextStyle(color: theme.warning, fontSize: 11),
+              ),
+            ],
+          )
+        : badge;
     final copy = IconButton(
       tooltip: strings.omniDashboardCopyAddress,
       visualDensity: VisualDensity.compact,
@@ -1873,7 +2426,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           ? _addressCells(
               _tableValue(address, mono: true),
               _tableValue(network),
-              badge,
+              status,
               _tableValue(owner),
               showBatchColumn
                   ? _tableValue(
@@ -1902,7 +2455,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(network),
-                      badge,
+                      status,
                       if (owner != '—') Text(owner),
                     ],
                   ),
@@ -1942,6 +2495,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             Text(
               "${(row['chain'] as String).toUpperCase()} · ${_addressStateLabel(row['state'])}",
             ),
+            if (_missingMnemonic(row)) Text(strings.omniConnectionMissingSeed),
             if (owner != '—') SelectableText(owner),
             if (batch != null && batch.isNotEmpty)
               SelectableText(strings.omniPoolBatchId(batch)),
@@ -1994,6 +2548,14 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                     ),
                   ),
                 ),
+                if (!setup && project == null && projects.isEmpty) ...[
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : _openS3BackupCenter,
+                    icon: const Icon(Icons.backup_outlined, size: 18),
+                    label: Text(strings.omniS3Center),
+                  ),
+                ],
               ],
             ),
           ),
@@ -2019,6 +2581,31 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _manageConnection(OmniPoolProject item) async {
+    await showWalletPanel<void>(
+      context: context,
+      width: 640,
+      builder: (_) =>
+          _OmniConnectionManagementPanel(pools: pools, project: item),
+    );
+    if (!mounted) return;
+    await readLocal();
+    await _loadDirectoryInventory();
+  }
+
+  Future<void> _openS3BackupCenter() async {
+    await showWalletPanel<void>(
+      context: context,
+      width: 640,
+      builder: (_) => _OmniPoolS3Center(
+        pools: pools,
+        projects: projects,
+        selected: (projectId, platform),
+      ),
+    );
+    if (mounted) await run(readLocal);
   }
 }
 
@@ -2166,9 +2753,10 @@ class _OmniPoolExportDialogState extends State<_OmniPoolExportDialog> {
 }
 
 class _OmniPoolSecretDialog extends StatefulWidget {
-  const _OmniPoolSecretDialog({this.mnemonic, this.restore});
+  const _OmniPoolSecretDialog({this.mnemonic, this.restore, this.title});
   final String? mnemonic;
   final bool? restore;
+  final String? title;
 
   @override
   State<_OmniPoolSecretDialog> createState() => _OmniPoolSecretDialogState();
@@ -2200,11 +2788,12 @@ class _OmniPoolSecretDialogState extends State<_OmniPoolSecretDialog> {
               confirmation.text.trim().toLowerCase() == words[17];
     return AlertDialog(
       title: Text(
-        password
-            ? (saving ? s.omniPoolBackup : s.omniPoolRestore)
-            : words == null
-            ? s.msgImportRecoveryPhrase
-            : s.omniPoolCreate,
+        widget.title ??
+            (password
+                ? (saving ? s.omniPoolBackup : s.omniPoolRestore)
+                : words == null
+                ? s.msgImportRecoveryPhrase
+                : s.omniPoolCreate),
       ),
       content: SizedBox(
         width: 460,

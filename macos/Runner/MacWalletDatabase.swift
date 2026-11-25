@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import CryptoKit
 import FlutterMacOS
 import LocalAuthentication
 import Security
@@ -18,6 +19,7 @@ final class MacWalletDatabase {
     private var statements: [String: OpaquePointer] = [:]
     private var backupAccesses: [String: URL] = [:]
     private var managementCounts: [String: (revision: Int, count: Int)] = [:]
+    private var backupDirectoryAccess: [String: URL] = [:]
     #if DEBUG
     var failNextCommit = false
     #endif
@@ -123,9 +125,13 @@ final class MacWalletDatabase {
         }
     }
 
-    deinit { close() }
+    deinit {
+        close()
+    }
 
     private func close() {
+        for url in backupDirectoryAccess.values { url.stopAccessingSecurityScopedResource() }
+        backupDirectoryAccess.removeAll()
         for url in backupAccesses.values { url.stopAccessingSecurityScopedResource() }
         backupAccesses.removeAll()
 
@@ -197,6 +203,12 @@ final class MacWalletDatabase {
                     try execute("UPDATE wallet_groups SET next_account_index = (SELECT coalesce(max(account_index), 0) + 1 FROM accounts WHERE group_id = wallet_groups.id)")
                 }
                 for sql in Self.poolLogSchema { try execute(sql) }
+                try execute("""
+                    CREATE TABLE IF NOT EXISTS pool_inventory (
+                        service TEXT NOT NULL, platform TEXT NOT NULL, inventory TEXT NOT NULL,
+                        checked_at TEXT NOT NULL, PRIMARY KEY(service, platform)
+                    )
+                    """)
                 try execute("UPDATE pool_sync_runs SET outcome='interrupted' WHERE outcome='started'")
                 for sql in Self.fundsSchema { try execute(sql) }
                 try execute("PRAGMA user_version = 7")
@@ -488,8 +500,29 @@ final class MacWalletDatabase {
                   try batch.int("first_index"), try batch.string("payload"), backedUp ? 1 : 0])
     }
 
+    private func savePoolInventory(_ scope: [String], _ inventory: String, _ checkedAt: String) throws {
+        try execute("""
+            INSERT INTO pool_inventory(service,platform,inventory,checked_at) VALUES (?,?,?,?)
+            ON CONFLICT(service,platform) DO UPDATE SET
+                inventory=excluded.inventory, checked_at=excluded.checked_at
+            WHERE julianday(excluded.checked_at) >= julianday(pool_inventory.checked_at)
+            """, scope + [inventory, checkedAt])
+    }
+
     private func poolCall(_ method: String, _ args: [String: Any]) throws -> Any? {
         switch method {
+        case "pool.s3StagingDirectory":
+            let staging = directory.appendingPathComponent("S3BackupStaging", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            return staging.path
+        case "pool.defaultBackupDirectory":
+            let name = SHA256.hash(data: Data(try args.string("service").utf8))
+                .prefix(12).map { String(format: "%02x", $0) }.joined()
+            let folder = directory.deletingLastPathComponent()
+                .appendingPathComponent("OmniVault Backups", isDirectory: true)
+                .appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder.path
         case "pool.beginBackupAccess":
             let url: URL
             if let value = args["bookmark"] as? String, !value.isEmpty {
@@ -506,19 +539,46 @@ final class MacWalletDatabase {
             do {
                 var isDirectory: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw WalletDatabaseError("backup_directory") }
-                let probe = url.appendingPathComponent(".asterkeel-access-" + UUID().uuidString)
-                try Data().write(to: probe, options: .withoutOverwriting)
-                try FileManager.default.removeItem(at: probe)
-                let bookmark = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+                if args["readOnly"] as? Bool != true {
+                    let probe = url.appendingPathComponent(".asterkeel-access-" + UUID().uuidString)
+                    try Data().write(to: probe, options: .withoutOverwriting)
+                    try FileManager.default.removeItem(at: probe)
+                }
                 let token = UUID().uuidString
+                var result: [String: Any] = ["token": token, "path": url.path]
+                if args["managed"] as? Bool != true {
+                    result["bookmark"] = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString()
+                }
                 if scoped { backupAccesses[token] = url }
-                return ["token": token, "path": url.path, "bookmark": bookmark.base64EncodedString()]
+                return result
             } catch {
                 if scoped { url.stopAccessingSecurityScopedResource() }
                 throw WalletDatabaseError("backup_directory")
             }
         case "pool.endBackupAccess":
             if let url = backupAccesses.removeValue(forKey: try args.string("token")) { url.stopAccessingSecurityScopedResource() }
+            return nil
+        case "pool.backupBookmark":
+            let url = URL(fileURLWithPath: try args.string("path"), isDirectory: true)
+            guard let bookmark = try? url.bookmarkData(options: .withSecurityScope) else { return nil }
+            return FlutterStandardTypedData(bytes: bookmark)
+        case "pool.openBackupDirectory":
+            guard let bookmark = args["bookmark"] as? FlutterStandardTypedData else { return nil }
+            var stale = false
+            guard let url = try? URL(
+                resolvingBookmarkData: bookmark.data, options: [.withSecurityScope, .withoutUI],
+                relativeTo: nil, bookmarkDataIsStale: &stale
+            ), url.startAccessingSecurityScopedResource() else { return nil }
+            let token = UUID().uuidString
+            backupDirectoryAccess[token] = url
+            var access: [String: Any] = ["path": url.path, "token": token]
+            if stale, let refreshed = try? url.bookmarkData(options: .withSecurityScope) {
+                access["bookmark"] = FlutterStandardTypedData(bytes: refreshed)
+            }
+            return access
+        case "pool.closeBackupDirectory":
+            backupDirectoryAccess.removeValue(forKey: try args.string("token"))?
+                .stopAccessingSecurityScopedResource()
             return nil
         case "pool.device":
             let key = try poolDeviceKey()
@@ -552,6 +612,23 @@ final class MacWalletDatabase {
                 UNION SELECT platform FROM pool_snapshots WHERE service = ?
                 ORDER BY platform
                 """, [service, service]).map { try $0.string("platform") }
+        case "pool.inventoryOverview":
+            return try query("""
+                WITH scopes AS (
+                    SELECT json_extract(value, '$.service') AS service,
+                           json_extract(value, '$.platform') AS platform
+                    FROM json_each(?)
+                )
+                SELECT t.service,t.platform,
+                       coalesce(i.inventory,json_extract(s.payload,'$.inventory')) AS inventory,
+                       coalesce(i.checked_at,json_extract(s.payload,'$.inventory_checked_at'),
+                                json_extract(s.payload,'$.health_checked_at'),
+                                json_extract(s.payload,'$.synced_at')) AS checked_at
+                FROM scopes t
+                LEFT JOIN pool_inventory i ON i.service=t.service AND i.platform=t.platform
+                LEFT JOIN pool_snapshots s ON s.service=t.service AND s.platform=t.platform
+                WHERE i.inventory IS NOT NULL OR json_valid(s.payload)
+                """, [try args.string("scopes")])
         default:
             break
         }
@@ -564,6 +641,14 @@ final class MacWalletDatabase {
             return try query("SELECT id,mnemonic,bsc_next,tron_next FROM pool_seeds WHERE service=? AND platform=? AND active=1", scope).first
         case "pool.hasSeed":
             return try !query("SELECT 1 FROM pool_seeds WHERE service=? AND platform=? AND active=1", scope).isEmpty
+        case "pool.backupRevision":
+            // Seeds and batches in a platform are append-only. A new batch and
+            // its derivation cursor commit in the same SQLite transaction.
+            return try query("""
+                SELECT (SELECT count(*) FROM pool_seeds WHERE service=? AND platform=?) || '/' ||
+                    count(b.id) || '/' || coalesce(max(b.rowid),0) AS revision
+                FROM pool_batches b JOIN pool_seeds s ON s.id=b.seed WHERE s.service=? AND s.platform=?
+                """, scope + scope).first?["revision"]
         case "pool.seedSummaries":
             return try query("""
                 SELECT id,active,bsc_next,tron_next FROM pool_seeds
@@ -622,6 +707,12 @@ final class MacWalletDatabase {
                         (SELECT id FROM pool_seeds WHERE service=? AND platform=?)
                         """, [try item.string("id"), service, platform])
                 }
+                if method == "pool.markUploaded", args["sync_addresses"] as? Bool == true {
+                    try execute("""
+                        UPDATE pool_snapshots SET payload=json_set(payload,'$.address_sync_pending',json('true'))
+                        WHERE service=? AND platform=?
+                        """, scope)
+                }
             }
         case "pool.restore":
             try transaction {
@@ -635,11 +726,24 @@ final class MacWalletDatabase {
             }
         case "pool.snapshot":
             return try query("SELECT payload FROM pool_snapshots WHERE service=? AND platform=?", scope).first?["payload"]
+        case "pool.needsAddressSync":
+            return try !query("""
+                SELECT 1 FROM pool_snapshots WHERE service=? AND platform=?
+                AND json_extract(payload,'$.address_sync_pending')=1
+                """, scope).isEmpty
         case "pool.saveSnapshot":
-            try execute("""
-                INSERT INTO pool_snapshots(service,platform,payload) VALUES (?,?,?)
-                ON CONFLICT(service,platform) DO UPDATE SET payload=excluded.payload
-                """, scope + [try args.string("payload")])
+            try transaction {
+                try execute("""
+                    INSERT INTO pool_snapshots(service,platform,payload) VALUES (?,?,?)
+                    ON CONFLICT(service,platform) DO UPDATE SET payload=excluded.payload
+                    """, scope + [try args.string("payload")])
+                if let inventory = args["inventory"] as? String,
+                   let checkedAt = args["checked_at"] as? String {
+                    try savePoolInventory(scope, inventory, checkedAt)
+                }
+            }
+        case "pool.saveInventory":
+            try savePoolInventory(scope, args.string("inventory"), args.string("checked_at"))
         case "pool.logStart":
             var id = 0
             try transaction {

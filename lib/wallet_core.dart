@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:math' show Random, max;
+import 'dart:math' show Random, max, min;
 import 'dart:typed_data';
 
 import 'message_codes.dart';
@@ -10,10 +10,13 @@ import 'quotes.dart';
 export 'message_codes.dart';
 
 import 'package:bip32/bip32.dart';
+import 'package:aws_common/aws_common.dart' as aws;
+import 'package:aws_signature_v4/aws_signature_v4.dart' as sigv4;
 import 'package:bip39/bip39.dart' as bip39;
 import 'package:bs58check/bs58check.dart' as base58;
 import 'package:crypto/crypto.dart' as hashes;
-import 'package:flutter/foundation.dart' show listEquals, ChangeNotifier;
+import 'package:flutter/foundation.dart'
+    show listEquals, mapEquals, ChangeNotifier;
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -29,6 +32,7 @@ import 'package:web3dart/web3dart.dart';
 import 'package:web3dart/crypto.dart' show bytesToHex, keccak256;
 import 'package:web3dart/crypto.dart' as ec;
 import 'package:web3dart/json_rpc.dart' show RPCError;
+import 'package:xml/xml.dart' as xml;
 
 part 'wallet_book.dart';
 part 'legacy_mnemonic.dart';
@@ -37,6 +41,8 @@ part 'wallet_management.dart';
 part 'omnivault_import.dart';
 part 'platform_address_pool.dart';
 part 'platform_address_pool_maintenance.dart';
+part 'platform_address_pool_connection.dart';
+part 'platform_address_pool_s3.dart';
 part 'tron.dart';
 part 'tokens.dart';
 part 'transfers.dart';

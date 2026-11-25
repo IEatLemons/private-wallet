@@ -3521,6 +3521,66 @@ abstract class AppLocalizations {
   /// **'OmniVault reported a duplicate request ID or unavailable replay protection.'**
   String get omniPoolReplayError;
 
+  /// No description provided for @omniWireDeviceAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault returned HTTP 401. Check device registration, the device public key and this Mac’s clock.'**
+  String get omniWireDeviceAuth;
+
+  /// No description provided for @omniWireEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'The requested wallet device endpoint is unavailable. Check the HTTPS address and server version.'**
+  String get omniWireEndpoint;
+
+  /// No description provided for @omniWireRedirect.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault returned a redirect. Use the final HTTPS server address.'**
+  String get omniWireRedirect;
+
+  /// No description provided for @omniWireUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault or its gateway is temporarily unavailable.'**
+  String get omniWireUnavailable;
+
+  /// No description provided for @omniWireRefillExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The refill lease has expired.'**
+  String get omniWireRefillExpired;
+
+  /// No description provided for @omniWireRefillChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The refill is no longer needed under the current inventory or policy.'**
+  String get omniWireRefillChanged;
+
+  /// No description provided for @omniWireRefillMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault no longer has this refill job.'**
+  String get omniWireRefillMissing;
+
+  /// No description provided for @omniWireRefillMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The batch chain or address count does not match the refill job.'**
+  String get omniWireRefillMismatch;
+
+  /// No description provided for @omniAutoPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic refill pending'**
+  String get omniAutoPending;
+
+  /// No description provided for @omniAutoManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Check now to resume this automatic refill batch.'**
+  String get omniAutoManaged;
+
   /// No description provided for @omniPoolReceiptUnconfirmed.
   ///
   /// In en, this message translates to:
@@ -3599,11 +3659,35 @@ abstract class AppLocalizations {
   /// **'Save local encrypted backup'**
   String get omniPoolBackup;
 
+  /// No description provided for @omniPoolBackupCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a separate backup'**
+  String get omniPoolBackupCopy;
+
   /// No description provided for @omniPoolRestore.
   ///
   /// In en, this message translates to:
-  /// **'Restore encrypted backup'**
+  /// **'Restore from backup file'**
   String get omniPoolRestore;
+
+  /// No description provided for @omniPoolBackupRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform recovery phrases and address batches restored.'**
+  String get omniPoolBackupRestored;
+
+  /// No description provided for @omniPoolRestoreHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'To recover this platform, open the same OmniVault connection and platform in a wallet with no local platform wallet, then choose Restore from backup file.'**
+  String get omniPoolRestoreHelp;
+
+  /// No description provided for @omniPoolChooseBackupHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the platform’s .akpool file and enter the password used to create the backup.'**
+  String get omniPoolChooseBackupHelp;
 
   /// No description provided for @omniPoolPassphrase.
   ///
@@ -3809,6 +3893,66 @@ abstract class AppLocalizations {
   /// **'Inventory not synced yet'**
   String get omniDashboardNotSynced;
 
+  /// No description provided for @omniDirectoryInventoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory overview'**
+  String get omniDirectoryInventoryTitle;
+
+  /// No description provided for @omniDirectoryRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh inventory'**
+  String get omniDirectoryRefresh;
+
+  /// No description provided for @omniDirectoryConnections.
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get omniDirectoryConnections;
+
+  /// No description provided for @omniDirectoryScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Connections and platforms'**
+  String get omniDirectoryScope;
+
+  /// No description provided for @omniDirectoryPlatforms.
+  ///
+  /// In en, this message translates to:
+  /// **'Platforms'**
+  String get omniDirectoryPlatforms;
+
+  /// No description provided for @omniDirectoryCovered.
+  ///
+  /// In en, this message translates to:
+  /// **'reporting'**
+  String get omniDirectoryCovered;
+
+  /// No description provided for @omniDirectoryNotSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting sync'**
+  String get omniDirectoryNotSynced;
+
+  /// No description provided for @omniDirectoryCacheFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the saved inventory.'**
+  String get omniDirectoryCacheFailed;
+
+  /// No description provided for @omniDirectoryRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some platforms could not refresh. Their last verified inventory is shown when available.'**
+  String get omniDirectoryRefreshFailed;
+
+  /// No description provided for @omniDirectoryPlatformFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh failed'**
+  String get omniDirectoryPlatformFailed;
+
   /// No description provided for @omniDashboardAuthorized.
   ///
   /// In en, this message translates to:
@@ -3862,6 +4006,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Backup and recovery phrases'**
   String get omniDashboardBackupActions;
+
+  /// No description provided for @omniDashboardGoToBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to backup'**
+  String get omniDashboardGoToBackup;
 
   /// No description provided for @omniDashboardSyncActions.
   ///
@@ -4406,8 +4556,50 @@ abstract class AppLocalizations {
   /// No description provided for @omniAutoDescription.
   ///
   /// In en, this message translates to:
-  /// **'Check server policies on a schedule. When enabled, generate locally, verify an encrypted backup, then upload public addresses. Checks continue while the app is running.'**
+  /// **'While the wallet is running, OmniVault policies determine when addresses are generated. The wallet verifies the local encrypted backup before uploading public addresses.'**
   String get omniAutoDescription;
+
+  /// No description provided for @omniAutoUpdateBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Update backup'**
+  String get omniAutoUpdateBackup;
+
+  /// No description provided for @omniAutoLastBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Last verified backup {time}'**
+  String omniAutoLastBackup(String time);
+
+  /// No description provided for @omniAutoReselectDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Reselect backup folder'**
+  String get omniAutoReselectDirectory;
+
+  /// No description provided for @omniAutoDirectoryUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The automatic backup folder is unavailable. Select it again to resume.'**
+  String get omniAutoDirectoryUnavailable;
+
+  /// No description provided for @omniAutoSeedCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Generated the platform recovery phrase on this device.'**
+  String get omniAutoSeedCreated;
+
+  /// No description provided for @omniAutoBackupVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup written and verified.'**
+  String get omniAutoBackupVerified;
+
+  /// No description provided for @omniAutoSyncPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Address refresh will retry automatically.'**
+  String get omniAutoSyncPending;
 
   /// No description provided for @omniAutoKeychain.
   ///
@@ -4444,6 +4636,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Health/refill check failed. Review the sync logs and backup folder.'**
   String get omniAutoFailed;
+
+  /// No description provided for @omniAutoMonitoringOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This OmniVault server supports health monitoring only. Update the server to enable automatic refill.'**
+  String get omniAutoMonitoringOnly;
+
+  /// No description provided for @omniAutoPoliciesDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic refill policies are disabled on the server for both chains.'**
+  String get omniAutoPoliciesDisabled;
+
+  /// No description provided for @omniAutoHealthScope.
+  ///
+  /// In en, this message translates to:
+  /// **'The health response belongs to another platform.'**
+  String get omniAutoHealthScope;
+
+  /// No description provided for @omniAutoHealthInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned invalid inventory counts.'**
+  String get omniAutoHealthInventory;
+
+  /// No description provided for @omniAutoHealthCapability.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned invalid refill capability or lease information.'**
+  String get omniAutoHealthCapability;
+
+  /// No description provided for @omniAutoHealthPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned an invalid chain refill policy.'**
+  String get omniAutoHealthPolicy;
+
+  /// No description provided for @omniAutoHealthHeartbeat.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned an invalid health acknowledgement.'**
+  String get omniAutoHealthHeartbeat;
+
+  /// No description provided for @omniAutoChainPolicyDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'The server\'s refill policy for this chain is disabled.'**
+  String get omniAutoChainPolicyDisabled;
+
+  /// No description provided for @omniAutoChainNotRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic refill is disabled or this platform does not require this chain.'**
+  String get omniAutoChainNotRequired;
+
+  /// No description provided for @omniAutoLeaseBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another device holds the refill lease.'**
+  String get omniAutoLeaseBusy;
+
+  /// No description provided for @omniAutoWalletNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'The server considers the wallet unavailable for refill.'**
+  String get omniAutoWalletNotReady;
+
+  /// No description provided for @omniAutoStockHealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'Available inventory meets the refill threshold.'**
+  String get omniAutoStockHealthy;
+
+  /// No description provided for @omniAutoTargetReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory reached the refill target.'**
+  String get omniAutoTargetReached;
 
   /// No description provided for @omniAutoLastCheck.
   ///
@@ -4487,11 +4757,425 @@ abstract class AppLocalizations {
   /// **'{key, select, title {Fund supervision} funds {Funds} policies {Sweep policies} tasks {Sweep tasks} resources {Fees and resources} refresh {Refresh sources} scan {Scan balances} selectPage {Select page} selectAll {Select filtered results} clear {Clear selection} classify {Classify and reserve} preview {Preview sweep} project {Project} platform {Platform} purpose {Address purpose} chain {Chain} asset {Asset} all {All} search {Search address, name, ownership} unknown {Not queried} stale {Stale or failed query} signable {Local signing available} watchOnly {Monitoring only} conflict {Conflicting ownership} empty {No records} save {Save} cancel {Cancel} close {Close} add {Add} edit {Edit} enabled {Enabled} disabled {Disabled} name {Name} priority {Priority (higher wins)} recipient {Sweep destination} minimum {Minimum amount} retain {Retained amount} maximum {Per-transfer cap (0 for no cap)} feeCap {Operation cost cap (native coin)} topUpCap {Top-up cap per address (native coin)} dailyCap {Daily top-up and rental cap (native coin)} delegationCap {Delegated stake cap (TRX)} feeAccount {Fee wallet} resourceAccount {Resource wallet} provider {Rental provider} resourceOrder {Resource preference} any {Any} frozen {Frozen, outgoing transfers blocked} reserved {Reserved amount} updateReserve {Update reserves for selected assets} newProject {New local project} monitor {Enable scanning while app is running} interval {Scan interval (seconds, minimum 30)} monitorNote {Monitoring stops when the app exits. Balance changes are not a full transaction ledger.} release {Release order and exceptional addresses for this batch} releaseReason {Release reason} confirm {Confirm and execute} skipped {Skipped reason} amount {Amount} fee {Estimated fee cap} continue {Continue remaining steps} pause {Pause subsequent steps} cancelTask {Cancel unstarted steps} hash {Transaction hash} providerConfig {HTTP/JSON configuration} apiKey {API key (blank keeps existing)} providerNote {Configure quote, create and query mappings. Keys stay in local secure storage. Special signing protocols require a dedicated adapter.} resourceNote {Resource wallets need an existing Stake 2.0 stake. Reclamation is tracked as a separate step.} previewNote {Approval covers top-ups, resources, sweeps and reclamation. Steps pause if approved caps are exceeded.} noSteps {No executable steps. Review the skipped reasons.} saved {Saved} error {Operation failed. Check configuration or RPC and retry.} purpose_unclassified {Unclassified} purpose_wallet {Personal wallet} purpose_userDeposit {User deposit} purpose_orderDeposit {Order deposit} purpose_treasury {Treasury} purpose_fee {Fee wallet} purpose_resource {Resource wallet} state_preview {Preview} state_approved {Approved} state_ready {Ready} state_running {Running} state_waiting {Waiting for confirmation} state_paused {Paused} state_signed {Signed} state_pending {Pending confirmation} state_uncertain {Outcome uncertain} state_confirmed {Confirmed} state_completed {Completed} state_failed {Failed} state_cancelled {Cancelled} kind_transfer {Sweep transfer} kind_topup {Fee top-up} kind_delegate {Delegate resources} kind_reclaim {Reclaim resources} kind_rentOrder {Create rental order} kind_rentalPayment {Pay rental order} kind_rentWait {Wait for resources} unclassified {Set project, platform and purpose first} binding_conflict {Resolve ownership first} policy_conflict {Matching policies have equal priority} no_policy {No enabled matching policy} cannot_sign {No local signing key available} key_mismatch {Key does not match address} release_required {Manual release and reason required} below_minimum {Available amount is below threshold} source_busy {Address has a pending transaction or batch} invalid_sponsor {Fee or resource wallet is unavailable} sponsor_insufficient {Sponsor balance is insufficient} resource_insufficient {Insufficient resources} resource_unavailable {Resource parameters unavailable} fee_wallet_required {Configure a fee wallet} fee_cap {Cost cap exceeded} topup_cap {Top-up cap exceeded} daily_cap {Daily spending cap exceeded} fee_changed {Fee exceeds approved cap} balance_changed {Balance or reserves changed} binding_changed {Ownership, freeze or source changed} policy_changed {Policy changed. Create a new preview} preview_expired {Preview expired. Create it again} provider_unconfigured {Rental provider is not configured} provider_unavailable {Rental API unavailable; verify the outcome} provider_response {Invalid rental response} provider_quote {Quote or payment address validation failed} provider_order_uncertain {Order uncertain. Verify the original order} provider_order_changed {Order price or payment address changed} quote_expired {Rental quote expired} resource_not_received {Resources not yet available on chain} delegation_changed {Delegation changed} receipt_mismatch {On-chain transfer does not match the plan; review required} self_transfer {Destination equals source} project_required {Project name is required} invalid_policy {Check policy amounts and configuration} invalid_provider {Check provider configuration and mappings} daily_cap_required {Set a daily spending cap} activation_required {Activate the TRON account first} invalid_interval {Interval must be 30–86400 seconds} query_failed {Balance or fee query failed} operation_failed {Operation failed. Check RPC and task} source_missing {Source account no longer exists} busy {Another operation is in progress} batch_state {This task cannot execute in its current state} journal_corrupt {Task journal is incomplete. Preserve data and investigate} key_header_only {API key must be configured in request headers} provider_template {Unsupported API template parameter} invalid_resource {Invalid resource type or stake amount} unsupported_chain {This release supports BSC and TRON} estimatedFee {Estimated consumption} actualFee {Confirmed fee} totalFee {Total cost cap} tronBudgetNote {TRON Energy limits include delegated resources and possible TRX burn. Cost caps cover the worst case if resources become unavailable.} singleTransfer {Single transfer} rebroadcast {Rebroadcast original transaction} order_own_rental_burn {Own resources → rental → TRX} order_rental_own_burn {Rental → own resources → TRX} order_own_burn {Own resources → TRX} order_rental_burn {Rental → TRX} order_own_rental {Own resources → rental} order_own {Use own resources} order_rental {Use rented resources} order_burn {Use TRX} order_ {Do not acquire resources} rentalOrderId {Provider order ID} rentalRequestId {Rental request ID} resolveRental {Resolve rental order} knownOrder {Use a verified order ID} verifiedFailure {Verified that the order failed} resolveRentalNote {Record the provider result and a reason. This updates the task only. Continue the task separately to query the order or stop its dependent steps.} manual_reason_required {Record the reason for the manual decision} manual_failed {Order marked failed after manual verification} other {—}}'**
   String fundsText(String key);
 
-  /// No description provided for @omniAutoReselectDirectory.
+  /// No description provided for @omniS3Center.
   ///
   /// In en, this message translates to:
-  /// **'Reselect backup folder'**
-  String get omniAutoReselectDirectory;
+  /// **'Backup Center'**
+  String get omniS3Center;
+
+  /// No description provided for @omniS3Destination.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 backup destination'**
+  String get omniS3Destination;
+
+  /// No description provided for @omniS3SetupHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an existing bucket. On this Mac, enter the loopback IP and S3 port. Other hosts require HTTPS.'**
+  String get omniS3SetupHelp;
+
+  /// No description provided for @omniS3Endpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 endpoint'**
+  String get omniS3Endpoint;
+
+  /// No description provided for @omniS3Bucket.
+  ///
+  /// In en, this message translates to:
+  /// **'Bucket'**
+  String get omniS3Bucket;
+
+  /// No description provided for @omniS3Prefix.
+  ///
+  /// In en, this message translates to:
+  /// **'Object prefix'**
+  String get omniS3Prefix;
+
+  /// No description provided for @omniS3Region.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing region'**
+  String get omniS3Region;
+
+  /// No description provided for @omniS3AccessKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Access key ID'**
+  String get omniS3AccessKey;
+
+  /// No description provided for @omniS3SecretKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret access key'**
+  String get omniS3SecretKey;
+
+  /// No description provided for @omniS3RecoveryKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup recovery key'**
+  String get omniS3RecoveryKey;
+
+  /// No description provided for @omniS3SaveKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this recovery key outside this Mac. You will need it to restore S3 backups.'**
+  String get omniS3SaveKey;
+
+  /// No description provided for @omniS3KeySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'I saved the recovery key'**
+  String get omniS3KeySaved;
+
+  /// No description provided for @omniS3Connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and save connection'**
+  String get omniS3Connect;
+
+  /// No description provided for @omniS3CreateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Create recovery key and enable backup'**
+  String get omniS3CreateKey;
+
+  /// No description provided for @omniS3RestoreOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect for recovery only'**
+  String get omniS3RestoreOnly;
+
+  /// No description provided for @omniS3Configure.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit S3 connection'**
+  String get omniS3Configure;
+
+  /// No description provided for @omniS3Connected.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 connection verified'**
+  String get omniS3Connected;
+
+  /// No description provided for @omniS3Local.
+  ///
+  /// In en, this message translates to:
+  /// **'Local S3 on this Mac'**
+  String get omniS3Local;
+
+  /// No description provided for @omniS3Remote.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 over HTTPS'**
+  String get omniS3Remote;
+
+  /// No description provided for @omniS3Automatic.
+  ///
+  /// In en, this message translates to:
+  /// **'With S3 connected, automatic replenishment verifies both the local backup file and its additional S3 copy before uploading public addresses.'**
+  String get omniS3Automatic;
+
+  /// No description provided for @omniS3Verified.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 backup read back and verified'**
+  String get omniS3Verified;
+
+  /// No description provided for @omniS3Pending.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 backup awaiting verification'**
+  String get omniS3Pending;
+
+  /// No description provided for @omniS3Restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore platform from S3'**
+  String get omniS3Restore;
+
+  /// No description provided for @omniS3Platform.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform'**
+  String get omniS3Platform;
+
+  /// No description provided for @omniS3NoPlatforms.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to OmniVault to load the platform list.'**
+  String get omniS3NoPlatforms;
+
+  /// No description provided for @omniS3ExistingWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'This platform already has a local wallet. Choose an empty platform to restore.'**
+  String get omniS3ExistingWallet;
+
+  /// No description provided for @omniS3FindVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Find backup versions'**
+  String get omniS3FindVersions;
+
+  /// No description provided for @omniS3NoVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'No completed backup was found for this platform.'**
+  String get omniS3NoVersions;
+
+  /// No description provided for @omniS3Restored.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform restored. Review the restored batches and enable automatic replenishment when ready.'**
+  String get omniS3Restored;
+
+  /// No description provided for @omniS3SettingsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the S3 connection settings. Use HTTPS or a loopback IP for local HTTP.'**
+  String get omniS3SettingsError;
+
+  /// No description provided for @omniS3AccessError.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 denied access. Check the credentials and bucket permissions.'**
+  String get omniS3AccessError;
+
+  /// No description provided for @omniS3Unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 did not respond successfully. Check the endpoint and retry.'**
+  String get omniS3Unavailable;
+
+  /// No description provided for @omniS3Invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 backup verification failed. Check the backup or try an earlier version.'**
+  String get omniS3Invalid;
+
+  /// No description provided for @omniS3RecoveryError.
+  ///
+  /// In en, this message translates to:
+  /// **'No backup matches this recovery key and platform. Only empty platforms can be restored.'**
+  String get omniS3RecoveryError;
+
+  /// No description provided for @omniS3Timeout.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 did not respond in time. The backup is still pending.'**
+  String get omniS3Timeout;
+
+  /// No description provided for @omniS3Started.
+  ///
+  /// In en, this message translates to:
+  /// **'Started S3 snapshot verification'**
+  String get omniS3Started;
+
+  /// No description provided for @omniS3CiphertextVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'S3 ciphertext verified. Checking the completion marker.'**
+  String get omniS3CiphertextVerified;
+
+  /// No description provided for @omniAutoSetLocalBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up local backup'**
+  String get omniAutoSetLocalBackup;
+
+  /// No description provided for @omniAutoLocalBackupRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a password and a writable local backup folder before enabling automatic replenishment.'**
+  String get omniAutoLocalBackupRequired;
+
+  /// No description provided for @omniAutoPausedForLocalBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic replenishment paused pending local backup setup'**
+  String get omniAutoPausedForLocalBackup;
+
+  /// No description provided for @omniConnectionHistoryAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Select the original folder again to allow backup of its old files.'**
+  String get omniConnectionHistoryAccess;
+
+  /// No description provided for @omniConnectionUseKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an existing recovery key'**
+  String get omniConnectionUseKey;
+
+  /// No description provided for @omniConnectionManagement.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup and automation'**
+  String get omniConnectionManagement;
+
+  /// No description provided for @omniConnectionScopeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to every current and future platform on this connection.'**
+  String get omniConnectionScopeHint;
+
+  /// No description provided for @omniConnectionSaveEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and enable automation'**
+  String get omniConnectionSaveEnable;
+
+  /// No description provided for @omniConnectionSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save backup settings'**
+  String get omniConnectionSave;
+
+  /// No description provided for @omniConnectionPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause automation'**
+  String get omniConnectionPause;
+
+  /// No description provided for @omniConnectionDefaultFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Use default folder'**
+  String get omniConnectionDefaultFolder;
+
+  /// No description provided for @omniConnectionLocalFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Local encrypted backups'**
+  String get omniConnectionLocalFolder;
+
+  /// No description provided for @omniConnectionS3Optional.
+  ///
+  /// In en, this message translates to:
+  /// **'Add S3 backup (optional)'**
+  String get omniConnectionS3Optional;
+
+  /// No description provided for @omniConnectionLocalPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a backup password once to restore these files on another device.'**
+  String get omniConnectionLocalPassword;
+
+  /// No description provided for @omniConnectionUsesS3Key.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your saved S3 recovery key to restore these local files.'**
+  String get omniConnectionUsesS3Key;
+
+  /// No description provided for @omniConnectionVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Backed up'**
+  String get omniConnectionVerified;
+
+  /// No description provided for @omniConnectionPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending backup'**
+  String get omniConnectionPending;
+
+  /// No description provided for @omniConnectionHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up existing data'**
+  String get omniConnectionHistory;
+
+  /// No description provided for @omniConnectionHistoryFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an old backup folder'**
+  String get omniConnectionHistoryFolder;
+
+  /// No description provided for @omniConnectionHistoryPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock old files with their original backup password.'**
+  String get omniConnectionHistoryPassword;
+
+  /// No description provided for @omniConnectionHistoryConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Multiple backup histories exist. Select the one to restore.'**
+  String get omniConnectionHistoryConflict;
+
+  /// No description provided for @omniConnectionUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock existing S3 backups'**
+  String get omniConnectionUnlock;
+
+  /// No description provided for @omniConnectionNeedsKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the original S3 recovery key for this connection.'**
+  String get omniConnectionNeedsKey;
+
+  /// No description provided for @omniConnectionReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable writes to S3 to use it for automatic backup.'**
+  String get omniConnectionReadOnly;
+
+  /// No description provided for @omniConnectionMissingSeed.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching local mnemonic'**
+  String get omniConnectionMissingSeed;
+
+  /// No description provided for @omniConnectionRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored verified wallet history'**
+  String get omniConnectionRestored;
+
+  /// No description provided for @omniConnectionManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Automation enabled'**
+  String get omniConnectionManaged;
+
+  /// No description provided for @omniConnectionManualRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore a specific backup'**
+  String get omniConnectionManualRecovery;
+
+  /// No description provided for @omniConnectionArchiveDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup folder checked'**
+  String get omniConnectionArchiveDone;
+
+  /// No description provided for @omniConnectionRecoveryReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup keys verified'**
+  String get omniConnectionRecoveryReady;
+
+  /// No description provided for @omniConnectionS3Backfill.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing wallet history is copied automatically after S3 connects.'**
+  String get omniConnectionS3Backfill;
+
+  /// No description provided for @omniConnectionBackupSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Old backup files'**
+  String get omniConnectionBackupSource;
+
+  /// No description provided for @omniConnectionActiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified backups protect each batch before public addresses are uploaded.'**
+  String get omniConnectionActiveHint;
 }
 
 class _AppLocalizationsDelegate

@@ -321,10 +321,11 @@ final class RunnerTests: XCTestCase {
 
     func testPlatformPoolsUseIndependentIndicesAndPersistentDeviceKey() throws {
         let token = UUID().uuidString
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("asterkeel-pools-" + token)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("asterkeel-pools-" + token)
+        let directory = root.appendingPathComponent("Wallet")
         let service = "com.example.stoneWallet.wallet-database.test." + token
         defer {
-            try? FileManager.default.removeItem(at: directory)
+            try? FileManager.default.removeItem(at: root)
             for account in ["wallet-database-v1", "omni-pool-device-rsa"] {
                 SecItemDelete([
                     kSecClass as String: kSecClassGenericPassword,
@@ -338,16 +339,42 @@ final class RunnerTests: XCTestCase {
         let scope: [String: Any] = ["service": "https://example.test", "platform": "shop"]
         let sibling: [String: Any] = ["service": "https://example.test", "platform": "other"]
         var database: MacWalletDatabase? = MacWalletDatabase(directory: directory, keychainService: service)
+        let folder = try XCTUnwrap(database!.call("pool.defaultBackupDirectory", scope) as? String)
+        XCTAssertEqual(try database!.call("pool.defaultBackupDirectory", sibling) as? String, folder)
+        XCTAssertNotEqual(try database!.call("pool.defaultBackupDirectory", ["service":"different"]) as? String, folder)
+        let access = try XCTUnwrap(database!.call("pool.beginBackupAccess", ["managed":true, "directory":folder]) as? [String: Any])
+        XCTAssertNil(access["bookmark"])
+        _ = try database!.call("pool.endBackupAccess", access)
+        XCTAssertEqual(try database!.call("pool.backupRevision", scope) as? String, "0/0/0")
         let create: [String: Any] = [
             "id": "seed", "mnemonic": mnemonic, "identity": "synthetic-identity",
             "bsc_next": 0, "tron_next": 0,
         ]
         _ = try database!.call("pool.create", scope.merging(create) { _, b in b })
+        XCTAssertEqual(try database!.call("pool.backupRevision", scope) as? String, "1/0/0")
         XCTAssertThrowsError(try database!.call("pool.create", sibling.merging(create) { _, b in b }))
         XCTAssertEqual(try database!.call("pool.hasSeed", sibling) as? Bool, false)
         _ = try database!.call("pool.saveSnapshot", sibling.merging([
-            "payload": "{}",
+            "payload": #"{"inventory":[{"chain":"bsc","available":3,"allocated":7,"threshold":5}],"addresses":[],"synced_at":"2026-11-18T12:00:00Z"}"#,
         ]) { _, other in other })
+        let requestedScopes = ["scopes": #"[{"service":"https://example.test","platform":"other"},{"service":"https://different.test","platform":"other"}]"#]
+        let legacyOverview = try XCTUnwrap(database!.call("pool.inventoryOverview", requestedScopes) as? [[String: Any]])
+        XCTAssertEqual(legacyOverview.count, 1)
+        XCTAssertEqual(legacyOverview.first?["checked_at"] as? String, "2026-11-18T12:00:00Z")
+        XCTAssertTrue((legacyOverview.first?["inventory"] as? String)?.contains(#""available":3"#) == true)
+        XCTAssertNil(legacyOverview.first?["payload"])
+        for (count, time) in [(11, "2026-11-19T12:00:00Z"), (4, "2026-11-19T11:00:00Z")] {
+            _ = try database!.call("pool.saveInventory", sibling.merging([
+                "inventory": "[{\"chain\":\"bsc\",\"available\":\(count)}]",
+                "checked_at": time,
+            ]) { _, new in new })
+        }
+        let refreshedOverview = try XCTUnwrap(database!.call("pool.inventoryOverview", requestedScopes) as? [[String: Any]])
+        XCTAssertEqual(refreshedOverview.count, 1)
+        XCTAssertEqual(refreshedOverview.first?["checked_at"] as? String, "2026-11-19T12:00:00Z")
+        XCTAssertTrue((refreshedOverview.first?["inventory"] as? String)?.contains(#""available":11"#) == true)
+        let originalSnapshot = try database!.call("pool.snapshot", sibling) as? String
+        XCTAssertTrue(originalSnapshot?.contains(#""available":3"#) == true)
         XCTAssertEqual(try database!.call("pool.localPlatforms", [
             "service": "https://example.test",
         ]) as? [String], ["other", "shop"])
@@ -359,7 +386,15 @@ final class RunnerTests: XCTestCase {
             "count": 2, "payload": #"{"addresses":[{"address":"fixture-1"},{"address":"fixture-2"}]}"#,
         ]) { _, b in b }
         _ = try database!.call("pool.generate", batch)
+        XCTAssertTrue((try database!.call("pool.backupRevision", scope) as? String)?.hasPrefix("1/1/") == true)
+        XCTAssertEqual(try database!.call("pool.backupRevision", sibling) as? String, "0/0/0")
         XCTAssertThrowsError(try database!.call("pool.generate", batch))
+        let currentSnapshot = scope.merging(["payload": #"{"inventory":[],"addresses":[]}"#]) { _, new in new }
+        _ = try database!.call("pool.saveSnapshot", currentSnapshot)
+        _ = try database!.call("pool.markUploaded", scope.merging([
+            "ids": [["id": "batch"]], "sync_addresses": true,
+        ]) { _, new in new })
+        XCTAssertEqual(try database!.call("pool.needsAddressSync", sibling) as? Bool, false)
         let collision = batch.merging(["first_index": 2]) { _, b in b }
         XCTAssertThrowsError(try database!.call("pool.generate", collision))
         let active = try XCTUnwrap(database!.call("pool.active", scope) as? [String: Any])
@@ -413,8 +448,12 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(reopened.data, publicKey.data)
         let list = try XCTUnwrap(database!.call("pool.list", scope) as? [[String: Any]])
         XCTAssertEqual(list.first?["backed_up"] as? Int, 0)
+        XCTAssertEqual(list.first?["uploaded"] as? Int, 1)
         XCTAssertEqual(list.first?["address_count"] as? Int, 2)
         XCTAssertEqual(list.count, 1)
+        XCTAssertEqual(try database!.call("pool.needsAddressSync", scope) as? Bool, true)
+        _ = try database!.call("pool.saveSnapshot", currentSnapshot)
+        XCTAssertEqual(try database!.call("pool.needsAddressSync", scope) as? Bool, false)
         let history = try XCTUnwrap(database!.call("pool.logRuns", scope.merging([
             "before": Int.max,
         ]) { _, new in new }) as? [[String: Any]])
