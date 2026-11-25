@@ -62,6 +62,14 @@ OmniPoolConnection _connection([String url = _uri]) {
 
 const _poolChannel = MethodChannel('asterkeel/wallet_database');
 
+MockClient _legacyPoolServer(
+  Future<http.Response> Function(http.Request) handler,
+) => MockClient(
+  (request) async => request.url.path == '/internal/v1/device/capabilities'
+      ? http.Response('', 404)
+      : handler(request),
+);
+
 http.Response _platformReply(
   List<String> codes, {
   int status = 200,
@@ -103,6 +111,362 @@ void main() {
     matching: find.text(label),
   );
 
+  http.Response deviceReply(Map<String, Object?> data, [int status = 200]) =>
+      http.Response.bytes(
+        utf8.encode(jsonEncode(data)),
+        status,
+        headers: {'x-vault-signature': 'Cg=='},
+      );
+
+  test(
+    'signed device grants separate business access from address generation and enforce platform scope',
+    () async {
+      _mockPoolNative((_) => null);
+      final c = _connection(), store = MapSecretStore({});
+      var grantEnabled = true, crossPlatform = false, unsigned = false;
+      final paths = <String>[];
+      final pools = OmniAddressPools(
+        WalletVault(store: store, useMacWalletDatabase: true),
+        clientFactory: () => MockClient((request) async {
+          final path = request.url.path;
+          paths.add(path);
+          expect(request.headers['x-vault-signature'], isNotEmpty);
+          expect(request.followRedirects, isFalse);
+          expect(request.method, 'GET');
+          if (path == '/internal/v1/device/capabilities') {
+            if (unsigned) return http.Response('{"platforms":[]}', 403);
+            return deviceReply({
+              'platforms': [
+                {
+                  'code': 'pool',
+                  'name': 'Pool',
+                  'permissions': ['address_pool'],
+                },
+                if (grantEnabled)
+                  {
+                    'code': 'ops',
+                    'name': 'Operations',
+                    'permissions': [
+                      'platform.read',
+                      'deposits.read',
+                      'callbacks.read',
+                      'future.read',
+                    ],
+                  },
+              ],
+            });
+          }
+          if (path == '/internal/v1/device/platforms') {
+            return deviceReply({
+              'platforms': [
+                {
+                  'code': 'ops',
+                  'name': 'Operations',
+                  'enabled': true,
+                  'business_paused': false,
+                  'address_mode': 'legacy_hd',
+                },
+              ],
+            });
+          }
+          expect(request.url.queryParameters['platform'], 'ops');
+          if (!grantEnabled) {
+            return deviceReply({'error': 'platform access denied'}, 403);
+          }
+          if (path == '/internal/v1/device/callback-logs') {
+            expect(request.url.queryParameters, {
+              'platform': 'ops',
+              'page': '1',
+              'limit': '20',
+              'tx_hash': 'tx+id',
+            });
+            return deviceReply({
+              'page': 1,
+              'limit': 20,
+              'total': 1,
+              'list': [
+                {
+                  'platform': 'ops',
+                  'id': 7,
+                  'event_type': 'deposit',
+                  'ref_type': 'deposit',
+                  'ref_id': 'tx+id',
+                  'push_status': 'failed',
+                  'http_status': 500,
+                  'created_at': '2026-11-25T16:00:00Z',
+                  'request_body': 'private',
+                },
+              ],
+            });
+          }
+          expect(path, '/internal/v1/device/deposits');
+          expect(request.url.queryParameters, {
+            'platform': 'ops',
+            'page': '2',
+            'limit': '20',
+            'tx_hash': 'tx+id',
+            'chain': 'bsc',
+            'status': 'confirming',
+            'address': 'destination',
+          });
+          return deviceReply({
+            'page': 2,
+            'limit': 20,
+            'total': 21,
+            'list': [
+              {
+                'platform': crossPlatform ? 'pool' : 'ops',
+                'tx_hash': 'tx+id',
+                'chain': 'bsc',
+                'amount': '20.00',
+                'address': 'destination',
+                'status': 'confirming',
+                'confirmations': 4,
+                'callback_status': 'pending',
+                'created_at': '2026-11-25T16:00:00Z',
+                'unexpected_secret': 'private',
+              },
+            ],
+          });
+        }),
+      );
+      final project = await pools.addProject('Device', c);
+      expect(project.platforms.map((p) => p.code), ['pool']);
+      final grant = (await pools.projects()).single.businessPlatforms.single;
+      expect(grant.code, 'ops');
+      expect(grant.has(OmniDevicePermission.retry), false);
+      expect(
+        (await pools.devicePlatformInfo(c, grant)).addressMode,
+        'legacy_hd',
+      );
+      Future<OmniDevicePage> deposits() => pools.deviceRecords(
+        c,
+        grant,
+        OmniDevicePermission.deposits,
+        page: 2,
+        txHash: 'tx+id',
+        chain: 'bsc',
+        status: 'confirming',
+        address: 'destination',
+      );
+      final list = await deposits();
+      expect(list.total, 21);
+      expect(list.rows.single['amount'], '20.00');
+      expect(list.rows.single, isNot(contains('unexpected_secret')));
+      expect(
+        (await pools.deviceRecords(
+          c,
+          grant,
+          OmniDevicePermission.callbacks,
+          txHash: 'tx+id',
+        )).rows.single,
+        isNot(contains('request_body')),
+      );
+      crossPlatform = true;
+      await expectLater(
+        deposits(),
+        throwsA(
+          isA<AddressPoolException>().having((e) => e.code, 'code', 'response'),
+        ),
+      );
+      final before = paths.length;
+      await expectLater(
+        pools.retryDeviceCallback(c, grant, 'tx'),
+        throwsA(
+          isA<AddressPoolException>().having((e) => e.code, 'code', 'access'),
+        ),
+      );
+      expect(paths.length, before);
+      grantEnabled = false;
+      await expectLater(
+        deposits(),
+        throwsA(
+          isA<AddressPoolException>().having((e) => e.code, 'code', 'access'),
+        ),
+      );
+      unsigned = true;
+      final failed = await pools.refreshProject(project);
+      expect(failed.status, OmniPoolProjectStatus.unavailable);
+      expect(failed.businessPlatforms.single.code, 'ops');
+      unsigned = false;
+      expect((await pools.refreshProject(project)).businessPlatforms, isEmpty);
+      expect(paths, isNot(contains('/internal/v2/vault/platforms')));
+    },
+  );
+
+  test(
+    'callback replay keeps its persisted key across loss, restart and concurrent delivery',
+    () async {
+      _mockPoolNative((_) => null);
+      final c = _connection(), store = MapSecretStore({});
+      const grant = OmniDeviceGrant('shop', 'Shop', {
+        OmniDevicePermission.retry,
+      });
+      var response = 'disconnect', sends = 0;
+      final keys = <String>{}, requestIds = <String>{};
+      OmniAddressPools reopen() => OmniAddressPools(
+        WalletVault(store: store, useMacWalletDatabase: true),
+        clientFactory: () => MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/internal/v1/device/callback-retries');
+          expect(request.followRedirects, isFalse);
+          final body = jsonDecode(request.body) as Map;
+          expect(
+            body.keys,
+            unorderedEquals(['platform', 'tx_hash', 'idempotency_key']),
+          );
+          expect(body['platform'], 'shop');
+          expect(body['tx_hash'], 'tx');
+          final key = body['idempotency_key'] as String;
+          expect(
+            store.values.values.any(
+              (v) => v.contains(key) && v.contains('"tx_hash":"tx"'),
+            ),
+            true,
+          );
+          requestIds.add(request.headers['x-vault-request']!);
+          keys.add(key);
+          sends++;
+          if (response == 'disconnect') {
+            throw TimeoutException('after delivery');
+          }
+          return deviceReply({
+            'state': response,
+            'idempotency_key': key,
+            if (response != 'unknown')
+              'http_status': response == 'failed' ? 500 : 200,
+          });
+        }),
+      );
+      await expectLater(
+        reopen().retryDeviceCallback(c, grant, 'tx'),
+        throwsA(isA<AddressPoolException>()),
+      );
+      expect(sends, 1);
+      final restored = reopen();
+      final original = (await restored.callbackAttempt(c, 'shop', 'tx'))!;
+      expect(original.state, OmniCallbackState.pending);
+      response = 'unknown';
+      expect(
+        (await restored.retryDeviceCallback(
+          c,
+          grant,
+          'tx',
+          repeatFailedKey: original.key,
+        )).state,
+        OmniCallbackState.unknown,
+      );
+      response = 'failed';
+      await Future.wait([
+        restored.retryDeviceCallback(c, grant, 'tx'),
+        restored.retryDeviceCallback(c, grant, 'tx'),
+      ]);
+      expect(keys, {original.key});
+      expect(requestIds, hasLength(sends));
+      final before = sends;
+      expect(
+        (await restored.retryDeviceCallback(c, grant, 'tx')).state,
+        OmniCallbackState.failed,
+      );
+      expect(sends, before);
+      response = 'success';
+      final fresh = await restored.retryDeviceCallback(
+        c,
+        grant,
+        'tx',
+        repeatFailedKey: original.key,
+      );
+      expect(fresh.state, OmniCallbackState.success);
+      expect(keys, hasLength(2));
+      expect((await reopen().callbackAttempt(c, 'shop', 'tx'))!.key, fresh.key);
+      expect(await restored.callbackAttempt(c, 'other', 'tx'), isNull);
+      expect(
+        await restored.callbackAttempt(
+          _connection('https://other.example'),
+          'shop',
+          'tx',
+        ),
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'business-only platform opens authorized operations and picks up upstream grant changes',
+    (tester) async {
+      _mockPoolNative(
+        (call) => switch (call.method) {
+          'needsMigration' => false,
+          'summary' => {'groups_count': 0, 'accounts_count': 0},
+          'pool.localPlatforms' => [],
+          _ => null,
+        },
+      );
+      final c = _connection(), grants = ['deposits.read'];
+      final requests = <String>[];
+      final vault = WalletVault(
+        store: MapSecretStore({}),
+        useMacWalletDatabase: true,
+      );
+      final pools = OmniAddressPools(
+        vault,
+        clientFactory: () => MockClient((req) async {
+          requests.add('${req.method} ${req.url.path}');
+          if (req.url.path.endsWith('/capabilities')) {
+            return deviceReply({
+              'platforms': [
+                {'code': 'support', 'name': '客服平台', 'permissions': grants},
+              ],
+            });
+          }
+          expect(req.method, 'GET');
+          expect(req.url.path, '/internal/v1/device/deposits');
+          expect(req.url.queryParameters['platform'], 'support');
+          return deviceReply({'page': 1, 'limit': 20, 'total': 0, 'list': []});
+        }),
+      );
+      final p = await pools.addProject('Upstream', c);
+      expect(p.status, OmniPoolProjectStatus.connected);
+      expect(p.platforms, isEmpty);
+      await start(tester, vault, RpcFixture(), omniAddressPools: pools);
+      pools.maintenance.stop();
+      await tap(tester, find.text('OmniVault 地址库'));
+      await tap(tester, find.text('客服平台'));
+      expect(find.text('入账记录'), findsOneWidget);
+      expect(find.text('没有符合条件的记录'), findsOneWidget);
+      expect(find.text('重试回调'), findsNothing);
+      grants
+        ..clear()
+        ..add('callbacks.retry');
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('重试回调'), findsWidgets);
+      expect(find.text('入账记录'), findsNothing);
+      expect(find.text('没有符合条件的记录'), findsNothing);
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == '交易哈希',
+        ),
+        'tx',
+      );
+      await tap(tester, find.widgetWithText(OutlinedButton, '重试回调'));
+      expect(find.byType(AlertDialog), findsOneWidget);
+      grants.clear();
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      await tap(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, '重试回调'),
+        ),
+      );
+      expect(find.text('重试回调'), findsNothing);
+      expect(requests.where((r) => r.startsWith('POST')), isEmpty);
+      await tap(tester, find.byTooltip('关闭').last);
+    },
+  );
+
   test(
     'legacy connection migration, multiple servers and archived duplicates',
     () async {
@@ -121,7 +485,7 @@ void main() {
       });
       final pools = OmniAddressPools(
         vault,
-        clientFactory: () => MockClient((r) async {
+        clientFactory: () => _legacyPoolServer((r) async {
           calls.add(r.url);
           return _platformReply([
             'shop',
@@ -176,7 +540,7 @@ void main() {
       var timedOut = false;
       final pools = OmniAddressPools(
         WalletVault(store: store, useMacWalletDatabase: true),
-        clientFactory: () => MockClient((_) async {
+        clientFactory: () => _legacyPoolServer((_) async {
           if (timedOut) throw TimeoutException('Test timeout');
           return reply;
         }),
@@ -324,7 +688,7 @@ void main() {
         }, dashboard: true);
         final pools = OmniAddressPools(
           vault,
-          clientFactory: () => MockClient((r) async {
+          clientFactory: () => _legacyPoolServer((r) async {
             requestCount++;
             if (r.url.pathSegments.last == 'inventory') {
               expect(r.method, 'GET');
@@ -492,7 +856,7 @@ void main() {
       );
       final pools = OmniAddressPools(
         vault,
-        clientFactory: () => MockClient((request) async {
+        clientFactory: () => _legacyPoolServer((request) async {
           requests++;
           expect(request.url.pathSegments.last, 'platforms');
           return _platformReply(['shop']);
@@ -697,7 +1061,7 @@ void main() {
           );
       final pools = OmniAddressPools(
         vault,
-        clientFactory: () => MockClient((request) async {
+        clientFactory: () => _legacyPoolServer((request) async {
           final route = request.url.pathSegments.last;
           if (route == 'platforms') return _platformReply(['shop', 'other']);
           if (request.method == 'GET') {

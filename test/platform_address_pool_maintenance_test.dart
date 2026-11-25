@@ -92,6 +92,7 @@ class Fixture {
   bool? refillSupported;
   bool policyEnabled = true;
   bool manualSupported = false;
+  final businessGrants = <String, List<String>>{};
   final requestedChains = <String>[];
   bool tronEnabled = false;
   bool legacyHeartbeat = false;
@@ -350,6 +351,9 @@ class Fixture {
         (request.body.isEmpty
             ? null
             : (jsonDecode(request.body) as Map)['platform']);
+    if (platform != null && businessGrants.containsKey(platform)) {
+      throw StateError('Business-only grant used for pool maintenance');
+    }
     if (extra[platform] case final fixture?) return fixture.server(request);
     requests.add('${request.method} ${request.url.path}');
     if (mnemonic case final localPhrase?) {
@@ -357,12 +361,23 @@ class Fixture {
     }
     expect(request.body.contains(password), false);
     final path = request.url.path.split('/').last;
-    if (path == 'platforms') {
+    if (path == 'capabilities' || path == 'platforms') {
       if (platformListOffline) return reply({'error': 'offline'}, 503);
       return reply({
         'platforms': [
           for (final name in [code, ...extra.keys])
-            {'code': name, 'name': name},
+            {
+              'code': name,
+              'name': name,
+              if (path == 'capabilities') 'permissions': ['address_pool'],
+            },
+          if (path == 'capabilities')
+            for (final entry in businessGrants.entries)
+              {
+                'code': entry.key,
+                'name': entry.key,
+                'permissions': entry.value,
+              },
         ],
       });
     }
@@ -594,6 +609,53 @@ class FixtureS3 {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'existing connection discovers an upstream opening and fills only the requested wallet after verified backups',
+    () async {
+      final f = Fixture()
+        ..manualSupported = true
+        ..policyEnabled = false;
+      await f.setup();
+      await f.enableWithLocalBackup();
+      await f.pools.s3Backups.connect(
+        f.s3.target,
+        connection: f.c,
+        recoveryKey: f.pools.s3Backups.newRecoveryKey(),
+      );
+      var now = DateTime.now();
+      final m = OmniPoolAutomaticMaintenance(f.pools, clock: () => now);
+      addTearDown(m.stop);
+      await m.checkNow();
+      expect(m.status(f.c, f.code).code, 'awaiting_preparation');
+      f.businessGrants['reports'] = ['deposits.read'];
+      final opened = f.addPlatform('merchant')..manualSupported = true;
+      opened.requestedChains.addAll(['bsc', 'tron']);
+      now = now.add(const Duration(seconds: 61));
+      await m.checkNow();
+      final project = (await f.pools.projects()).single;
+      expect(project.businessPlatforms.single.code, 'reports');
+      expect(project.platforms.map((p) => p.code), ['shop', 'merchant']);
+      expect(f.generated, 0);
+      expect(opened.created, 1);
+      expect(opened.available('bsc'), 2);
+      expect(opened.available('tron'), 2);
+      expect(
+        opened.batches.values.every(
+          (b) => b['backed_up'] == 1 && b['uploaded'] == 1,
+        ),
+        true,
+      );
+      expect(
+        (await f.pools.s3Backups.status(f.c, opened.code))!.pending,
+        false,
+      );
+      opened.requestedChains.clear();
+      now = now.add(const Duration(seconds: 5));
+      await m.checkNow();
+      expect(opened.generated, 2);
+      expect(m.status(f.c, opened.code).code, 'awaiting_preparation');
+    },
+  );
   test(
     'manual preparation is negotiated and bypasses disabled daily refill policies',
     () async {

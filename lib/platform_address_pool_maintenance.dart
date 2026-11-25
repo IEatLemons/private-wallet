@@ -969,10 +969,14 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       }
       final directoryDue = _directoryNext[c.service];
       var directory = project.platforms;
-      if (force || directoryDue == null || !_clock().isBefore(directoryDue)) {
+      final refreshDirectory =
+          force || directoryDue == null || !_clock().isBefore(directoryDue);
+      if (refreshDirectory) {
         _directoryNext[c.service] = _clock().add(const Duration(seconds: 60));
         try {
           final refreshed = await pools.refreshProject(project);
+          _check(epoch);
+          notifyListeners();
           if (refreshed.archived ||
               refreshed.status != OmniPoolProjectStatus.connected) {
             continue;
@@ -988,9 +992,6 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
         continue;
       }
       final codes = directory.map((p) => p.code).toSet();
-      if (managed && (history == null || !scanned.containsAll(codes))) {
-        history = await _scanHistory(project, {...codes, ...scanned}, epoch);
-      }
       for (final platform in directory) {
         _check(epoch);
         final p = platform.code, scope = _scope(c, platform.code);
@@ -1016,12 +1017,25 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           if (managed && config['enabled'] == true) {
             await _withLocalBackupDirectory(config, epoch, (_) async {});
             if (!await pools.hasSeed(c, p)) {
+              if (!refreshDirectory) {
+                final current = await pools.refreshProject(project);
+                _check(epoch);
+                if (current.status != OmniPoolProjectStatus.connected ||
+                    current.archived ||
+                    !current.platforms.any((platform) => platform.code == p)) {
+                  throw AddressPoolException(current.failure ?? 'access');
+                }
+              }
+              if (history == null || !scanned.contains(p)) {
+                scanned = {...scanned, ...codes};
+                history = await _scanHistory(project, scanned, epoch);
+              }
               await _preparePlatform(
                 c,
                 p,
                 epoch,
-                history?.choices[p],
-                history?.blocked[p],
+                history.choices[p],
+                history.blocked[p],
                 log,
               );
               await _backupCurrent(c, p, epoch, log: log);
@@ -1193,10 +1207,12 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
               );
               await _rememberHealth(c, p, latest, epoch);
             } else if (policies.every((policy) => policy['enabled'] == false)) {
-              state = 'policy_disabled';
+              state = manualRefill ? 'awaiting_preparation' : 'policy_disabled';
             }
           }
-          if (state == 'monitoring_only' || state == 'policy_disabled') {
+          if (state == 'monitoring_only' ||
+              state == 'policy_disabled' ||
+              state == 'awaiting_preparation') {
             await log.event({'type': 'maintenance_status', 'status': state});
           }
           if (automatic &&
@@ -1300,14 +1316,6 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           errorCode: failure,
         );
         notifyListeners();
-      }
-      final deadlines = [
-        for (final item in directory) _next[_scope(c, item.code)],
-      ].whereType<DateTime>();
-      if (deadlines.isNotEmpty) {
-        _directoryNext[c.service] = deadlines.reduce(
-          (a, b) => a.isBefore(b) ? a : b,
-        );
       }
     }
   }

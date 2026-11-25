@@ -3226,4 +3226,93 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get omniConnectionActiveHint =>
       'Verified backups protect each batch before public addresses are uploaded.';
+
+  @override
+  String get omniDeviceBusiness => 'Platform operations';
+
+  @override
+  String get omniDevicePlatformInfo => 'Platform details';
+
+  @override
+  String get omniDeviceDeposits => 'Deposits';
+
+  @override
+  String get omniDeviceCallbacks => 'Callback logs';
+
+  @override
+  String get omniDeviceRetry => 'Resend callback';
+
+  @override
+  String get omniDeviceResume => 'Continue previous request';
+
+  @override
+  String get omniDeviceResumeHint =>
+      'The wallet will use the original request key. OmniVault returns the previous result if it already processed this request.';
+
+  @override
+  String get omniDeviceRetryHint =>
+      'OmniVault will send the deposit notification to this platform again.';
+
+  @override
+  String get omniDeviceNoGrants =>
+      'Enable the required permissions for this wallet in OmniVault under System settings → External devices. They appear here automatically.';
+
+  @override
+  String get omniDeviceDepositMissing =>
+      'OmniVault could not find this deposit for the selected platform.';
+
+  @override
+  String get omniDeviceCallbackConflict =>
+      'OmniVault reported that this request key belongs to another operation. Check the upstream access log.';
+
+  @override
+  String get omniDeviceUncertain =>
+      'Delivery is unconfirmed. Check the callback logs. Continuing this request reuses its original key.';
+
+  @override
+  String get omniDeviceAwaitingPreparation =>
+      'Ready for a preparation request from OmniVault. Scheduled replenishment is off.';
+
+  @override
+  String get omniDeviceTxHash => 'Transaction hash';
+
+  @override
+  String get omniDeviceFilters => 'More filters';
+
+  @override
+  String get omniDeviceSearch => 'Search';
+
+  @override
+  String get omniDeviceAddressMode => 'Address mode';
+
+  @override
+  String get omniDeviceNoRecords => 'No matching records';
+
+  @override
+  String get omniDeviceConfirmations => 'Confirmations';
+
+  @override
+  String get omniDeviceCallback => 'Callback';
+
+  @override
+  String omniDeviceStatus(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'enabled': 'Enabled',
+      'disabled': 'Disabled',
+      'paused': 'Business paused',
+      'all': 'All statuses',
+      'detected': 'Detected',
+      'confirming': 'Confirming',
+      'success': 'Success',
+      'failed': 'Failed',
+      'delivered': 'Callback delivered',
+      'pending': 'Pending',
+      'no_url': 'No callback URL',
+      'suppressed': 'Suppressed',
+      'address_pool': 'Address pool',
+      'legacy_hd': 'Legacy wallet',
+      'other': '—',
+    });
+    return '$_temp0';
+  }
 }

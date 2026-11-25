@@ -12,6 +12,7 @@ String _omniMaintenanceLabel(
   'unsupported' => strings.omniAutoUnsupported,
   'monitoring_only' => strings.omniAutoMonitoringOnly,
   'policy_disabled' => strings.omniAutoPoliciesDisabled,
+  'awaiting_preparation' => strings.omniDeviceAwaitingPreparation,
   'error' =>
     _omniRequestErrorText(strings, errorCode) ?? strings.omniAutoFailed,
   _ => strings.omniAutoMonitoring,

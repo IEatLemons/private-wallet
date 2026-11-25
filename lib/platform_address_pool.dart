@@ -125,6 +125,8 @@ class OmniPoolProject {
     required this.name,
     this.archived = false,
     this.platforms = const [],
+    this.businessPlatforms = const [],
+    this.supportsDeviceManagement,
     this.status = OmniPoolProjectStatus.unchecked,
     this.checkedAt,
     this.verifiedAt,
@@ -141,6 +143,12 @@ class OmniPoolProject {
         platforms: List.unmodifiable(
           _poolRows(data['platforms']).map(OmniPoolPlatform.fromJson),
         ),
+        businessPlatforms: List.unmodifiable(
+          _poolRows(
+            data['business_platforms'] ?? const [],
+          ).map(OmniDeviceGrant.fromJson),
+        ),
+        supportsDeviceManagement: data['device_management'] as bool?,
         status: OmniPoolProjectStatus.values.byName(data['status'] as String),
         checkedAt: _date(data['checked_at']),
         verifiedAt: _date(data['verified_at']),
@@ -154,6 +162,8 @@ class OmniPoolProject {
   final String name;
   final bool archived;
   final List<OmniPoolPlatform> platforms;
+  final List<OmniDeviceGrant> businessPlatforms;
+  final bool? supportsDeviceManagement;
   final OmniPoolProjectStatus status;
   final DateTime? checkedAt, verifiedAt;
   final String? failure;
@@ -166,6 +176,8 @@ class OmniPoolProject {
         name: name ?? this.name,
         archived: archived ?? this.archived,
         platforms: platforms,
+        businessPlatforms: businessPlatforms,
+        supportsDeviceManagement: supportsDeviceManagement,
         status: status,
         checkedAt: checkedAt,
         verifiedAt: verifiedAt,
@@ -177,6 +189,8 @@ class OmniPoolProject {
     'name': name,
     'archived': archived,
     'platforms': platforms.map((p) => p.toJson()).toList(),
+    'business_platforms': businessPlatforms.map((p) => p.toJson()).toList(),
+    'device_management': ?supportsDeviceManagement,
     'status': status.name,
     'checked_at': checkedAt?.toIso8601String(),
     'verified_at': verifiedAt?.toIso8601String(),
@@ -356,13 +370,18 @@ class OmniPoolClient {
   Future<Map<String, Object?>> read(
     String route, {
     Map<String, String>? query,
+  }) => _read('/internal/v2/vault/$route', query: query);
+
+  Future<Map<String, Object?>> _read(
+    String path, {
+    Map<String, String>? query,
   }) async {
     try {
-      return await request('GET', route, query: query);
+      return await _send('GET', path, query: query);
     } on AddressPoolException catch (error) {
       if (!error.canRetryRead) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      return request('GET', route, query: query);
+      return _send('GET', path, query: query);
     }
   }
 
@@ -371,13 +390,25 @@ class OmniPoolClient {
     String route, {
     Map<String, String>? query,
     Map<String, Object?>? payload,
+  }) => _send(
+    method,
+    '/internal/v2/vault/$route',
+    query: query,
+    payload: payload,
+  );
+
+  Future<Map<String, Object?>> _send(
+    String method,
+    String endpoint, {
+    Map<String, String>? query,
+    Map<String, Object?>? payload,
   }) async {
     final uri = connection.origin.replace(
-      path: '/internal/v2/vault/$route',
+      path: endpoint,
       queryParameters: query,
     );
     final body = _poolBytes(payload == null ? '' : jsonEncode(payload));
-    final timeout = method == 'POST' && route == 'batches'
+    final timeout = method == 'POST' && endpoint == '/internal/v2/vault/batches'
         ? _poolUploadTimeout
         : _poolReadTimeout;
     final time = (_clock().millisecondsSinceEpoch ~/ 1000).toString();
@@ -490,7 +521,9 @@ class OmniPoolClient {
         throw failure('response');
       }
       if (response.statusCode == 404 && data['error'] == 'BATCH_NOT_FOUND') {
-        throw failure('batch_missing');
+        throw failure(
+          endpoint == _deviceRetryPath ? 'deposit_missing' : 'batch_missing',
+        );
       }
       if (response.statusCode == 403) {
         throw failure('access');
@@ -530,6 +563,7 @@ class OmniPoolClient {
 String _omniSignedError(int status, Object? error) {
   if (status == 409) {
     return switch (error) {
+      'IDEMPOTENCY_KEY_CONFLICT' => 'callback_conflict',
       'REFILL_LEASE_EXPIRED' => 'refill_expired',
       'REFILL_NO_LONGER_NEEDED' => 'refill_changed',
       'replayed request or unavailable replay store' => 'replay',
@@ -887,6 +921,8 @@ class OmniAddressPools {
                 name: current.name,
                 archived: current.archived,
                 platforms: current.platforms,
+                businessPlatforms: current.businessPlatforms,
+                supportsDeviceManagement: current.supportsDeviceManagement,
                 status: checked.status,
                 checkedAt: checked.checkedAt,
                 verifiedAt: current.verifiedAt,
@@ -907,21 +943,32 @@ class OmniAddressPools {
     final connection = project.connection;
     var status = OmniPoolProjectStatus.pending;
     var directory = const <OmniPoolPlatform>[];
+    var business = const <OmniDeviceGrant>[];
+    bool? supportsBusiness;
     String? failure;
     try {
-      final entries = (await platforms(
-        connection,
-      )).map(OmniPoolPlatform.fromJson).toList();
+      final discovered = await _deviceDirectory(connection);
+      final entries = discovered.grants;
+      supportsBusiness = discovered.supported;
       if (entries.map((p) => p.code).toSet().length != entries.length) {
         throw const AddressPoolException('response');
       }
-      directory = List.unmodifiable(entries);
-      if (directory.isNotEmpty) status = OmniPoolProjectStatus.connected;
+      directory = List.unmodifiable(
+        entries
+            .where((p) => p.has(OmniDevicePermission.addressPool))
+            .map((p) => OmniPoolPlatform(p.code, p.name)),
+      );
+      business = List.unmodifiable(entries.where((p) => p.business.isNotEmpty));
+      if (directory.isNotEmpty || business.isNotEmpty) {
+        status = OmniPoolProjectStatus.connected;
+      }
     } on AddressPoolException catch (error) {
       failure = error.code;
       if (error.code != 'access') {
         status = OmniPoolProjectStatus.unavailable;
         directory = project.platforms;
+        business = project.businessPlatforms;
+        supportsBusiness = project.supportsDeviceManagement;
       }
     }
     final now = DateTime.now().toUtc();
@@ -930,6 +977,8 @@ class OmniAddressPools {
       name: project.name,
       archived: project.archived,
       platforms: directory,
+      businessPlatforms: business,
+      supportsDeviceManagement: supportsBusiness,
       status: status,
       checkedAt: now,
       verifiedAt: status == OmniPoolProjectStatus.unavailable

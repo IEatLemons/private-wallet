@@ -2925,6 +2925,91 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omniConnectionActiveHint => '每批地址先验证加密备份，再向 OmniVault 上传公开地址。';
+
+  @override
+  String get omniDeviceBusiness => '平台业务';
+
+  @override
+  String get omniDevicePlatformInfo => '平台信息';
+
+  @override
+  String get omniDeviceDeposits => '入账记录';
+
+  @override
+  String get omniDeviceCallbacks => '回调日志';
+
+  @override
+  String get omniDeviceRetry => '重试回调';
+
+  @override
+  String get omniDeviceResume => '继续上次请求';
+
+  @override
+  String get omniDeviceResumeHint =>
+      '钱包会沿用原请求编号。如果 OmniVault 已经处理过这次推送，就会返回原结果。';
+
+  @override
+  String get omniDeviceRetryHint => 'OmniVault 将向这个平台再次推送这笔入账通知。';
+
+  @override
+  String get omniDeviceNoGrants =>
+      '在 OmniVault「系统设置 → 外部设备」为这台钱包开通所需的平台业务权限。开通后会自动显示在这里。';
+
+  @override
+  String get omniDeviceDepositMissing => 'OmniVault 在所选平台中找不到这笔入账。';
+
+  @override
+  String get omniDeviceCallbackConflict => 'OmniVault 提示请求编号已用于其他操作，请核对上游访问日志。';
+
+  @override
+  String get omniDeviceUncertain => '推送结果待确认。可先核对回调日志，再沿用原请求编号继续。';
+
+  @override
+  String get omniDeviceAwaitingPreparation =>
+      '钱包已就绪，等待 OmniVault 发起备库。日常自动补库策略已关闭。';
+
+  @override
+  String get omniDeviceTxHash => '交易哈希';
+
+  @override
+  String get omniDeviceFilters => '更多筛选';
+
+  @override
+  String get omniDeviceSearch => '查询';
+
+  @override
+  String get omniDeviceAddressMode => '地址模式';
+
+  @override
+  String get omniDeviceNoRecords => '没有符合条件的记录';
+
+  @override
+  String get omniDeviceConfirmations => '确认数';
+
+  @override
+  String get omniDeviceCallback => '回调';
+
+  @override
+  String omniDeviceStatus(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'enabled': '已启用',
+      'disabled': '已停用',
+      'paused': '业务已暂停',
+      'all': '全部状态',
+      'detected': '已检测',
+      'confirming': '确认中',
+      'success': '成功',
+      'failed': '失败',
+      'delivered': '回调已送达',
+      'pending': '等待中',
+      'no_url': '未配置回调地址',
+      'suppressed': '已停止推送',
+      'address_pool': '地址库',
+      'legacy_hd': '系统旧钱包',
+      'other': '—',
+    });
+    return '$_temp0';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -5849,4 +5934,89 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniConnectionActiveHint => '每批地址先驗證加密備份，再向 OmniVault 上傳公開地址。';
+
+  @override
+  String get omniDeviceBusiness => '平台業務';
+
+  @override
+  String get omniDevicePlatformInfo => '平台資訊';
+
+  @override
+  String get omniDeviceDeposits => '入帳記錄';
+
+  @override
+  String get omniDeviceCallbacks => '回呼日誌';
+
+  @override
+  String get omniDeviceRetry => '重試回呼';
+
+  @override
+  String get omniDeviceResume => '繼續上次請求';
+
+  @override
+  String get omniDeviceResumeHint =>
+      '錢包會沿用原請求編號。如果 OmniVault 已經處理過這次推送，就會傳回原結果。';
+
+  @override
+  String get omniDeviceRetryHint => 'OmniVault 將向這個平台再次推送這筆入帳通知。';
+
+  @override
+  String get omniDeviceNoGrants =>
+      '在 OmniVault「系統設定 → 外部設備」為這台錢包開通所需的平台業務權限。開通後會自動顯示在這裡。';
+
+  @override
+  String get omniDeviceDepositMissing => 'OmniVault 在所選平台中找不到這筆入帳。';
+
+  @override
+  String get omniDeviceCallbackConflict => 'OmniVault 提示請求編號已用於其他操作，請核對上游存取日誌。';
+
+  @override
+  String get omniDeviceUncertain => '推送結果待確認。可先核對回呼日誌，再沿用原請求編號繼續。';
+
+  @override
+  String get omniDeviceAwaitingPreparation =>
+      '錢包已就緒，等待 OmniVault 發起備庫。日常自動補庫策略已關閉。';
+
+  @override
+  String get omniDeviceTxHash => '交易雜湊';
+
+  @override
+  String get omniDeviceFilters => '更多篩選';
+
+  @override
+  String get omniDeviceSearch => '查詢';
+
+  @override
+  String get omniDeviceAddressMode => '地址模式';
+
+  @override
+  String get omniDeviceNoRecords => '沒有符合條件的記錄';
+
+  @override
+  String get omniDeviceConfirmations => '確認數';
+
+  @override
+  String get omniDeviceCallback => '回呼';
+
+  @override
+  String omniDeviceStatus(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'enabled': '已啟用',
+      'disabled': '已停用',
+      'paused': '業務已暫停',
+      'all': '全部狀態',
+      'detected': '已偵測',
+      'confirming': '確認中',
+      'success': '成功',
+      'failed': '失敗',
+      'delivered': '回呼已送達',
+      'pending': '等待中',
+      'no_url': '未設定回呼地址',
+      'suppressed': '已停止推送',
+      'address_pool': '地址庫',
+      'legacy_hd': '系統舊錢包',
+      'other': '—',
+    });
+    return '$_temp0';
+  }
 }

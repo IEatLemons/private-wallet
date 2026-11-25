@@ -87,8 +87,8 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       oldWidget.pools.maintenance.removeListener(_onDirectoryHealthChanged);
       pools.maintenance.addListener(_onDirectoryHealthChanged);
     }
-    if (!oldWidget.active && started && widget.active && projectId == null) {
-      unawaited(_loadDirectoryInventory());
+    if (!oldWidget.active && started && widget.active && !setup) {
+      unawaited(_refreshCachedProjects());
     }
     startWhenVisible();
   }
@@ -185,15 +185,12 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     if (!widget.active || setup) return;
     _directoryReload?.cancel();
     _directoryReload = Timer(const Duration(milliseconds: 180), () {
-      if (projectId == null) {
-        unawaited(_refreshCachedProjects());
-      } else if (platform != null) {
-        unawaited(run(readLocal));
-      }
+      unawaited(_refreshCachedProjects());
     });
   }
 
   Future<void> _refreshCachedProjects() async {
+    final ticket = selection;
     List<OmniPoolProject> next;
     try {
       next = await pools.projects();
@@ -203,9 +200,36 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       }
       return;
     }
-    if (!mounted || projectId != null) return;
-    setState(() => projects = next);
-    await _loadDirectoryInventory();
+    if (!mounted || !widget.active || setup || selection != ticket) return;
+    setState(() {
+      projects = next;
+      if (projectId == null) return;
+      final current = project;
+      if (current == null ||
+          current.archived ||
+          !current.platforms.any((p) => p.code == platform)) {
+        projectId = null;
+        selectPlatform(null);
+        error = 'access';
+      } else if (!checking.contains(current.id)) {
+        authorized = current.status == OmniPoolProjectStatus.connected;
+      }
+    });
+    if (projectId == null) {
+      await _loadDirectoryInventory();
+    } else {
+      try {
+        await readLocal();
+      } catch (failure) {
+        if (mounted && selection == ticket) {
+          setState(
+            () => error = failure is AddressPoolException
+                ? failure.code
+                : 'storage',
+          );
+        }
+      }
+    }
   }
 
   Future<void> _refreshDirectoryInventory() async {
@@ -504,7 +528,13 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         : found
         ? strings.omniProjectExists
         : null;
-    if (!found && !saved.archived) await _manageConnection(saved);
+    if (!found && !saved.archived) {
+      if (saved.platforms.isEmpty && saved.businessPlatforms.isNotEmpty) {
+        await _manageDevice(saved);
+      } else {
+        await _manageConnection(saved);
+      }
+    }
   });
 
   Future<void> configure(OmniPoolProject next, {bool? archived}) =>
@@ -960,7 +990,10 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           (group) =>
               matches(group.$1.name) ||
               matches(group.$1.connection.origin.origin) ||
-              group.$2.isNotEmpty,
+              group.$2.isNotEmpty ||
+              group.$1.businessPlatforms.any(
+                (p) => matches(p.code) || matches(p.name),
+              ),
         );
 
     final actions = Wrap(
@@ -1124,6 +1157,17 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                             icon: const Icon(Icons.tune, size: 17),
                             label: Text(strings.omniConnectionManagement),
                           ),
+                          if (item.supportsDeviceManagement == true)
+                            OutlinedButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () => _manageDevice(item),
+                              icon: const Icon(
+                                Icons.business_outlined,
+                                size: 17,
+                              ),
+                              label: Text(strings.omniDeviceBusiness),
+                            ),
                           if (_backupReports[item.id] case final report?) ...[
                             Text(
                               '${strings.omniConnectionVerified} ${report.verified} · ${strings.omniConnectionPending} ${report.pending}',
@@ -1151,7 +1195,9 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                       ),
                     ),
                   ),
-                if (item.platforms.isEmpty && !item.archived)
+                if (item.platforms.isEmpty &&
+                    item.businessPlatforms.isEmpty &&
+                    !item.archived)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: Wrap(
@@ -1177,6 +1223,25 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                   const Divider(height: 1),
                   _directoryPlatformTile(item, target),
                 ],
+                for (final grant in item.businessPlatforms)
+                  if (!grant.has(OmniDevicePermission.addressPool) &&
+                      (matches(item.name) ||
+                          matches(item.connection.origin.origin) ||
+                          matches(grant.code) ||
+                          matches(grant.name))) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.business_outlined),
+                      title: Text(grant.name),
+                      subtitle: Text(
+                        '${grant.code} · ${strings.omniDeviceBusiness}',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: busy || item.archived
+                          ? null
+                          : () => _manageDevice(item, grant.code),
+                    ),
+                  ],
               ],
             ),
           ),
@@ -1579,6 +1644,12 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                 '${project!.name} · ${strings.omniConnectionManagement}',
               ),
             ),
+            if (project!.businessPlatforms.any((grant) => grant.code == p))
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => _manageDevice(project!, p),
+                icon: const Icon(Icons.business_outlined, size: 18),
+                label: Text(strings.omniDeviceBusiness),
+              ),
             TextButton.icon(
               onPressed: busy
                   ? null
@@ -2595,6 +2666,17 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     await readLocal();
     await _loadDirectoryInventory();
   }
+
+  Future<void> _manageDevice(OmniPoolProject item, [String? platform]) =>
+      showWalletPanel<void>(
+        context: context,
+        width: 720,
+        builder: (_) => _OmniDeviceManagementPanel(
+          pools: pools,
+          project: item,
+          initialPlatform: platform,
+        ),
+      );
 
   Future<void> _openS3BackupCenter() async {
     await showWalletPanel<void>(

@@ -5182,6 +5182,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Verified backups protect each batch before public addresses are uploaded.'**
   String get omniConnectionActiveHint;
+
+  /// No description provided for @omniDeviceBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform operations'**
+  String get omniDeviceBusiness;
+
+  /// No description provided for @omniDevicePlatformInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform details'**
+  String get omniDevicePlatformInfo;
+
+  /// No description provided for @omniDeviceDeposits.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposits'**
+  String get omniDeviceDeposits;
+
+  /// No description provided for @omniDeviceCallbacks.
+  ///
+  /// In en, this message translates to:
+  /// **'Callback logs'**
+  String get omniDeviceCallbacks;
+
+  /// No description provided for @omniDeviceRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend callback'**
+  String get omniDeviceRetry;
+
+  /// No description provided for @omniDeviceResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue previous request'**
+  String get omniDeviceResume;
+
+  /// No description provided for @omniDeviceResumeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The wallet will use the original request key. OmniVault returns the previous result if it already processed this request.'**
+  String get omniDeviceResumeHint;
+
+  /// No description provided for @omniDeviceRetryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault will send the deposit notification to this platform again.'**
+  String get omniDeviceRetryHint;
+
+  /// No description provided for @omniDeviceNoGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable the required permissions for this wallet in OmniVault under System settings → External devices. They appear here automatically.'**
+  String get omniDeviceNoGrants;
+
+  /// No description provided for @omniDeviceDepositMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault could not find this deposit for the selected platform.'**
+  String get omniDeviceDepositMissing;
+
+  /// No description provided for @omniDeviceCallbackConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault reported that this request key belongs to another operation. Check the upstream access log.'**
+  String get omniDeviceCallbackConflict;
+
+  /// No description provided for @omniDeviceUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery is unconfirmed. Check the callback logs. Continuing this request reuses its original key.'**
+  String get omniDeviceUncertain;
+
+  /// No description provided for @omniDeviceAwaitingPreparation.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready for a preparation request from OmniVault. Scheduled replenishment is off.'**
+  String get omniDeviceAwaitingPreparation;
+
+  /// No description provided for @omniDeviceTxHash.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction hash'**
+  String get omniDeviceTxHash;
+
+  /// No description provided for @omniDeviceFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'More filters'**
+  String get omniDeviceFilters;
+
+  /// No description provided for @omniDeviceSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get omniDeviceSearch;
+
+  /// No description provided for @omniDeviceAddressMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Address mode'**
+  String get omniDeviceAddressMode;
+
+  /// No description provided for @omniDeviceNoRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching records'**
+  String get omniDeviceNoRecords;
+
+  /// No description provided for @omniDeviceConfirmations.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmations'**
+  String get omniDeviceConfirmations;
+
+  /// No description provided for @omniDeviceCallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Callback'**
+  String get omniDeviceCallback;
+
+  /// No description provided for @omniDeviceStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'{code, select, enabled {Enabled} disabled {Disabled} paused {Business paused} all {All statuses} detected {Detected} confirming {Confirming} success {Success} failed {Failed} delivered {Callback delivered} pending {Pending} no_url {No callback URL} suppressed {Suppressed} address_pool {Address pool} legacy_hd {Legacy wallet} other {—}}'**
+  String omniDeviceStatus(String code);
 }
 
 class _AppLocalizationsDelegate

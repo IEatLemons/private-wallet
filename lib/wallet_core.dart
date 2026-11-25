@@ -40,6 +40,7 @@ part 'mac_wallet_book.dart';
 part 'wallet_management.dart';
 part 'omnivault_import.dart';
 part 'platform_address_pool.dart';
+part 'omni_device_management.dart';
 part 'platform_address_pool_maintenance.dart';
 part 'platform_address_pool_connection.dart';
 part 'platform_address_pool_s3.dart';
