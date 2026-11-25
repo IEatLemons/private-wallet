@@ -292,6 +292,11 @@ Uint8List _poolDER(int tag, List<int> value) {
   ]);
 }
 
+Uint8List _poolSPKI(Uint8List rsa) => _poolDER(0x30, [
+  ..._rsaSPKIAlgorithm,
+  ..._poolDER(3, [0, ...rsa]),
+]);
+
 Uint8List _poolReadDER(int tag, Uint8List bytes, int offset) {
   if (offset + 2 > bytes.length || bytes[offset] != tag) {
     throw const AddressPoolException('connection');
@@ -788,10 +793,7 @@ class OmniAddressPools {
 
   Future<OmniPoolDevice> device() async {
     final rsa = (await _db<Uint8List>('device'))!;
-    final encoded = _poolDER(0x30, [
-      ..._rsaSPKIAlgorithm,
-      ..._poolDER(3, [0, ...rsa]),
-    ]);
+    final encoded = _poolSPKI(rsa);
     final fingerprint = _digest(encoded);
     final pem = base64
         .encode(encoded)
@@ -988,19 +990,25 @@ class OmniAddressPools {
     );
   }
 
-  Future<T> _remote<T>(
-    OmniPoolConnection c,
-    Future<T> Function(OmniPoolClient) run, {
+  Future<OmniPoolClient> _openClient(
+    OmniPoolConnection c, {
     _OmniPoolLog? log,
+    void Function()? checkActive,
   }) async {
-    final identity = await device();
-    final client = OmniPoolClient(
+    final rsa = (await _db<Uint8List>('device'))!;
+    checkActive?.call();
+    return OmniPoolClient(
       c,
       client: _clientFactory?.call(),
       onRequestLog: log?.event,
-      deviceKey: identity.fingerprint,
-      sign: (message) async =>
-          (await _db<Uint8List>('sign', {'message': message}))!,
+      deviceKey: _digest(_poolSPKI(rsa)),
+      sign: (message) async {
+        checkActive?.call();
+        return (await _db<Uint8List>('sign', {
+          'message': message,
+          'public_key': rsa,
+        }))!;
+      },
       verify: (key, message, signature) async =>
           await _db<bool>('verify', {
             'key': key,
@@ -1009,6 +1017,14 @@ class OmniAddressPools {
           }) ==
           true,
     );
+  }
+
+  Future<T> _remote<T>(
+    OmniPoolConnection c,
+    Future<T> Function(OmniPoolClient) run, {
+    _OmniPoolLog? log,
+  }) async {
+    final client = await _openClient(c, log: log);
     try {
       return await run(client);
     } finally {

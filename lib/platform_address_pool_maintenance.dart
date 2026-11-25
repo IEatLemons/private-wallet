@@ -402,27 +402,14 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     _OmniPoolLog? log,
   }) async {
     _check(epoch);
-    final device = await pools.device();
-    _check(epoch);
-    final client = OmniPoolClient(
+    final client = await pools._openClient(
       c,
-      deviceKey: device.fingerprint,
-      client: pools._clientFactory?.call(),
-      onRequestLog: log?.event,
-      sign: (message) async {
-        _check(epoch);
-        return (await pools._db<Uint8List>('sign', {'message': message}))!;
-      },
-      verify: (key, message, signature) async =>
-          await pools._db<bool>('verify', {
-            'key': key,
-            'message': message,
-            'signature': signature,
-          }) ==
-          true,
+      log: log,
+      checkActive: () => _check(epoch),
     );
     _clients.add(client);
     try {
+      _check(epoch);
       final result = await run(client);
       _check(epoch);
       return result;

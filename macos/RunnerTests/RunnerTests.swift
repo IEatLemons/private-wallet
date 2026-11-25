@@ -319,6 +319,58 @@ final class RunnerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
     }
 
+    func testPublicDeviceLookupsReuseOnlyPublicDataAndSigningChecksTheCurrentKey() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func makeDeviceKey() throws -> CFData {
+            let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 3072]
+            let key = try XCTUnwrap(SecKeyCreateRandomKey(attrs as CFDictionary, nil))
+            return try XCTUnwrap(SecKeyCopyExternalRepresentation(key, nil))
+        }
+        var deviceKey = try makeDeviceKey()
+        var allowSigning = true, deviceReads = 0
+        let database = MacWalletDatabase(directory: directory, keychainService: directory.lastPathComponent) { query, result in
+            switch (query as NSDictionary)[kSecAttrAccount] as? String {
+            case "wallet-database-v1":
+                result?.pointee = Data(repeating: 0x42, count: 32) as CFData
+            case "omni-pool-device-rsa":
+                deviceReads += 1
+                guard allowSigning else { return errSecAuthFailed }
+                result?.pointee = deviceKey
+            default:
+                return errSecParam
+            }
+            return errSecSuccess
+        }
+        func identity() throws -> FlutterStandardTypedData {
+            try XCTUnwrap(database.call("pool.device", [:]) as? FlutterStandardTypedData)
+        }
+        let original = try identity()
+        let message = FlutterStandardTypedData(bytes: Data("test request".utf8))
+        func sign(_ expected: FlutterStandardTypedData) throws -> FlutterStandardTypedData {
+            let result = try database.call("pool.sign", ["public_key": expected, "message": message])
+            return try XCTUnwrap(result as? FlutterStandardTypedData)
+        }
+        allowSigning = false
+        for _ in 0..<16 {
+            XCTAssertEqual(try identity().data, original.data)
+        }
+        XCTAssertEqual(deviceReads, 1)
+        XCTAssertThrowsError(try sign(original))
+        XCTAssertEqual(deviceReads, 2)
+
+        allowSigning = true
+        deviceKey = try makeDeviceKey()
+        XCTAssertThrowsError(try sign(original))
+        let rotated = try identity()
+        XCTAssertNotEqual(rotated.data, original.data)
+        let signature = try sign(rotated)
+        XCTAssertEqual(try database.call("pool.verify", [
+            "key": rotated, "message": message, "signature": signature,
+        ]) as? Bool, true)
+        XCTAssertEqual(deviceReads, 4)
+    }
+
     func testPlatformPoolsUseIndependentIndicesAndPersistentDeviceKey() throws {
         let token = UUID().uuidString
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("asterkeel-pools-" + token)

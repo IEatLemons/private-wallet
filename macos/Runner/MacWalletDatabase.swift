@@ -12,9 +12,13 @@ struct WalletDatabaseError: Error {
 }
 
 final class MacWalletDatabase {
+    typealias KeychainLookup = (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+
     private let directory: URL
     private let keychainService: String
+    private let keychainLookup: KeychainLookup
     private var handle: OpaquePointer?
+    private var poolPublicKey: Data?
     private var lockDescriptor: Int32 = -1
     private var statements: [String: OpaquePointer] = [:]
     private var backupAccesses: [String: URL] = [:]
@@ -24,9 +28,10 @@ final class MacWalletDatabase {
     var failNextCommit = false
     #endif
 
-    init(directory: URL, keychainService: String) {
+    init(directory: URL, keychainService: String, keychainLookup: @escaping KeychainLookup = SecItemCopyMatching) {
         self.directory = directory
         self.keychainService = keychainService
+        self.keychainLookup = keychainLookup
     }
 
     static func register(with messenger: FlutterBinaryMessenger) {
@@ -139,6 +144,7 @@ final class MacWalletDatabase {
         statements.removeAll()
         if let handle { sqlite3_close(handle) }
         handle = nil
+        poolPublicKey = nil
         if lockDescriptor >= 0 { Darwin.close(lockDescriptor) }
         lockDescriptor = -1
     }
@@ -233,7 +239,7 @@ final class MacWalletDatabase {
         lookup[kSecReturnData as String] = true
         lookup[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(lookup as CFDictionary, &result)
+        let status = keychainLookup(lookup as CFDictionary, &result)
         if status == errSecSuccess, let key = result as? Data, key.count == 32 {
             return key
         }
@@ -462,7 +468,7 @@ final class MacWalletDatabase {
         lookup[kSecReturnData as String] = true
         lookup[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        let status = SecItemCopyMatching(lookup as CFDictionary, &item)
+        let status = keychainLookup(lookup as CFDictionary, &item)
         let keyAttrs: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
@@ -483,6 +489,15 @@ final class MacWalletDatabase {
             throw WalletDatabaseError("wallet_keychain")
         }
         return key
+    }
+
+    private func rememberPublicKey(of key: SecKey) throws -> Data {
+        guard let publicKey = SecKeyCopyPublicKey(key),
+              let bytes = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
+            throw WalletDatabaseError("wallet_keychain")
+        }
+        poolPublicKey = bytes
+        return bytes
     }
 
     private func insertPoolSeed(_ seed: [String: Any], _ service: String, _ platform: String, active: Bool) throws {
@@ -581,16 +596,16 @@ final class MacWalletDatabase {
                 .stopAccessingSecurityScopedResource()
             return nil
         case "pool.device":
+            let bytes = try poolPublicKey ?? rememberPublicKey(of: poolDeviceKey())
+            return FlutterStandardTypedData(bytes: bytes)
+        case "pool.sign":
+            guard let message = args["message"] as? FlutterStandardTypedData else { throw WalletDatabaseError() }
             let key = try poolDeviceKey()
-            guard let publicKey = SecKeyCopyPublicKey(key),
-                  let data = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
+            let current = try rememberPublicKey(of: key)
+            if let expected = args["public_key"] as? FlutterStandardTypedData, expected.data != current {
                 throw WalletDatabaseError("wallet_keychain")
             }
-            return FlutterStandardTypedData(bytes: data)
-        case "pool.sign":
-            let key = try poolDeviceKey()
-            guard let message = args["message"] as? FlutterStandardTypedData,
-                  let signature = SecKeyCreateSignature(key, .rsaSignatureMessagePSSSHA256, message.data as CFData, nil) as Data? else {
+            guard let signature = SecKeyCreateSignature(key, .rsaSignatureMessagePSSSHA256, message.data as CFData, nil) as Data? else {
                 throw WalletDatabaseError("wallet_keychain")
             }
             return FlutterStandardTypedData(bytes: signature)
