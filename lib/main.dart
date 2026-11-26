@@ -140,6 +140,7 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
   late final WalletVault vault;
   late final PreferencesController preferences;
   bool checkingStorage = true;
+  bool showMigration = false;
   WalletStorageStatus? storage;
   WalletMessage? storageError;
 
@@ -164,7 +165,7 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
         retry: retry,
         authorize: !retry || storage?.canAuthorize == true,
       );
-      if (mounted && result.pending.isEmpty) await preferences.load();
+      if (mounted && result.walletAvailable) await preferences.load();
     } catch (error) {
       failure = walletMessage(error);
     }
@@ -173,6 +174,7 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
         storage = result;
         storageError = failure;
         checkingStorage = false;
+        if (result?.pending.isEmpty == true) showMigration = false;
       });
     }
   }
@@ -206,6 +208,8 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                         ? strings.walletStorageMigrationAllow
                         : strings.walletStorageMigrationCheck,
                   ),
+                  if (!storage!.omniAvailable)
+                    Text(strings.walletStorageOmniWaiting),
                   ExpansionTile(
                     title: Text(strings.walletStorageMigrationItems),
                     children: [
@@ -218,7 +222,9 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: FilledButton(
-                    onPressed: () => _prepareStorage(retry: true),
+                    onPressed: checkingStorage
+                        ? null
+                        : () => _prepareStorage(retry: true),
                     child: Text(
                       pending.isNotEmpty && storage!.canAuthorize
                           ? strings.walletStorageMigrationContinue
@@ -226,6 +232,14 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                     ),
                   ),
                 ),
+                if (storage?.walletAvailable == true)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: () => setState(() => showMigration = false),
+                      child: Text(strings.msgClose),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -337,27 +351,76 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
           },
           home: Builder(
             builder: (context) {
+              final current = storage;
               if (!checkingStorage &&
-                  (storageError != null || storage!.pending.isNotEmpty)) {
+                  (storageError != null || current?.walletAvailable != true)) {
                 return _storageRecovery(context);
               }
+              if (current == null ||
+                  !current.walletAvailable ||
+                  !preferences.loaded) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
               final dark = Theme.of(context).brightness == Brightness.dark;
-              return checkingStorage || !preferences.loaded
-                  ? const Scaffold(
-                      body: Center(child: CircularProgressIndicator()),
-                    )
-                  : WalletShell(
-                      walletTheme: dark ? WalletTheme.dark : WalletTheme.light,
-                      style: dark
-                          ? WalletStyle.darkCommand
-                          : WalletStyle.lightPortfolio,
-                      onToggleStyle: toggleStyle,
-                      vault: vault,
-                      networkServiceBuilder: widget.networkServiceBuilder,
-                      quoteService: widget.quoteService,
-                      discoveryServiceBuilder: widget.discoveryServiceBuilder,
-                      omniAddressPools: widget.omniAddressPools,
-                    );
+              final partial = current.pending.isNotEmpty;
+              final wallet = WalletShell(
+                walletTheme: dark ? WalletTheme.dark : WalletTheme.light,
+                style: dark
+                    ? WalletStyle.darkCommand
+                    : WalletStyle.lightPortfolio,
+                onToggleStyle: toggleStyle,
+                vault: vault,
+                networkServiceBuilder: widget.networkServiceBuilder,
+                quoteService: widget.quoteService,
+                discoveryServiceBuilder: widget.discoveryServiceBuilder,
+                omniAddressPools: widget.omniAddressPools,
+                migrationPending: partial,
+                omniAvailable: current.omniAvailable,
+              );
+              if (!partial) return wallet;
+              final strings = AppLocalizations.of(context);
+              return Stack(
+                children: [
+                  Column(
+                    children: [
+                      Material(
+                        color: Theme.of(context).colorScheme.surfaceContainer,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            16,
+                            2,
+                            8,
+                            2,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  strings.walletStorageMigrationCount(
+                                    current.pending.length,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    setState(() => showMigration = true),
+                                child: Text(
+                                  strings.walletStorageMigrationTitle,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Expanded(child: wallet),
+                    ],
+                  ),
+                  if (showMigration)
+                    Positioned.fill(child: _storageRecovery(context)),
+                ],
+              );
             },
           ),
         ),
@@ -376,6 +439,8 @@ class WalletShell extends StatefulWidget {
     this.quoteService,
     this.discoveryServiceBuilder,
     this.omniAddressPools,
+    this.migrationPending = false,
+    this.omniAvailable = true,
     super.key,
   });
 
@@ -387,6 +452,7 @@ class WalletShell extends StatefulWidget {
   final QuoteService? quoteService;
   final AssetDiscoveryService Function(IndexerConfig)? discoveryServiceBuilder;
   final OmniAddressPools? omniAddressPools;
+  final bool migrationPending, omniAvailable;
 
   @override
   State<WalletShell> createState() => _WalletShellState();
@@ -562,9 +628,9 @@ class _WalletShellState extends State<WalletShell> {
     super.initState();
     vault = widget.vault ?? WalletVault();
     addressRecovery = AddressRecoveryController(vault);
-    _omniAddressPools.maintenance.start();
+    _startOmniIfReady();
     _recoveryLifecycle = AppLifecycleListener(
-      onResume: () => _omniAddressPools.maintenance.start(),
+      onResume: _startOmniIfReady,
       onDetach: () => _omniAddressPools.maintenance.stop(),
       onExitRequested: () async {
         _omniAddressPools.maintenance.stop();
@@ -580,6 +646,31 @@ class _WalletShellState extends State<WalletShell> {
       write: vault.writeAssetIndexerConfigs,
     )..addListener(onIndexerSettingsChanged);
     unawaited(_loadWallet());
+  }
+
+  void _startOmniIfReady() {
+    if (widget.omniAvailable) _omniAddressPools.maintenance.start();
+  }
+
+  @override
+  void didUpdateWidget(covariant WalletShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.omniAvailable && !oldWidget.omniAvailable) _startOmniIfReady();
+  }
+
+  Future<T> _availableSetting<T>(
+    Future<T> Function() load,
+    T pendingValue,
+  ) async {
+    try {
+      return await load();
+    } on WalletInputException catch (error) {
+      if (widget.migrationPending &&
+          error.code == MessageCode.walletStorageMigrationTitle) {
+        return pendingValue;
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -608,8 +699,8 @@ class _WalletShellState extends State<WalletShell> {
     try {
       await indexerSettings.load();
       final loaded = await vault.loadWalletSummary();
-      allNetworks = await vault.loadNetworks();
-      if (vault.supportsOmniVaultImport) {
+      allNetworks = await _availableSetting(vault.loadNetworks, <EvmNetwork>[]);
+      if (vault.supportsOmniVaultImport && !widget.migrationPending) {
         unawaited(funds.initialize().catchError((Object _) {}));
       }
       try {
@@ -618,9 +709,14 @@ class _WalletShellState extends State<WalletShell> {
         tokenCatalogError = walletMessage(error);
         watchedTokens = [];
       }
-      final selectedIds = await vault.loadSelectedNetworkIds();
+      final selectedIds = await _availableSetting(
+        vault.loadSelectedNetworkIds,
+        <int>[],
+      );
       final pendingImportId = await vault.loadPendingImportNetwork();
-      final currentId = pendingImportId ?? await vault.loadSelectedNetworkId();
+      final currentId =
+          pendingImportId ??
+          await _availableSetting(vault.loadSelectedNetworkId, null);
       final loadedNetworks = {
         ...selectedIds,
         ?pendingImportId,

@@ -234,6 +234,7 @@ enum MessageCode {
   msgCannotAccessKeychainQuitRebuildAndRunThe,
   msgCannotAccessSecureDeviceStorageCheckThatKeychain,
   walletUnlockRequired,
+  walletKeychainQuiet,
   walletStorageMigrationTitle,
   walletLegacyStorageInvalid,
   msgCannotReadSavedNetworkSettingsCheckTheStored,

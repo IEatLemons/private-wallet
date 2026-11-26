@@ -113,6 +113,50 @@ void main() {
     },
   );
 
+  test(
+    'a quiet update suppresses unlock and retry prompts until its deadline',
+    () async {
+      final quiet = MacWalletSecretStore(
+        quietUntil: DateTime.now()
+            .toUtc()
+            .add(const Duration(days: 1))
+            .toIso8601String(),
+      );
+      const expired = MacWalletSecretStore(quietUntil: '2000-01-01T00:00:00Z');
+      final requests = <bool>[];
+      var masterLocked = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        requests.add((call.arguments as Map)['authorize'] as bool);
+        if (masterLocked) throw PlatformException(code: 'wallet_keychain');
+        return {
+          'pending': ['stone_wallet.test'],
+          'can_authorize': true,
+          'wallet_available': true,
+          'omni_available': true,
+        };
+      });
+      expect((await quiet.status(authorize: true)).canAuthorize, false);
+      expect(
+        (await quiet.status(retry: true, authorize: true)).canAuthorize,
+        false,
+      );
+      masterLocked = true;
+      await expectLater(
+        quiet.status(authorize: true),
+        throwsA(
+          isA<WalletInputException>().having(
+            (e) => e.code,
+            'code',
+            MessageCode.walletKeychainQuiet,
+          ),
+        ),
+      );
+      masterLocked = false;
+      expect((await expired.status(authorize: true)).canAuthorize, true);
+      expect(requests, [false, false, false, true]);
+    },
+  );
+
   testWidgets('startup waits for old items and only requests access once', (
     tester,
   ) async {
@@ -156,4 +200,67 @@ void main() {
     expect(calls, contains('storage.read'));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'an existing wallet opens while its old OmniVault settings await approval',
+    (tester) async {
+      final values = <String, String>{
+        WalletVault.mnemonicKey:
+            'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+      };
+      bool checked = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final args = call.arguments as Map;
+        if (call.method == 'storage.status' || call.method == 'storage.retry') {
+          if (call.method == 'storage.retry') {
+            expect(args['authorize'], false);
+            checked = true;
+          }
+          return {
+            'pending': checked
+                ? []
+                : List.generate(24, (i) => 'stone_wallet.v1.omni_refill.$i'),
+            'can_authorize': false,
+            'wallet_available': true,
+            'omni_available': checked,
+          };
+        }
+        final key = args['key'] as String;
+        if (call.method == 'storage.read') {
+          if (!checked && key == WalletVault.networkConfigsKey) {
+            throw PlatformException(code: 'wallet_legacy_pending');
+          }
+          return values[key];
+        }
+        if (call.method == 'storage.write') {
+          values[key] = args['value'] as String;
+        }
+        if (call.method == 'storage.delete') values.remove(key);
+        return null;
+      });
+      await tester.pumpWidget(
+        StoneWalletApp(
+          vault: WalletVault(store: native, useMacWalletDatabase: false),
+          quoteService: TestQuoteService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AssetsPage), findsOneWidget);
+      expect(
+        tester.widget<WalletShell>(find.byType(WalletShell)).omniAvailable,
+        false,
+      );
+      await tester.tap(find.widgetWithText(TextButton, '迁移旧版钱包资料'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '重新检查'));
+      await tester.pumpAndSettle();
+      expect(checked, true);
+      expect(find.byType(AssetsPage), findsOneWidget);
+      expect(
+        tester.widget<WalletShell>(find.byType(WalletShell)).omniAvailable,
+        true,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

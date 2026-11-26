@@ -1734,6 +1734,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletStorageMigrationTitle => 'Import previous wallet data';
 
   @override
+  String get walletKeychainQuiet =>
+      'macOS needs approval to open the wallet. Keychain prompts are paused for today. Open the wallet tomorrow to authorize access.';
+
+  @override
   String get walletLegacyStorageInvalid =>
       'A previous wallet record could not be read. Check the original login keychain and try again.';
 
@@ -1758,6 +1762,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletStorageRecheck => 'Check again';
+
+  @override
+  String get walletStorageOmniWaiting =>
+      'OmniVault device or backup data still needs approval. Enabled automatic sync will resume when those records are available.';
 
   @override
   String get omniRecordTooLarge => 'A CSV record exceeds the supported size.';

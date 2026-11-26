@@ -314,9 +314,21 @@ final class MacWalletDatabase {
     }
 
     private func prepareStorageMigration() throws {
-        // A partial import lives only in this open connection. An interrupted
-        // upgrade leaves both the version-7 database and the original items usable.
-        try execute("CREATE TEMP TABLE wallet_import (name TEXT PRIMARY KEY, value BLOB)")
+        try execute("CREATE TEMP TABLE wallet_import (name TEXT PRIMARY KEY, value BLOB, revision TEXT)")
+        // Store explicit approvals and later wallet edits in the encrypted database.
+        // Version 7 stays readable until the complete import commits.
+        try execute("CREATE TABLE IF NOT EXISTS wallet_import_changes (name TEXT PRIMARY KEY, value BLOB, revision TEXT)")
+        func remember(_ name: String, _ attributes: [String: Any]?) throws {
+            var revision: String?
+            if let created = attributes?[kSecAttrCreationDate as String] as? Date,
+               let modified = attributes?[kSecAttrModificationDate as String] as? Date,
+               Date().timeIntervalSince(modified) > 2 {
+                // File keychain timestamps can have second precision. Only cache
+                // approvals for items older than that resolution.
+                revision = "\(created.timeIntervalSinceReferenceDate.bitPattern)/\(modified.timeIntervalSinceReferenceDate.bitPattern)"
+            }
+            try execute("INSERT OR IGNORE INTO wallet_import(name,revision) VALUES (?,?)", [name, revision])
+        }
         let (status, result) = legacyLookup(legacySettingsService, attributes: true)
         if status != errSecItemNotFound {
             guard status == errSecSuccess, let items = result as? [[String: Any]] else {
@@ -324,21 +336,26 @@ final class MacWalletDatabase {
             }
             for item in items {
                 if let name = item[kSecAttrAccount as String] as? String, name.hasPrefix("stone_wallet.") {
-                    try execute("INSERT OR IGNORE INTO wallet_import(name) VALUES (?)", [name])
+                    try remember(name, item)
                 }
             }
         }
-        let (deviceStatus, _) = legacyLookup(keychainService, account: Self.deviceKeyName, attributes: true)
+        let (deviceStatus, attributes) = legacyLookup(keychainService, account: Self.deviceKeyName, attributes: true)
         if deviceStatus == errSecSuccess {
-            try execute("INSERT INTO wallet_import(name) VALUES (?)", [Self.deviceKeyName])
+            try remember(Self.deviceKeyName, attributes as? [String: Any])
         } else if deviceStatus != errSecItemNotFound {
             throw WalletDatabaseError("wallet_keychain")
         }
+        try execute("DELETE FROM wallet_import WHERE name IN (SELECT name FROM wallet_import_changes WHERE revision IS NULL)")
     }
 
     private func pendingStorageNames() throws -> [String] {
         if storageReady { return [] }
         return try query("SELECT name FROM wallet_import WHERE value IS NULL ORDER BY name").map { try $0.string("name") }
+    }
+
+    private static func isOmniSetupItem(_ name: String) -> Bool {
+        name == deviceKeyName || (name.contains(".omni_") && !name.contains(".omni_callback."))
     }
 
     private func importStorageItem(_ name: String, allowPrompt: Bool) throws {
@@ -357,12 +374,25 @@ final class MacWalletDatabase {
             throw WalletDatabaseError("wallet_legacy_invalid")
         }
         try execute("UPDATE wallet_import SET value=? WHERE name=?", [data, name])
+        if allowPrompt {
+            try execute("""
+                INSERT OR REPLACE INTO wallet_import_changes(name,value,revision)
+                SELECT name,value,revision FROM wallet_import WHERE name=? AND revision IS NOT NULL
+                """, [name])
+        }
     }
 
     private func migrateStorage(allowPrompt: Bool) throws {
         if storageReady { return }
         for name in try pendingStorageNames() { try importStorageItem(name, allowPrompt: false) }
-        if allowPrompt, !requestedKeychainAccess, let first = try pendingStorageNames().first {
+        try execute("""
+            UPDATE wallet_import SET value=(
+                SELECT c.value FROM wallet_import_changes c
+                WHERE c.name=wallet_import.name AND c.revision=wallet_import.revision
+            ) WHERE value IS NULL AND revision IS NOT NULL
+            """)
+        let remaining = try pendingStorageNames()
+        if allowPrompt, !requestedKeychainAccess, let first = remaining.first(where: Self.isOmniSetupItem) ?? remaining.first {
             try importStorageItem(first, allowPrompt: true)
             // Unlocking the login keychain can make other items readable too.
             for name in try pendingStorageNames() where name != first {
@@ -373,6 +403,11 @@ final class MacWalletDatabase {
         try transaction {
             try execute("CREATE TABLE wallet_storage (name TEXT PRIMARY KEY, value BLOB NOT NULL)")
             try execute("INSERT INTO wallet_storage SELECT name,value FROM wallet_import")
+            try execute("""
+                INSERT OR REPLACE INTO wallet_storage SELECT name,value FROM wallet_import_changes
+                WHERE revision IS NULL AND value IS NOT NULL
+                """)
+            try execute("DROP TABLE wallet_import_changes")
             try execute("DROP TABLE wallet_import")
             try execute("PRAGMA user_version = 8")
         }
@@ -380,11 +415,32 @@ final class MacWalletDatabase {
     }
 
     private func storedBytes(_ key: String) throws -> Data? {
-        try query("SELECT value FROM wallet_storage WHERE name=?", [key]).first?["value"] as? Data
+        if storageReady {
+            return try query("SELECT value FROM wallet_storage WHERE name=?", [key]).first?["value"] as? Data
+        }
+        if let edit = try query("SELECT value FROM wallet_import_changes WHERE name=? AND revision IS NULL", [key]).first {
+            return edit["value"] as? Data
+        }
+        guard let record = try query("SELECT value FROM wallet_import WHERE name=?", [key]).first else { return nil }
+        guard let data = record["value"] as? Data else { throw WalletDatabaseError("wallet_legacy_pending") }
+        return data
     }
 
-    private func storeBytes(_ data: Data, for key: String) throws {
-        try execute("INSERT INTO wallet_storage(name,value) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", [key, data])
+    private func storeBytes(_ data: Data?, for key: String) throws {
+        if storageReady {
+            if let data {
+                try execute("INSERT OR REPLACE INTO wallet_storage(name,value) VALUES (?,?)", [key, data])
+            } else {
+                try execute("DELETE FROM wallet_storage WHERE name=?", [key])
+            }
+            return
+        }
+        // An unread legacy value cannot be mistaken for a new or empty setting.
+        _ = try storedBytes(key)
+        try transaction {
+            try execute("INSERT OR REPLACE INTO wallet_import_changes(name,value,revision) VALUES (?,?,NULL)", [key, data])
+            try execute("DELETE FROM wallet_import WHERE name=?", [key])
+        }
     }
 
     private static let schema = [
@@ -604,6 +660,14 @@ final class MacWalletDatabase {
         if let data = try storedBytes(Self.deviceKeyName) {
             guard let key = Self.decodeDeviceKey(data) else { throw WalletDatabaseError("wallet_legacy_invalid") }
             return key
+        }
+        if let data = try storedBytes("stone_wallet.v1.omni_projects") {
+            guard let book = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let projects = book["projects"] as? [Any], projects.isEmpty else {
+                throw WalletDatabaseError("wallet_legacy_invalid")
+            }
+        } else if try storedBytes("stone_wallet.v1.omni_connection") != nil {
+            throw WalletDatabaseError("wallet_legacy_invalid")
         }
         guard let key = SecKeyCreateRandomKey(Self.deviceKeyAttributes as CFDictionary, nil),
               let data = SecKeyCopyExternalRepresentation(key, nil) as Data? else {
@@ -939,12 +1003,14 @@ final class MacWalletDatabase {
         if !storageReady && (opening || allowPrompt || method == "storage.retry") {
             try migrateStorage(allowPrompt: allowPrompt)
         }
+        let pending = try pendingStorageNames()
+        let walletAvailable = try storageReady || integer("SELECT migrated AS value FROM state") != 0
+        let omniAvailable = !pending.contains(where: Self.isOmniSetupItem)
         if checkingStorage {
-            let pending = try pendingStorageNames()
             NSLog("Wallet storage check completed, pending legacy items: %ld", pending.count)
-            return ["pending": pending, "can_authorize": !requestedKeychainAccess] as [String: Any]
+            return ["pending": pending, "can_authorize": !requestedKeychainAccess,
+                    "wallet_available": walletAvailable, "omni_available": omniAvailable] as [String: Any]
         }
-        guard storageReady else { throw WalletDatabaseError("wallet_legacy_pending") }
         if method.hasPrefix("storage.") {
             let name = try arguments.string("key")
             guard name.hasPrefix("stone_wallet.") else { throw WalletDatabaseError() }
@@ -956,12 +1022,16 @@ final class MacWalletDatabase {
             case "storage.write":
                 try storeBytes(Data(try arguments.string("value").utf8), for: name)
             case "storage.delete":
-                try execute("DELETE FROM wallet_storage WHERE name=?", [name])
+                try storeBytes(nil, for: name)
             default: throw WalletDatabaseError()
             }
             return nil
         }
-        if method.hasPrefix("pool.") { return try poolCall(method, arguments) }
+        guard walletAvailable else { throw WalletDatabaseError("wallet_legacy_pending") }
+        if method.hasPrefix("pool.") {
+            guard omniAvailable else { throw WalletDatabaseError("wallet_legacy_pending") }
+            return try poolCall(method, arguments)
+        }
         if method.hasPrefix("funds.") { return try fundsCall(method, arguments) }
         switch method {
         case "recovery.export":

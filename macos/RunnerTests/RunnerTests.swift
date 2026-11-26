@@ -1,6 +1,7 @@
 import Foundation
 import FlutterMacOS
 import Security
+import SQLCipher
 import XCTest
 @testable import Asterkeel_Wallet
 
@@ -326,6 +327,7 @@ final class RunnerTests: XCTestCase {
         var protected = Set<String>()
         var cancel = false
         var unlocksOthers = false
+        var revisions: [String: Date] = [:]
         var prompts: [String] = []
         var reads: [String] = []
 
@@ -333,11 +335,18 @@ final class RunnerTests: XCTestCase {
             let attributes = query as NSDictionary
             let account = attributes[kSecAttrAccount] as? String
             if attributes[kSecReturnAttributes] as? Bool == true {
+                func metadata(_ name: String) -> [String: Any] {
+                    let date = Date(timeIntervalSince1970: 1234)
+                    return [kSecAttrAccount as String: name, kSecAttrCreationDate as String: date,
+                            kSecAttrModificationDate as String: revisions[name] ?? date]
+                }
                 if let account {
-                    return records[account] == nil ? errSecItemNotFound : errSecSuccess
+                    guard records[account] != nil else { return errSecItemNotFound }
+                    result?.pointee = metadata(account) as NSDictionary
+                    return errSecSuccess
                 }
                 let names = records.keys.filter { $0 != master && $0 != device }
-                result?.pointee = names.map { [kSecAttrAccount as String: $0] } as NSArray
+                result?.pointee = names.map(metadata) as NSArray
                 return names.isEmpty ? errSecItemNotFound : errSecSuccess
             }
             guard let account, let data = records[account] else { return errSecItemNotFound }
@@ -507,7 +516,7 @@ final class RunnerTests: XCTestCase {
         let pending = try XCTUnwrap(database!.call("storage.status", [:]) as? [String: Any])
         XCTAssertEqual(pending["pending"] as? [String], [old.device, s3])
         XCTAssertThrowsError(try database!.call("pool.device", [:]))
-        XCTAssertThrowsError(try database!.call("storage.write", ["key": config, "value": "new"]))
+        XCTAssertThrowsError(try database!.call("storage.write", ["key": s3, "value": "new"]))
         _ = try database!.call("storage.retry", [:])
         XCTAssertTrue(old.prompts.isEmpty)
         let one = try XCTUnwrap(database!.call("storage.retry", ["authorize": true]) as? [String: Any])
@@ -523,6 +532,70 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(try database!.call("storage.read", ["key": config]) as? String, "newer-config")
         XCTAssertEqual((try database!.call("pool.device", [:]) as? FlutterStandardTypedData)?.data, publicKey)
         XCTAssertEqual(old.prompts.count, 1)
+    }
+
+    func testEstablishedWalletWorksWhileIndependentPermissionsArePending() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = LegacyItems()
+        var database: MacWalletDatabase? = old.open(directory)
+        let group: [String: Any] = [
+            "id": walletID, "kind": "privateKey", "name": "Existing", "secret": key, "network_id": 56,
+            "identity": address.lowercased(), "accounts": [["account_index": 0, "name": "Account", "evm": address, "tron": tron]],
+        ]
+        _ = try database!.call("migrate", ["groups": [group], "activeId": walletID + ":0"])
+        database = nil
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(directory.appendingPathComponent("wallet.db").path, &handle), SQLITE_OK)
+        let syntheticPassphrase = String(repeating: "B", count: 32)
+        XCTAssertEqual(Data(syntheticPassphrase.utf8), old.records[old.master])
+        XCTAssertEqual(sqlite3_exec(handle, "PRAGMA key = '\(syntheticPassphrase)'", nil, nil, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(handle, "DROP TABLE wallet_storage; PRAGMA user_version=7", nil, nil, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_close(handle), SQLITE_OK)
+
+        let callback = "stone_wallet.v1.omni_callback.example"
+        let protected = (0..<23).map { String(format: "stone_wallet.v1.omni_refill.%02d", $0) } + [callback]
+        let preference = "stone_wallet.v1.app_preferences"
+        let deleted = "stone_wallet.test.removed"
+        old.records[preference] = Data("before".utf8)
+        old.records[deleted] = Data("old setting".utf8)
+        for name in protected { old.records[name] = Data("original".utf8) }
+        old.protected = Set(protected)
+        database = old.open(directory)
+        func status(_ authorize: Bool = false) throws -> [String: Any] {
+            try XCTUnwrap(database!.call("storage.status", ["authorize": authorize]) as? [String: Any])
+        }
+        let first = try status(true)
+        XCTAssertEqual(first["wallet_available"] as? Bool, true)
+        XCTAssertEqual(first["omni_available"] as? Bool, false)
+        XCTAssertEqual((first["pending"] as? [String])?.count, 23)
+        XCTAssertEqual(try summary(database!)["active_id"] as? String, walletID + ":0")
+        XCTAssertThrowsError(try database!.call("pool.device", [:]))
+        XCTAssertThrowsError(try database!.call("storage.delete", ["key": protected[1]]))
+        _ = try database!.call("storage.write", ["key": preference, "value": "after"])
+        _ = try database!.call("storage.delete", ["key": deleted])
+        database = nil
+        database = old.open(directory)
+        XCTAssertEqual((try status(true)["pending"] as? [String])?.count, 22)
+        XCTAssertEqual(old.prompts, Array(protected.prefix(2)))
+        XCTAssertEqual(try database!.call("storage.read", ["key": preference]) as? String, "after")
+        XCTAssertNil(try database!.call("storage.read", ["key": deleted]))
+        database = nil
+        old.records[protected[0]] = Data("updated elsewhere".utf8)
+        old.revisions[protected[0]] = Date(timeIntervalSince1970: 2345)
+        database = old.open(directory)
+        XCTAssertEqual((try status()["pending"] as? [String])?.count, 23)
+        XCTAssertThrowsError(try database!.call("storage.read", ["key": protected[0]]))
+        old.protected = [callback]
+        let onlyCallback = try XCTUnwrap(database!.call("storage.retry", [:]) as? [String: Any])
+        XCTAssertEqual(onlyCallback["pending"] as? [String], [callback])
+        XCTAssertEqual(onlyCallback["omni_available"] as? Bool, true)
+        old.protected = []
+        _ = try database!.call("storage.retry", [:])
+        XCTAssertEqual(try database!.call("storage.read", ["key": protected[0]]) as? String, "updated elsewhere")
+        XCTAssertEqual(try database!.call("storage.read", ["key": preference]) as? String, "after")
+        XCTAssertNil(try database!.call("storage.read", ["key": deleted]))
+        XCTAssertEqual(try summary(database!)["groups_count"] as? Int, 1)
     }
 
     func testPlatformPoolsUseIndependentIndicesAndPersistentDeviceKey() throws {

@@ -304,10 +304,20 @@ abstract class FlutterSecretStore implements SecretStore {
       : _PluginSecretStore(storage ?? const FlutterSecureStorage());
 }
 
-typedef WalletStorageStatus = ({List<String> pending, bool canAuthorize});
+typedef WalletStorageStatus = ({
+  List<String> pending,
+  bool canAuthorize,
+  bool walletAvailable,
+  bool omniAvailable,
+});
 
 class MacWalletSecretStore implements FlutterSecretStore {
-  const MacWalletSecretStore();
+  const MacWalletSecretStore({
+    this.quietUntil = const String.fromEnvironment(
+      'ASTERKEEL_KEYCHAIN_QUIET_UNTIL',
+    ),
+  });
+  final String quietUntil;
   static const _channel = MethodChannel('asterkeel/wallet_database');
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
@@ -327,16 +337,30 @@ class MacWalletSecretStore implements FlutterSecretStore {
     bool retry = false,
     bool authorize = false,
   }) async {
-    final data = await _call<Map<Object?, Object?>>(
-      retry ? 'retry' : 'status',
-      {'authorize': authorize},
-    );
+    final deadline = DateTime.tryParse(quietUntil);
+    final quiet = deadline != null && DateTime.now().isBefore(deadline);
+    final Map<Object?, Object?>? data;
+    try {
+      data = await _call<Map<Object?, Object?>>(retry ? 'retry' : 'status', {
+        'authorize': authorize && !quiet,
+      });
+    } on WalletInputException catch (error) {
+      if (quiet && error.code == MessageCode.walletUnlockRequired) {
+        throw const WalletInputException(MessageCode.walletKeychainQuiet);
+      }
+      rethrow;
+    }
     if (data case {
       'pending': final List<Object?> pending,
       'can_authorize': final bool canAuthorize,
     }) {
       if (pending.every((item) => item is String)) {
-        return (pending: pending.cast<String>(), canAuthorize: canAuthorize);
+        return (
+          pending: pending.cast<String>(),
+          canAuthorize: canAuthorize && !quiet,
+          walletAvailable: pending.isEmpty || data['wallet_available'] == true,
+          omniAvailable: pending.isEmpty || data['omni_available'] == true,
+        );
       }
     }
     throw const WalletInputException(MessageCode.omniStorageError);
@@ -420,7 +444,12 @@ class WalletVault {
     if (store is MacWalletSecretStore) {
       return store.status(retry: retry, authorize: authorize);
     }
-    return (pending: const <String>[], canAuthorize: false);
+    return (
+      pending: const <String>[],
+      canAuthorize: false,
+      walletAvailable: true,
+      omniAvailable: true,
+    );
   }
 
   Future<void>? _databaseReady;

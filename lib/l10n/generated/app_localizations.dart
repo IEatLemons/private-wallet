@@ -2897,6 +2897,12 @@ abstract class AppLocalizations {
   /// **'Import previous wallet data'**
   String get walletStorageMigrationTitle;
 
+  /// No description provided for @walletKeychainQuiet.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS needs approval to open the wallet. Keychain prompts are paused for today. Open the wallet tomorrow to authorize access.'**
+  String get walletKeychainQuiet;
+
   /// No description provided for @walletLegacyStorageInvalid.
   ///
   /// In en, this message translates to:
@@ -2938,6 +2944,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check again'**
   String get walletStorageRecheck;
+
+  /// No description provided for @walletStorageOmniWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniVault device or backup data still needs approval. Enabled automatic sync will resume when those records are available.'**
+  String get walletStorageOmniWaiting;
 
   /// No description provided for @omniRecordTooLarge.
   ///

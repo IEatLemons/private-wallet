@@ -381,6 +381,7 @@ String tr(
     MessageCode.msgCannotAccessSecureDeviceStorageCheckThatKeychain =>
       strings.msgCannotAccessSecureDeviceStorageCheckThatKeychain,
     MessageCode.walletUnlockRequired => strings.walletUnlockRequired,
+    MessageCode.walletKeychainQuiet => strings.walletKeychainQuiet,
     MessageCode.walletStorageMigrationTitle =>
       strings.walletStorageMigrationTitle,
     MessageCode.walletLegacyStorageInvalid =>

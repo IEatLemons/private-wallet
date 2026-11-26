@@ -530,9 +530,14 @@ requires a separate, explicit owner verification.
 
 Older releases stored individual items in the login keychain. On upgrade the
 wallet imports the items it can read silently, including the original device
-identity. If macOS requires individual approval, the wallet shows the remaining
-items before starting synchronization. It keeps the originals and commits the
-database migration when every item is available.
+identity. If macOS requires individual approval, an existing database wallet
+stays available. The wallet remembers approvals in its encrypted database and
+rechecks item modification dates when it reopens. An unread old value is protected
+from overwrites. OmniVault can resume once its device and settings are available.
+The import keeps the originals and completes when every item is available.
+A local update can defer keychain prompts until the following day by setting
+`--dart-define=ASTERKEEL_KEYCHAIN_QUIET_UNTIL=<ISO-8601 instant>` at build time.
+During that period the application only attempts silent access.
 
 To verify the actual native secure-storage path with temporary synthetic data:
 

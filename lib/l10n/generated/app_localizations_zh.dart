@@ -1562,6 +1562,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get walletStorageMigrationTitle => '迁移旧版钱包资料';
 
   @override
+  String get walletKeychainQuiet => 'Mac 需要授权才能打开钱包。今天的钥匙串提示已暂停，明天打开钱包时可继续。';
+
+  @override
   String get walletLegacyStorageInvalid => '旧版钱包记录无法读取。请检查原来的登录钥匙串后再试。';
 
   @override
@@ -1585,6 +1588,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get walletStorageRecheck => '重新检查';
+
+  @override
+  String get walletStorageOmniWaiting =>
+      'OmniVault 的设备或备份资料仍待授权。迁移这些资料后，钱包会恢复已开启的自动同步。';
 
   @override
   String get omniRecordTooLarge => 'CSV 中有一条记录超过支持的大小。';
@@ -4620,6 +4627,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get walletStorageMigrationTitle => '移轉舊版錢包資料';
 
   @override
+  String get walletKeychainQuiet => 'Mac 需要你的授權才能打開錢包。今天已暫停鑰匙圈提示，你可在明天打開錢包時授權。';
+
+  @override
   String get walletLegacyStorageInvalid => '無法讀取舊版錢包記錄。請檢查原本的登入鑰匙圈後再試。';
 
   @override
@@ -4643,6 +4653,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get walletStorageRecheck => '重新檢查';
+
+  @override
+  String get walletStorageOmniWaiting =>
+      'OmniVault 的裝置或備份資料仍待授權。移轉這些資料後，錢包會恢復已開啟的自動同步。';
 
   @override
   String get omniRecordTooLarge => 'CSV 中有一筆記錄超過支援的大小。';
