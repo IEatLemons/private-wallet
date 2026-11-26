@@ -79,7 +79,7 @@ extension MacWalletBook on WalletVault {
       throw WalletInputException(switch (error.code) {
         'wallet_legacy_pending' => MessageCode.walletStorageMigrationTitle,
         'wallet_legacy_invalid' => MessageCode.walletLegacyStorageInvalid,
-        'wallet_keychain' =>
+        'wallet_unlock_required' || 'wallet_keychain' =>
           MessageCode.msgCannotAccessSecureDeviceStorageCheckThatKeychain,
         'account_missing' => MessageCode.msgAccountNotFound,
         'wallet_missing' => MessageCode.msgWalletNotFound,

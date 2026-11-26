@@ -2888,8 +2888,14 @@ abstract class AppLocalizations {
   /// No description provided for @walletUnlockRequired.
   ///
   /// In en, this message translates to:
-  /// **'The wallet could not open its database key. Unlock the Mac login keychain and check again. If you cancelled the prompt, reopen the wallet to request access again.'**
+  /// **'The wallet needs access to your Mac login keychain. Choose Unlock now to approve access in the macOS dialog.'**
   String get walletUnlockRequired;
+
+  /// No description provided for @walletUnlockNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock now'**
+  String get walletUnlockNow;
 
   /// No description provided for @walletStorageMigrationTitle.
   ///
@@ -2900,7 +2906,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletKeychainQuiet.
   ///
   /// In en, this message translates to:
-  /// **'macOS needs approval to open the wallet. Keychain prompts are paused for today. Open the wallet tomorrow to authorize access.'**
+  /// **'Automatic keychain prompts are paused. Choose Unlock now to approve access in the macOS dialog.'**
   String get walletKeychainQuiet;
 
   /// No description provided for @walletLegacyStorageInvalid.
@@ -2918,14 +2924,8 @@ abstract class AppLocalizations {
   /// No description provided for @walletStorageMigrationAllow.
   ///
   /// In en, this message translates to:
-  /// **'Continue to request access once. Choose Always Allow for this wallet in the system prompt.'**
+  /// **'Choose Continue import to authorize one previous item now. Choose Always Allow if you want macOS to remember your approval for that item.'**
   String get walletStorageMigrationAllow;
-
-  /// No description provided for @walletStorageMigrationCheck.
-  ///
-  /// In en, this message translates to:
-  /// **'Import will continue the next time you open the wallet. Choose Always Allow when macOS asks to remember that item\'s approval. If you have granted access in Keychain Access, choose Check again.'**
-  String get walletStorageMigrationCheck;
 
   /// No description provided for @walletStorageMigrationItems.
   ///

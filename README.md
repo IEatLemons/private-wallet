@@ -524,8 +524,10 @@ The macOS sandbox permits outbound RPC connections and access to user-selected f
 
 On macOS the login keychain protects one key for the SQLCipher wallet database.
 Preferences, OmniVault device identity, connection settings and backup credentials
-use that database. The wallet can request keychain access once per launch.
-Background jobs share the open database. Exporting a platform recovery phrase
+use that database. Startup can request keychain access once. If the database is
+locked, choose **Unlock now** to authorize access in the macOS dialog. Cancelling
+returns to the same screen and the button is available again. Background jobs
+share the open database. Exporting a platform recovery phrase
 requires a separate, explicit owner verification.
 
 Older releases stored individual items in the login keychain. On upgrade the
@@ -535,9 +537,10 @@ stays available. The wallet remembers approvals in its encrypted database and
 rechecks item modification dates when it reopens. An unread old value is protected
 from overwrites. OmniVault can resume once its device and settings are available.
 The import keeps the originals and completes when every item is available.
-A local update can defer keychain prompts until the following day by setting
+A local update can defer automatic keychain prompts until a chosen time by setting
 `--dart-define=ASTERKEEL_KEYCHAIN_QUIET_UNTIL=<ISO-8601 instant>` at build time.
-During that period the application only attempts silent access.
+**Unlock now** and **Continue import** are available during that period. Each click
+can request access to one item. **Check again** always checks silently.
 
 To verify the actual native secure-storage path with temporary synthetic data:
 

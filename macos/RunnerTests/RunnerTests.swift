@@ -444,6 +444,61 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(old.prompts.count, 1)
     }
 
+    func testSingleUnlockCanBeRequestedImmediatelyAfterCancellation() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = LegacyItems()
+        let legacy = "stone_wallet.v1.omni_s3.connection.example"
+        old.records[legacy] = Data("fixture".utf8)
+        old.protected = [old.master, legacy]
+        let database = old.open(directory)
+        func expectLocked(_ method: String, _ arguments: [String: Any] = [:]) {
+            XCTAssertThrowsError(try database.call(method, arguments)) {
+                XCTAssertEqual(($0 as? WalletDatabaseError)?.code, "wallet_unlock_required")
+            }
+        }
+
+        expectLocked("storage.status")
+        XCTAssertTrue(old.prompts.isEmpty)
+        old.cancel = true
+        expectLocked("storage.authorize")
+        expectLocked("storage.status", ["authorize": true])
+        expectLocked("storage.retry")
+        XCTAssertEqual(old.prompts, [old.master])
+
+        old.cancel = false
+        let opened = try XCTUnwrap(database.call("storage.authorize", [:]) as? [String: Any])
+        XCTAssertEqual(opened["pending"] as? [String], [legacy])
+        _ = try database.call("storage.retry", ["authorize": true])
+        XCTAssertEqual(old.prompts, [old.master, old.master])
+        let imported = try XCTUnwrap(database.call("storage.authorize", [:]) as? [String: Any])
+        XCTAssertEqual(imported["pending"] as? [String], [])
+        XCTAssertEqual(old.prompts, [old.master, old.master, legacy])
+    }
+
+    func testSingleUnlockChecksAnAlreadyAccessibleDatabaseWithoutPromptingForLegacyItems() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = LegacyItems()
+        let legacy = "stone_wallet.test.legacy"
+        old.records[legacy] = Data("fixture".utf8)
+        old.protected = [old.master, legacy]
+        var database: MacWalletDatabase? = old.open(directory)
+        XCTAssertThrowsError(try database!.call("storage.status", [:]))
+        old.protected.remove(old.master)
+        let result = try XCTUnwrap(database!.call("storage.authorize", [:]) as? [String: Any])
+        XCTAssertEqual(result["pending"] as? [String], [legacy])
+        XCTAssertTrue(old.prompts.isEmpty)
+
+        database = nil
+        old.records.removeValue(forKey: old.master)
+        database = old.open(directory)
+        XCTAssertThrowsError(try database!.call("storage.authorize", [:])) {
+            XCTAssertEqual(($0 as? WalletDatabaseError)?.code, "wallet_keychain")
+        }
+        XCTAssertTrue(old.prompts.isEmpty)
+    }
+
     func testSingleUnlockResumesEveryLegacyItemMadeReadableByOneApproval() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

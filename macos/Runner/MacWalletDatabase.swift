@@ -13,6 +13,8 @@ struct WalletDatabaseError: Error {
 
 final class MacWalletDatabase {
     typealias KeychainLookup = (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+    // Opening the database and migrating old items share one system prompt per request.
+    private final class KeychainPrompt { var available = true }
 
     private let directory: URL
     private let keychainService: String
@@ -163,7 +165,7 @@ final class MacWalletDatabase {
         lockDescriptor = -1
     }
 
-    private func open(allowPrompt: Bool) throws {
+    private func open(prompt: KeychainPrompt?) throws {
         if handle != nil { return }
         do {
             try FileManager.default.createDirectory(
@@ -181,7 +183,7 @@ final class MacWalletDatabase {
             }
             let path = directory.appendingPathComponent("wallet.db").path
             let exists = FileManager.default.fileExists(atPath: path)
-            var key = try databaseKey(existingFile: exists, allowPrompt: allowPrompt)
+            var key = try databaseKey(existingFile: exists, prompt: prompt)
             defer { key.resetBytes(in: key.indices) }
             guard sqlite3_open_v2(path, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
                 throw WalletDatabaseError()
@@ -238,7 +240,7 @@ final class MacWalletDatabase {
             }
             storageReady = version == 8
             if !storageReady {
-                try prepareStorageMigration()
+                try prepareStorageMigration(prompt: prompt)
             }
         } catch {
             close()
@@ -246,7 +248,16 @@ final class MacWalletDatabase {
         }
     }
 
-    private func databaseKey(existingFile: Bool, allowPrompt: Bool) throws -> Data {
+    private static func keychainError(_ status: OSStatus) -> WalletDatabaseError {
+        switch status {
+        case errSecInteractionNotAllowed, errSecInteractionRequired, errSecAuthFailed, errSecUserCanceled:
+            return WalletDatabaseError("wallet_unlock_required")
+        default:
+            return WalletDatabaseError("wallet_keychain")
+        }
+    }
+
+    private func databaseKey(existingFile: Bool, prompt: KeychainPrompt?) throws -> Data {
         let attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
@@ -257,19 +268,19 @@ final class MacWalletDatabase {
         lookup[kSecReturnData as String] = true
         lookup[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = keychainOperation(allowPrompt: allowPrompt) { keychainLookup(lookup as CFDictionary, &result) }
+        let status = keychainOperation(prompt: prompt) { keychainLookup(lookup as CFDictionary, &result) }
         if status == errSecSuccess, let key = result as? Data, key.count == 32 {
             return key
         }
-        guard status == errSecItemNotFound, !existingFile else { throw WalletDatabaseError("wallet_keychain") }
+        guard status == errSecItemNotFound, !existingFile else { throw Self.keychainError(status) }
         var key = Data(count: 32)
         guard key.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }) == errSecSuccess else {
             throw WalletDatabaseError("wallet_keychain")
         }
         var item = attributes
         item[kSecValueData as String] = key
-        let added = keychainOperation(allowPrompt: allowPrompt) { SecItemAdd(item as CFDictionary, nil) }
-        guard added == errSecSuccess else { throw WalletDatabaseError("wallet_keychain") }
+        let added = keychainOperation(prompt: prompt) { SecItemAdd(item as CFDictionary, nil) }
+        guard added == errSecSuccess else { throw Self.keychainError(added) }
         return key
     }
 
@@ -277,7 +288,7 @@ final class MacWalletDatabase {
     // options alone don't suppress that Keychain's ACL dialogs. Keep the quiet
     // scope synchronous and restore the Security framework's previous setting.
     private static let keychainInteractionLock = NSLock()
-    private func keychainOperation(allowPrompt: Bool, _ operation: () -> OSStatus) -> OSStatus {
+    private func keychainOperation(prompt: KeychainPrompt?, _ operation: () -> OSStatus) -> OSStatus {
         Self.keychainInteractionLock.lock()
         defer { Self.keychainInteractionLock.unlock() }
         var previous = DarwinBoolean(false)
@@ -288,17 +299,18 @@ final class MacWalletDatabase {
         let status = operation()
         let restore = SecKeychainSetUserInteractionAllowed(previous.boolValue)
         guard restore == errSecSuccess else { return restore }
-        guard previous.boolValue, allowPrompt, !requestedKeychainAccess,
+        guard previous.boolValue, let prompt, prompt.available,
               status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecInteractionRequired else {
             return status
         }
+        prompt.available = false
         requestedKeychainAccess = true
         NSLog("Wallet storage requested keychain authorization")
         return operation()
     }
 
     private func legacyLookup(_ service: String, account: String? = nil, attributes: Bool = false,
-                              allowPrompt: Bool = false) -> (OSStatus, CFTypeRef?) {
+                              prompt: KeychainPrompt? = nil) -> (OSStatus, CFTypeRef?) {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
             kSecAttrSynchronizable as String: false,
@@ -307,13 +319,13 @@ final class MacWalletDatabase {
         query[kSecAttrAccount as String] = account
         query[(attributes ? kSecReturnAttributes : kSecReturnData) as String] = true
         var result: CFTypeRef?
-        let status = keychainOperation(allowPrompt: allowPrompt) {
+        let status = keychainOperation(prompt: prompt) {
             keychainLookup(query as CFDictionary, &result)
         }
         return (status, result)
     }
 
-    private func prepareStorageMigration() throws {
+    private func prepareStorageMigration(prompt: KeychainPrompt?) throws {
         try execute("CREATE TEMP TABLE wallet_import (name TEXT PRIMARY KEY, value BLOB, revision TEXT)")
         // Store explicit approvals and later wallet edits in the encrypted database.
         // Version 7 stays readable until the complete import commits.
@@ -329,10 +341,10 @@ final class MacWalletDatabase {
             }
             try execute("INSERT OR IGNORE INTO wallet_import(name,revision) VALUES (?,?)", [name, revision])
         }
-        let (status, result) = legacyLookup(legacySettingsService, attributes: true)
+        let (status, result) = legacyLookup(legacySettingsService, attributes: true, prompt: prompt)
         if status != errSecItemNotFound {
             guard status == errSecSuccess, let items = result as? [[String: Any]] else {
-                throw WalletDatabaseError("wallet_keychain")
+                throw Self.keychainError(status)
             }
             for item in items {
                 if let name = item[kSecAttrAccount as String] as? String, name.hasPrefix("stone_wallet.") {
@@ -340,11 +352,11 @@ final class MacWalletDatabase {
                 }
             }
         }
-        let (deviceStatus, attributes) = legacyLookup(keychainService, account: Self.deviceKeyName, attributes: true)
+        let (deviceStatus, attributes) = legacyLookup(keychainService, account: Self.deviceKeyName, attributes: true, prompt: prompt)
         if deviceStatus == errSecSuccess {
             try remember(Self.deviceKeyName, attributes as? [String: Any])
         } else if deviceStatus != errSecItemNotFound {
-            throw WalletDatabaseError("wallet_keychain")
+            throw Self.keychainError(deviceStatus)
         }
         try execute("DELETE FROM wallet_import WHERE name IN (SELECT name FROM wallet_import_changes WHERE revision IS NULL)")
     }
@@ -358,9 +370,9 @@ final class MacWalletDatabase {
         name == deviceKeyName || (name.contains(".omni_") && !name.contains(".omni_callback."))
     }
 
-    private func importStorageItem(_ name: String, allowPrompt: Bool) throws {
+    private func importStorageItem(_ name: String, prompt: KeychainPrompt? = nil) throws {
         let isDevice = name == Self.deviceKeyName
-        let (status, result) = legacyLookup(isDevice ? keychainService : legacySettingsService, account: name, allowPrompt: allowPrompt)
+        let (status, result) = legacyLookup(isDevice ? keychainService : legacySettingsService, account: name, prompt: prompt)
         switch status {
         case errSecInteractionNotAllowed, errSecInteractionRequired, errSecAuthFailed, errSecUserCanceled: return
         case errSecSuccess: break
@@ -374,7 +386,7 @@ final class MacWalletDatabase {
             throw WalletDatabaseError("wallet_legacy_invalid")
         }
         try execute("UPDATE wallet_import SET value=? WHERE name=?", [data, name])
-        if allowPrompt {
+        if prompt != nil {
             try execute("""
                 INSERT OR REPLACE INTO wallet_import_changes(name,value,revision)
                 SELECT name,value,revision FROM wallet_import WHERE name=? AND revision IS NOT NULL
@@ -382,9 +394,9 @@ final class MacWalletDatabase {
         }
     }
 
-    private func migrateStorage(allowPrompt: Bool) throws {
+    private func migrateStorage(prompt: KeychainPrompt?) throws {
         if storageReady { return }
-        for name in try pendingStorageNames() { try importStorageItem(name, allowPrompt: false) }
+        for name in try pendingStorageNames() { try importStorageItem(name) }
         try execute("""
             UPDATE wallet_import SET value=(
                 SELECT c.value FROM wallet_import_changes c
@@ -392,11 +404,11 @@ final class MacWalletDatabase {
             ) WHERE value IS NULL AND revision IS NOT NULL
             """)
         let remaining = try pendingStorageNames()
-        if allowPrompt, !requestedKeychainAccess, let first = remaining.first(where: Self.isOmniSetupItem) ?? remaining.first {
-            try importStorageItem(first, allowPrompt: true)
+        if let prompt, prompt.available, let first = remaining.first(where: Self.isOmniSetupItem) ?? remaining.first {
+            try importStorageItem(first, prompt: prompt)
             // Unlocking the login keychain can make other items readable too.
             for name in try pendingStorageNames() where name != first {
-                try importStorageItem(name, allowPrompt: false)
+                try importStorageItem(name)
             }
         }
         guard try pendingStorageNames().isEmpty else { return }
@@ -996,12 +1008,15 @@ final class MacWalletDatabase {
         guard method != "pool.exportMnemonic" || mnemonicExportAuthenticated else {
             throw WalletDatabaseError("seed_auth_failed")
         }
-        let checkingStorage = method == "storage.status" || method == "storage.retry"
-        let allowPrompt = checkingStorage && arguments["authorize"] as? Bool == true
+        let userRequested = method == "storage.authorize"
+        let checkingStorage = userRequested || method == "storage.status" || method == "storage.retry"
+        let automaticPrompt = checkingStorage && arguments["authorize"] as? Bool == true && !requestedKeychainAccess
+        let prompt = userRequested || automaticPrompt ? KeychainPrompt() : nil
         let opening = handle == nil
-        try open(allowPrompt: allowPrompt)
-        if !storageReady && (opening || allowPrompt || method == "storage.retry") {
-            try migrateStorage(allowPrompt: allowPrompt)
+        try open(prompt: prompt)
+        if !storageReady && (opening || prompt != nil || method == "storage.retry") {
+            // A click to open a closed database must not ask about an unrelated legacy item.
+            try migrateStorage(prompt: userRequested && opening ? nil : prompt)
         }
         let pending = try pendingStorageNames()
         let walletAvailable = try storageReady || integer("SELECT migrated AS value FROM state") != 0

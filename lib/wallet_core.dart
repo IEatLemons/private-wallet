@@ -325,7 +325,9 @@ class MacWalletSecretStore implements FlutterSecretStore {
       return await _channel.invokeMethod<T>('storage.$method', arguments);
     } on PlatformException catch (e) {
       throw WalletInputException(switch (e.code) {
-        'wallet_keychain' => MessageCode.walletUnlockRequired,
+        'wallet_unlock_required' => MessageCode.walletUnlockRequired,
+        'wallet_keychain' =>
+          MessageCode.msgCannotAccessSecureDeviceStorageCheckThatKeychain,
         'wallet_legacy_pending' => MessageCode.walletStorageMigrationTitle,
         'wallet_legacy_invalid' => MessageCode.walletLegacyStorageInvalid,
         _ => MessageCode.omniStorageError,
@@ -336,16 +338,27 @@ class MacWalletSecretStore implements FlutterSecretStore {
   Future<WalletStorageStatus> status({
     bool retry = false,
     bool authorize = false,
+  }) => _storageStatus(retry ? 'retry' : 'status', authorize: authorize);
+
+  // Called only after the user presses the foreground authorization button.
+  Future<WalletStorageStatus> authorizeNow() => _storageStatus('authorize');
+
+  Future<WalletStorageStatus> _storageStatus(
+    String method, {
+    bool authorize = false,
   }) async {
     final deadline = DateTime.tryParse(quietUntil);
     final quiet = deadline != null && DateTime.now().isBefore(deadline);
     final Map<Object?, Object?>? data;
     try {
-      data = await _call<Map<Object?, Object?>>(retry ? 'retry' : 'status', {
-        'authorize': authorize && !quiet,
-      });
+      data = await _call<Map<Object?, Object?>>(
+        method,
+        method == 'authorize' ? null : {'authorize': authorize && !quiet},
+      );
     } on WalletInputException catch (error) {
-      if (quiet && error.code == MessageCode.walletUnlockRequired) {
+      if (quiet &&
+          method != 'authorize' &&
+          error.code == MessageCode.walletUnlockRequired) {
         throw const WalletInputException(MessageCode.walletKeychainQuiet);
       }
       rethrow;
@@ -436,6 +449,13 @@ class WalletVault {
 
   final SecretStore _store;
   final MethodChannel? _database;
+  Future<WalletStorageStatus> authorizeLocalStorage() {
+    final store = _store;
+    return store is MacWalletSecretStore
+        ? store.authorizeNow()
+        : prepareLocalStorage();
+  }
+
   Future<WalletStorageStatus> prepareLocalStorage({
     bool retry = false,
     bool authorize = false,

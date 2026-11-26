@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -66,7 +67,7 @@ void main() {
     () async {
       messenger.setMockMethodCallHandler(channel, (_) async {
         throw PlatformException(
-          code: 'wallet_keychain',
+          code: 'wallet_unlock_required',
           details: 'native diagnostic',
         );
       });
@@ -127,7 +128,9 @@ void main() {
       var masterLocked = false;
       messenger.setMockMethodCallHandler(channel, (call) async {
         requests.add((call.arguments as Map)['authorize'] as bool);
-        if (masterLocked) throw PlatformException(code: 'wallet_keychain');
+        if (masterLocked) {
+          throw PlatformException(code: 'wallet_unlock_required');
+        }
         return {
           'pending': ['stone_wallet.test'],
           'can_authorize': true,
@@ -157,49 +160,148 @@ void main() {
     },
   );
 
-  testWidgets('startup waits for old items and only requests access once', (
+  testWidgets('a quiet wallet can be unlocked now and retried after cancel', (
     tester,
   ) async {
-    var remaining = 2;
-    final requests = <bool>[];
-    final calls = <String>[];
+    final quiet = MacWalletSecretStore(
+      quietUntil: DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 1))
+          .toIso8601String(),
+    );
+    final firstPrompt = Completer<void>();
+    final checks = <String>[];
+    var prompts = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call.method);
-      if (call.method == 'storage.status' || call.method == 'storage.retry') {
-        requests.add((call.arguments as Map)['authorize'] as bool);
-        if (call.method == 'storage.retry') remaining--;
-        return {
-          'pending': List.generate(
-            remaining,
-            (i) => 'stone_wallet.test.item_$i',
-          ),
-          'can_authorize': false,
-        };
+      switch (call.method) {
+        case 'storage.status':
+        case 'storage.retry':
+          checks.add(call.method);
+          expect((call.arguments as Map)['authorize'], false);
+          throw PlatformException(code: 'wallet_unlock_required');
+        case 'storage.authorize':
+          prompts++;
+          if (prompts == 1) {
+            await firstPrompt.future;
+            throw PlatformException(code: 'wallet_unlock_required');
+          }
+          return {'pending': [], 'can_authorize': false};
+        case 'storage.read':
+        case 'storage.write':
+        case 'storage.delete':
+          return null;
+        default:
+          throw UnsupportedError(call.method);
       }
-      expect(remaining, 0);
-      return null;
     });
     await tester.pumpWidget(
       StoneWalletApp(
-        vault: WalletVault(store: native, useMacWalletDatabase: false),
+        vault: WalletVault(store: quiet, useMacWalletDatabase: false),
         quoteService: TestQuoteService(),
       ),
     );
     await tester.pumpAndSettle();
-    expect(calls, ['storage.status']);
-    expect(find.byType(WalletShell), findsNothing);
-    expect(requests, [true]);
-    await tester.tap(find.widgetWithText(FilledButton, '重新检查'));
+    expect(find.textContaining('明天'), findsNothing);
+    final unlock = find.widgetWithText(FilledButton, '立即解锁');
+    expect(unlock, findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '重新检查'));
     await tester.pumpAndSettle();
-    expect(requests, [true, false]);
-    expect(find.byType(WalletShell), findsNothing);
-    await tester.tap(find.widgetWithText(FilledButton, '重新检查'));
+    expect(checks, ['storage.status', 'storage.retry']);
+    expect(prompts, 0);
+
+    // Two taps delivered before the next frame share the same OS dialog.
+    await tester.tap(unlock);
+    await tester.tap(unlock);
+    await tester.pump();
+    expect(prompts, 1);
+    firstPrompt.complete();
     await tester.pumpAndSettle();
-    expect(requests, [true, false, false]);
+    expect(unlock, findsOneWidget);
+    expect(prompts, 1);
+    await tester.tap(unlock);
+    await tester.pumpAndSettle();
+    expect(prompts, 2);
     expect(find.byType(WalletShell), findsOneWidget);
-    expect(calls, contains('storage.read'));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'startup waits for old items until a recheck or an explicit approval',
+    (tester) async {
+      var remaining = 2;
+      final requests = <bool>[];
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if ([
+          'storage.status',
+          'storage.retry',
+          'storage.authorize',
+        ].contains(call.method)) {
+          requests.add(
+            call.method == 'storage.authorize' ||
+                (call.arguments as Map)['authorize'] == true,
+          );
+          if (call.method != 'storage.status') remaining--;
+          return {
+            'pending': List.generate(
+              remaining,
+              (i) => 'stone_wallet.test.item_$i',
+            ),
+            'can_authorize': false,
+          };
+        }
+        expect(remaining, 0);
+        return null;
+      });
+      await tester.pumpWidget(
+        StoneWalletApp(
+          vault: WalletVault(store: native, useMacWalletDatabase: false),
+          quoteService: TestQuoteService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, ['storage.status']);
+      expect(find.byType(WalletShell), findsNothing);
+      expect(requests, [true]);
+      await tester.tap(find.widgetWithText(TextButton, '重新检查'));
+      await tester.pumpAndSettle();
+      expect(requests, [true, false]);
+      expect(find.byType(WalletShell), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, '继续迁移'));
+      await tester.pumpAndSettle();
+      expect(requests, [true, false, true]);
+      expect(calls, contains('storage.authorize'));
+      expect(find.byType(WalletShell), findsOneWidget);
+      expect(calls, contains('storage.read'));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'an unavailable keychain record can be rechecked without requesting a password',
+    (tester) async {
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'storage.retry') {
+          expect((call.arguments as Map)['authorize'], false);
+        }
+        throw PlatformException(code: 'wallet_keychain');
+      });
+      await tester.pumpWidget(
+        StoneWalletApp(
+          vault: WalletVault(store: native, useMacWalletDatabase: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('立即解锁'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, '重新检查'));
+      await tester.pumpAndSettle();
+      expect(calls, ['storage.status', 'storage.retry']);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'an existing wallet opens while its old OmniVault settings await approval',
@@ -252,7 +354,7 @@ void main() {
       );
       await tester.tap(find.widgetWithText(TextButton, '迁移旧版钱包资料'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '重新检查'));
+      await tester.tap(find.widgetWithText(TextButton, '重新检查'));
       await tester.pumpAndSettle();
       expect(checked, true);
       expect(find.byType(AssetsPage), findsOneWidget);

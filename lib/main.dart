@@ -136,6 +136,8 @@ class StoneWalletApp extends StatefulWidget {
   State<StoneWalletApp> createState() => _StoneWalletAppState();
 }
 
+enum _StorageAction { startup, recheck, authorize }
+
 class _StoneWalletAppState extends State<StoneWalletApp> {
   late final WalletVault vault;
   late final PreferencesController preferences;
@@ -152,19 +154,22 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
       read: vault.readAppPreferences,
       write: vault.writeAppPreferences,
     );
-    unawaited(_prepareStorage());
+    unawaited(_prepareStorage(_StorageAction.startup));
   }
 
-  Future<void> _prepareStorage({bool retry = false}) async {
-    if (retry && checkingStorage) return;
-    if (retry) setState(() => checkingStorage = true);
+  Future<void> _prepareStorage(_StorageAction action) async {
+    if (action != _StorageAction.startup) {
+      if (checkingStorage) return;
+      setState(() => checkingStorage = true);
+    }
     WalletStorageStatus? result;
     WalletMessage? failure;
     try {
-      result = await vault.prepareLocalStorage(
-        retry: retry,
-        authorize: !retry || storage?.canAuthorize == true,
-      );
+      result = await switch (action) {
+        _StorageAction.startup => vault.prepareLocalStorage(authorize: true),
+        _StorageAction.recheck => vault.prepareLocalStorage(retry: true),
+        _StorageAction.authorize => vault.authorizeLocalStorage(),
+      };
       if (mounted && result.walletAvailable) await preferences.load();
     } catch (error) {
       failure = walletMessage(error);
@@ -183,6 +188,10 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
     final strings = AppLocalizations.of(context);
     final pending = storage?.pending ?? const <String>[];
     final failure = storageError;
+    final locked =
+        failure?.code == MessageCode.walletUnlockRequired ||
+        failure?.code == MessageCode.walletKeychainQuiet;
+    final needsApproval = locked || pending.isNotEmpty;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -203,11 +212,7 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                 if (pending.isNotEmpty) ...[
                   Text(strings.walletStorageMigrationCount(pending.length)),
                   const SizedBox(height: 8),
-                  Text(
-                    storage!.canAuthorize
-                        ? strings.walletStorageMigrationAllow
-                        : strings.walletStorageMigrationCheck,
-                  ),
+                  Text(strings.walletStorageMigrationAllow),
                   if (!storage!.omniAvailable)
                     Text(strings.walletStorageOmniWaiting),
                   ExpansionTile(
@@ -219,27 +224,40 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: FilledButton(
-                    onPressed: checkingStorage
-                        ? null
-                        : () => _prepareStorage(retry: true),
-                    child: Text(
-                      pending.isNotEmpty && storage!.canAuthorize
-                          ? strings.walletStorageMigrationContinue
-                          : strings.walletStorageRecheck,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      onPressed: checkingStorage
+                          ? null
+                          : () => _prepareStorage(
+                              needsApproval
+                                  ? _StorageAction.authorize
+                                  : _StorageAction.recheck,
+                            ),
+                      child: Text(
+                        locked
+                            ? strings.walletUnlockNow
+                            : pending.isNotEmpty
+                            ? strings.walletStorageMigrationContinue
+                            : strings.walletStorageRecheck,
+                      ),
                     ),
-                  ),
+                    if (needsApproval)
+                      TextButton(
+                        onPressed: checkingStorage
+                            ? null
+                            : () => _prepareStorage(_StorageAction.recheck),
+                        child: Text(strings.walletStorageRecheck),
+                      ),
+                    if (storage?.walletAvailable == true)
+                      TextButton(
+                        onPressed: () => setState(() => showMigration = false),
+                        child: Text(strings.msgClose),
+                      ),
+                  ],
                 ),
-                if (storage?.walletAvailable == true)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      onPressed: () => setState(() => showMigration = false),
-                      child: Text(strings.msgClose),
-                    ),
-                  ),
               ],
             ),
           ),

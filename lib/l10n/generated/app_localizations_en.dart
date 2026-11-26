@@ -1728,14 +1728,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletUnlockRequired =>
-      'The wallet could not open its database key. Unlock the Mac login keychain and check again. If you cancelled the prompt, reopen the wallet to request access again.';
+      'The wallet needs access to your Mac login keychain. Choose Unlock now to approve access in the macOS dialog.';
+
+  @override
+  String get walletUnlockNow => 'Unlock now';
 
   @override
   String get walletStorageMigrationTitle => 'Import previous wallet data';
 
   @override
   String get walletKeychainQuiet =>
-      'macOS needs approval to open the wallet. Keychain prompts are paused for today. Open the wallet tomorrow to authorize access.';
+      'Automatic keychain prompts are paused. Choose Unlock now to approve access in the macOS dialog.';
 
   @override
   String get walletLegacyStorageInvalid =>
@@ -1748,11 +1751,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletStorageMigrationAllow =>
-      'Continue to request access once. Choose Always Allow for this wallet in the system prompt.';
-
-  @override
-  String get walletStorageMigrationCheck =>
-      'Import will continue the next time you open the wallet. Choose Always Allow when macOS asks to remember that item\'s approval. If you have granted access in Keychain Access, choose Check again.';
+      'Choose Continue import to authorize one previous item now. Choose Always Allow if you want macOS to remember your approval for that item.';
 
   @override
   String get walletStorageMigrationItems => 'View items';

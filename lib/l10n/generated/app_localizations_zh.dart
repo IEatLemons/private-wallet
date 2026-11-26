@@ -1556,13 +1556,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get walletUnlockRequired =>
-      '钱包暂时无法读取数据库密钥。请解锁 Mac 的「登录」钥匙串后重新检查。如果刚刚取消了授权，可以重新打开钱包再试。';
+      '打开钱包需要访问 Mac 的「登录」钥匙串。点「立即解锁」，在 macOS 系统窗口中授权。';
+
+  @override
+  String get walletUnlockNow => '立即解锁';
 
   @override
   String get walletStorageMigrationTitle => '迁移旧版钱包资料';
 
   @override
-  String get walletKeychainQuiet => 'Mac 需要授权才能打开钱包。今天的钥匙串提示已暂停，明天打开钱包时可继续。';
+  String get walletKeychainQuiet => '自动授权提示已暂停。点「立即解锁」，现在就能在 macOS 系统窗口中授权。';
 
   @override
   String get walletLegacyStorageInvalid => '旧版钱包记录无法读取。请检查原来的登录钥匙串后再试。';
@@ -1574,11 +1577,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get walletStorageMigrationAllow =>
-      '点「继续迁移」可请求一次授权。在系统弹窗中为本钱包选择「始终允许」。';
-
-  @override
-  String get walletStorageMigrationCheck =>
-      '下次打开钱包时会继续迁移。系统询问时，选「始终允许」可记住这条授权。若已在「钥匙串访问」中授权，点「重新检查」。';
+      '点「继续迁移」可立即授权一条旧记录。选择「始终允许」可让 macOS 记住这条授权。';
 
   @override
   String get walletStorageMigrationItems => '查看待迁移记录';
@@ -4621,13 +4620,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get walletUnlockRequired =>
-      '錢包暫時無法讀取資料庫密鑰。請解鎖 Mac 的「登入」鑰匙圈後重新檢查。如果剛才取消了授權，可以重新開啟錢包再試。';
+      '開啟錢包需要存取 Mac 的「登入」鑰匙圈。點選「立即解鎖」，在 macOS 系統視窗中授權。';
+
+  @override
+  String get walletUnlockNow => '立即解鎖';
 
   @override
   String get walletStorageMigrationTitle => '移轉舊版錢包資料';
 
   @override
-  String get walletKeychainQuiet => 'Mac 需要你的授權才能打開錢包。今天已暫停鑰匙圈提示，你可在明天打開錢包時授權。';
+  String get walletKeychainQuiet => '自動授權提示已暫停。點選「立即解鎖」，現在就能在 macOS 系統視窗中授權。';
 
   @override
   String get walletLegacyStorageInvalid => '無法讀取舊版錢包記錄。請檢查原本的登入鑰匙圈後再試。';
@@ -4639,11 +4641,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get walletStorageMigrationAllow =>
-      '點選「繼續移轉」可要求一次授權。在系統提示中為此錢包選擇「永遠允許」。';
-
-  @override
-  String get walletStorageMigrationCheck =>
-      '下次打開錢包時會繼續移轉。系統詢問時，選「永遠允許」即可記住這筆授權。若已在「鑰匙圈存取」中授權，請點選「重新檢查」。';
+      '點選「繼續移轉」可立即授權一筆舊記錄。選擇「永遠允許」可讓 macOS 記住這筆授權。';
 
   @override
   String get walletStorageMigrationItems => '查看待移轉記錄';
