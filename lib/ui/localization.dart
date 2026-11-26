@@ -380,6 +380,11 @@ String tr(
       strings.msgCannotAccessKeychainQuitRebuildAndRunThe,
     MessageCode.msgCannotAccessSecureDeviceStorageCheckThatKeychain =>
       strings.msgCannotAccessSecureDeviceStorageCheckThatKeychain,
+    MessageCode.walletUnlockRequired => strings.walletUnlockRequired,
+    MessageCode.walletStorageMigrationTitle =>
+      strings.walletStorageMigrationTitle,
+    MessageCode.walletLegacyStorageInvalid =>
+      strings.walletLegacyStorageInvalid,
     MessageCode.msgCannotReadSavedNetworkSettingsCheckTheStored =>
       strings.msgCannotReadSavedNetworkSettingsCheckTheStored,
     MessageCode.msgAccountIndexIsOutOfRange =>

@@ -1555,6 +1555,38 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniStorageError => '加密钱包数据库未能完成此操作。';
 
   @override
+  String get walletUnlockRequired =>
+      '钱包暂时无法读取数据库密钥。请解锁 Mac 的「登录」钥匙串后重新检查。如果刚刚取消了授权，可以重新打开钱包再试。';
+
+  @override
+  String get walletStorageMigrationTitle => '迁移旧版钱包资料';
+
+  @override
+  String get walletLegacyStorageInvalid => '旧版钱包记录无法读取。请检查原来的登录钥匙串后再试。';
+
+  @override
+  String walletStorageMigrationCount(int count) {
+    return '还有 $count 条旧钥匙串记录需要 macOS 授权。';
+  }
+
+  @override
+  String get walletStorageMigrationAllow =>
+      '点「继续迁移」可请求一次授权。在系统弹窗中为本钱包选择「始终允许」。';
+
+  @override
+  String get walletStorageMigrationCheck =>
+      '下次打开钱包时会继续迁移。系统询问时，选「始终允许」可记住这条授权。若已在「钥匙串访问」中授权，点「重新检查」。';
+
+  @override
+  String get walletStorageMigrationItems => '查看待迁移记录';
+
+  @override
+  String get walletStorageMigrationContinue => '继续迁移';
+
+  @override
+  String get walletStorageRecheck => '重新检查';
+
+  @override
   String get omniRecordTooLarge => 'CSV 中有一条记录超过支持的大小。';
 
   @override
@@ -4579,6 +4611,38 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniStorageError => '加密錢包資料庫未能完成此操作。';
+
+  @override
+  String get walletUnlockRequired =>
+      '錢包暫時無法讀取資料庫密鑰。請解鎖 Mac 的「登入」鑰匙圈後重新檢查。如果剛才取消了授權，可以重新開啟錢包再試。';
+
+  @override
+  String get walletStorageMigrationTitle => '移轉舊版錢包資料';
+
+  @override
+  String get walletLegacyStorageInvalid => '無法讀取舊版錢包記錄。請檢查原本的登入鑰匙圈後再試。';
+
+  @override
+  String walletStorageMigrationCount(int count) {
+    return '還有 $count 筆舊鑰匙圈記錄需要 macOS 授權。';
+  }
+
+  @override
+  String get walletStorageMigrationAllow =>
+      '點選「繼續移轉」可要求一次授權。在系統提示中為此錢包選擇「永遠允許」。';
+
+  @override
+  String get walletStorageMigrationCheck =>
+      '下次打開錢包時會繼續移轉。系統詢問時，選「永遠允許」即可記住這筆授權。若已在「鑰匙圈存取」中授權，請點選「重新檢查」。';
+
+  @override
+  String get walletStorageMigrationItems => '查看待移轉記錄';
+
+  @override
+  String get walletStorageMigrationContinue => '繼續移轉';
+
+  @override
+  String get walletStorageRecheck => '重新檢查';
 
   @override
   String get omniRecordTooLarge => 'CSV 中有一筆記錄超過支援的大小。';

@@ -16,7 +16,11 @@ final class MacWalletDatabase {
 
     private let directory: URL
     private let keychainService: String
+    private let legacySettingsService: String
     private let keychainLookup: KeychainLookup
+    private var requestedKeychainAccess = false
+    private var storageReady = false
+    private static let deviceKeyName = "omni-pool-device-rsa"
     private var handle: OpaquePointer?
     private var poolPublicKey: Data?
     private var lockDescriptor: Int32 = -1
@@ -28,9 +32,11 @@ final class MacWalletDatabase {
     var failNextCommit = false
     #endif
 
-    init(directory: URL, keychainService: String, keychainLookup: @escaping KeychainLookup = SecItemCopyMatching) {
+    init(directory: URL, keychainService: String, legacySettingsService: String? = nil,
+         keychainLookup: @escaping KeychainLookup = SecItemCopyMatching) {
         self.directory = directory
         self.keychainService = keychainService
+        self.legacySettingsService = legacySettingsService ?? keychainService + ".settings"
         self.keychainLookup = keychainLookup
     }
 
@@ -39,20 +45,27 @@ final class MacWalletDatabase {
         let bundle = Bundle.main.bundleIdentifier ?? "com.example.stoneWallet"
         var directory = support.appendingPathComponent(bundle).appendingPathComponent("Wallet")
         var service = bundle + ".wallet-database"
-        #if WALLET_TEST_DATABASE
+        var legacySettingsService = "flutter_secure_storage_service"
+        var isolatedTestDatabase = false
+        #if DEBUG || WALLET_TEST_DATABASE
         if let token = ProcessInfo.processInfo.environment["ASTERKEEL_TEST_DATABASE"],
            let id = UUID(uuidString: token) {
             directory = directory.deletingLastPathComponent().appendingPathComponent("WalletTest-" + id.uuidString)
             service += ".test." + id.uuidString
-        } else {
-            fatalError("A synthetic wallet database ID is required")
+            legacySettingsService = service + ".settings"
+            isolatedTestDatabase = true
         }
         #endif
-        let database = MacWalletDatabase(directory: directory, keychainService: service)
+        #if WALLET_TEST_DATABASE
+        precondition(isolatedTestDatabase, "A synthetic wallet database ID is required")
+        #endif
+        let isIsolated = isolatedTestDatabase
+        let database = MacWalletDatabase(directory: directory, keychainService: service, legacySettingsService: legacySettingsService)
         let queue = DispatchQueue(label: bundle + ".wallet-database", qos: .userInitiated)
         let channel = FlutterMethodChannel(name: "asterkeel/wallet_database", binaryMessenger: messenger)
         channel.setMethodCallHandler { call, result in
             let method = call.method
+            if method == "storage.testIsolated" { result(isIsolated); return }
             let arguments = call.arguments as? [String: Any] ?? [:]
             let submit: (Bool) -> Void = { authenticated in
                 queue.async {
@@ -145,11 +158,12 @@ final class MacWalletDatabase {
         if let handle { sqlite3_close(handle) }
         handle = nil
         poolPublicKey = nil
+        storageReady = false
         if lockDescriptor >= 0 { Darwin.close(lockDescriptor) }
         lockDescriptor = -1
     }
 
-    private func open() throws {
+    private func open(allowPrompt: Bool) throws {
         if handle != nil { return }
         do {
             try FileManager.default.createDirectory(
@@ -167,7 +181,7 @@ final class MacWalletDatabase {
             }
             let path = directory.appendingPathComponent("wallet.db").path
             let exists = FileManager.default.fileExists(atPath: path)
-            var key = try databaseKey(existingFile: exists)
+            var key = try databaseKey(existingFile: exists, allowPrompt: allowPrompt)
             defer { key.resetBytes(in: key.indices) }
             guard sqlite3_open_v2(path, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
                 throw WalletDatabaseError()
@@ -183,7 +197,7 @@ final class MacWalletDatabase {
             _ = try query("PRAGMA temp_store = MEMORY")
             _ = try query("PRAGMA secure_delete = ON")
             let version = try query("PRAGMA user_version").first?["user_version"] as? Int ?? 0
-            guard (0...7).contains(version) else { throw WalletDatabaseError() }
+            guard (0...8).contains(version) else { throw WalletDatabaseError() }
             try transaction {
                 if version == 0 {
                     for sql in Self.schema { try execute(sql) }
@@ -217,10 +231,14 @@ final class MacWalletDatabase {
                     """)
                 try execute("UPDATE pool_sync_runs SET outcome='interrupted' WHERE outcome='started'")
                 for sql in Self.fundsSchema { try execute(sql) }
-                try execute("PRAGMA user_version = 7")
+                if version < 7 { try execute("PRAGMA user_version = 7") }
                 try clearPreview()
                 try execute("DELETE FROM removal_targets")
                 try execute("DELETE FROM removal_state")
+            }
+            storageReady = version == 8
+            if !storageReady {
+                try prepareStorageMigration()
             }
         } catch {
             close()
@@ -228,7 +246,7 @@ final class MacWalletDatabase {
         }
     }
 
-    private func databaseKey(existingFile: Bool) throws -> Data {
+    private func databaseKey(existingFile: Bool, allowPrompt: Bool) throws -> Data {
         let attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
@@ -239,7 +257,7 @@ final class MacWalletDatabase {
         lookup[kSecReturnData as String] = true
         lookup[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        let status = keychainLookup(lookup as CFDictionary, &result)
+        let status = keychainOperation(allowPrompt: allowPrompt) { keychainLookup(lookup as CFDictionary, &result) }
         if status == errSecSuccess, let key = result as? Data, key.count == 32 {
             return key
         }
@@ -250,8 +268,123 @@ final class MacWalletDatabase {
         }
         var item = attributes
         item[kSecValueData as String] = key
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw WalletDatabaseError("wallet_keychain") }
+        let added = keychainOperation(allowPrompt: allowPrompt) { SecItemAdd(item as CFDictionary, nil) }
+        guard added == errSecSuccess else { throw WalletDatabaseError("wallet_keychain") }
         return key
+    }
+
+    // The standalone app uses the file-based login Keychain. Per-query LAContext
+    // options alone don't suppress that Keychain's ACL dialogs. Keep the quiet
+    // scope synchronous and restore the Security framework's previous setting.
+    private static let keychainInteractionLock = NSLock()
+    private func keychainOperation(allowPrompt: Bool, _ operation: () -> OSStatus) -> OSStatus {
+        Self.keychainInteractionLock.lock()
+        defer { Self.keychainInteractionLock.unlock() }
+        var previous = DarwinBoolean(false)
+        let get = SecKeychainGetUserInteractionAllowed(&previous)
+        guard get == errSecSuccess else { return get }
+        let disable = SecKeychainSetUserInteractionAllowed(false)
+        guard disable == errSecSuccess else { return disable }
+        let status = operation()
+        let restore = SecKeychainSetUserInteractionAllowed(previous.boolValue)
+        guard restore == errSecSuccess else { return restore }
+        guard previous.boolValue, allowPrompt, !requestedKeychainAccess,
+              status == errSecInteractionNotAllowed || status == errSecAuthFailed || status == errSecInteractionRequired else {
+            return status
+        }
+        requestedKeychainAccess = true
+        NSLog("Wallet storage requested keychain authorization")
+        return operation()
+    }
+
+    private func legacyLookup(_ service: String, account: String? = nil, attributes: Bool = false,
+                              allowPrompt: Bool = false) -> (OSStatus, CFTypeRef?) {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrSynchronizable as String: false,
+            kSecMatchLimit as String: account == nil ? kSecMatchLimitAll : kSecMatchLimitOne,
+        ]
+        query[kSecAttrAccount as String] = account
+        query[(attributes ? kSecReturnAttributes : kSecReturnData) as String] = true
+        var result: CFTypeRef?
+        let status = keychainOperation(allowPrompt: allowPrompt) {
+            keychainLookup(query as CFDictionary, &result)
+        }
+        return (status, result)
+    }
+
+    private func prepareStorageMigration() throws {
+        // A partial import lives only in this open connection. An interrupted
+        // upgrade leaves both the version-7 database and the original items usable.
+        try execute("CREATE TEMP TABLE wallet_import (name TEXT PRIMARY KEY, value BLOB)")
+        let (status, result) = legacyLookup(legacySettingsService, attributes: true)
+        if status != errSecItemNotFound {
+            guard status == errSecSuccess, let items = result as? [[String: Any]] else {
+                throw WalletDatabaseError("wallet_keychain")
+            }
+            for item in items {
+                if let name = item[kSecAttrAccount as String] as? String, name.hasPrefix("stone_wallet.") {
+                    try execute("INSERT OR IGNORE INTO wallet_import(name) VALUES (?)", [name])
+                }
+            }
+        }
+        let (deviceStatus, _) = legacyLookup(keychainService, account: Self.deviceKeyName, attributes: true)
+        if deviceStatus == errSecSuccess {
+            try execute("INSERT INTO wallet_import(name) VALUES (?)", [Self.deviceKeyName])
+        } else if deviceStatus != errSecItemNotFound {
+            throw WalletDatabaseError("wallet_keychain")
+        }
+    }
+
+    private func pendingStorageNames() throws -> [String] {
+        if storageReady { return [] }
+        return try query("SELECT name FROM wallet_import WHERE value IS NULL ORDER BY name").map { try $0.string("name") }
+    }
+
+    private func importStorageItem(_ name: String, allowPrompt: Bool) throws {
+        let isDevice = name == Self.deviceKeyName
+        let (status, result) = legacyLookup(isDevice ? keychainService : legacySettingsService, account: name, allowPrompt: allowPrompt)
+        switch status {
+        case errSecInteractionNotAllowed, errSecInteractionRequired, errSecAuthFailed, errSecUserCanceled: return
+        case errSecSuccess: break
+        case errSecItemNotFound: throw WalletDatabaseError("wallet_legacy_invalid")
+        default: throw WalletDatabaseError("wallet_keychain")
+        }
+        guard let data = result as? Data else { throw WalletDatabaseError("wallet_legacy_invalid") }
+        if isDevice {
+            guard Self.decodeDeviceKey(data) != nil else { throw WalletDatabaseError("wallet_legacy_invalid") }
+        } else if String(data: data, encoding: .utf8) == nil {
+            throw WalletDatabaseError("wallet_legacy_invalid")
+        }
+        try execute("UPDATE wallet_import SET value=? WHERE name=?", [data, name])
+    }
+
+    private func migrateStorage(allowPrompt: Bool) throws {
+        if storageReady { return }
+        for name in try pendingStorageNames() { try importStorageItem(name, allowPrompt: false) }
+        if allowPrompt, !requestedKeychainAccess, let first = try pendingStorageNames().first {
+            try importStorageItem(first, allowPrompt: true)
+            // Unlocking the login keychain can make other items readable too.
+            for name in try pendingStorageNames() where name != first {
+                try importStorageItem(name, allowPrompt: false)
+            }
+        }
+        guard try pendingStorageNames().isEmpty else { return }
+        try transaction {
+            try execute("CREATE TABLE wallet_storage (name TEXT PRIMARY KEY, value BLOB NOT NULL)")
+            try execute("INSERT INTO wallet_storage SELECT name,value FROM wallet_import")
+            try execute("DROP TABLE wallet_import")
+            try execute("PRAGMA user_version = 8")
+        }
+        storageReady = true
+    }
+
+    private func storedBytes(_ key: String) throws -> Data? {
+        try query("SELECT value FROM wallet_storage WHERE name=?", [key]).first?["value"] as? Data
+    }
+
+    private func storeBytes(_ data: Data, for key: String) throws {
+        try execute("INSERT INTO wallet_storage(name,value) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", [key, data])
     }
 
     private static let schema = [
@@ -457,37 +590,26 @@ final class MacWalletDatabase {
         "CREATE INDEX IF NOT EXISTS pool_sync_events_run ON pool_sync_events(run_id,id)",
     ]
 
+    private static let deviceKeyAttributes: [String: Any] = [
+        kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+        kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+        kSecAttrKeySizeInBits as String: 3072,
+    ]
+
+    private static func decodeDeviceKey(_ data: Data) -> SecKey? {
+        SecKeyCreateWithData(data as CFData, deviceKeyAttributes as CFDictionary, nil)
+    }
+
     private func poolDeviceKey() throws -> SecKey {
-        let attrs: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: "omni-pool-device-rsa",
-            kSecAttrSynchronizable as String: false,
-        ]
-        var lookup = attrs
-        lookup[kSecReturnData as String] = true
-        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = keychainLookup(lookup as CFDictionary, &item)
-        let keyAttrs: [String: Any] = [
-            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
-            kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
-            kSecAttrKeySizeInBits as String: 3072,
-        ]
-        if status == errSecSuccess, let data = item as? Data,
-           let key = SecKeyCreateWithData(data as CFData, keyAttrs as CFDictionary, nil) {
+        if let data = try storedBytes(Self.deviceKeyName) {
+            guard let key = Self.decodeDeviceKey(data) else { throw WalletDatabaseError("wallet_legacy_invalid") }
             return key
         }
-        guard status == errSecItemNotFound,
-              let key = SecKeyCreateRandomKey(keyAttrs as CFDictionary, nil),
-              let data = SecKeyCopyExternalRepresentation(key, nil) else {
+        guard let key = SecKeyCreateRandomKey(Self.deviceKeyAttributes as CFDictionary, nil),
+              let data = SecKeyCopyExternalRepresentation(key, nil) as Data? else {
             throw WalletDatabaseError("wallet_keychain")
         }
-        var record = attrs
-        record[kSecValueData as String] = data
-        guard SecItemAdd(record as CFDictionary, nil) == errSecSuccess else {
-            throw WalletDatabaseError("wallet_keychain")
-        }
+        try storeBytes(data, for: Self.deviceKeyName)
         return key
     }
 
@@ -810,7 +932,35 @@ final class MacWalletDatabase {
         guard method != "pool.exportMnemonic" || mnemonicExportAuthenticated else {
             throw WalletDatabaseError("seed_auth_failed")
         }
-        try open()
+        let checkingStorage = method == "storage.status" || method == "storage.retry"
+        let allowPrompt = checkingStorage && arguments["authorize"] as? Bool == true
+        let opening = handle == nil
+        try open(allowPrompt: allowPrompt)
+        if !storageReady && (opening || allowPrompt || method == "storage.retry") {
+            try migrateStorage(allowPrompt: allowPrompt)
+        }
+        if checkingStorage {
+            let pending = try pendingStorageNames()
+            NSLog("Wallet storage check completed, pending legacy items: %ld", pending.count)
+            return ["pending": pending, "can_authorize": !requestedKeychainAccess] as [String: Any]
+        }
+        guard storageReady else { throw WalletDatabaseError("wallet_legacy_pending") }
+        if method.hasPrefix("storage.") {
+            let name = try arguments.string("key")
+            guard name.hasPrefix("stone_wallet.") else { throw WalletDatabaseError() }
+            switch method {
+            case "storage.read":
+                guard let data = try storedBytes(name) else { return nil }
+                guard let value = String(data: data, encoding: .utf8) else { throw WalletDatabaseError("wallet_legacy_invalid") }
+                return value
+            case "storage.write":
+                try storeBytes(Data(try arguments.string("value").utf8), for: name)
+            case "storage.delete":
+                try execute("DELETE FROM wallet_storage WHERE name=?", [name])
+            default: throw WalletDatabaseError()
+            }
+            return nil
+        }
         if method.hasPrefix("pool.") { return try poolCall(method, arguments) }
         if method.hasPrefix("funds.") { return try fundsCall(method, arguments) }
         switch method {
@@ -1684,6 +1834,10 @@ final class MacWalletDatabase {
             switch value {
             case let value as String:
                 status = value.withCString { sqlite3_bind_text(statement, index, $0, Int32(value.utf8.count), transient) }
+            case let value as Data:
+                status = value.isEmpty ? sqlite3_bind_zeroblob(statement, index, 0) : value.withUnsafeBytes {
+                    sqlite3_bind_blob64(statement, index, $0.baseAddress, UInt64($0.count), transient)
+                }
             case let value as Int:
                 status = sqlite3_bind_int64(statement, index, Int64(value))
             case nil, is NSNull:
@@ -1745,6 +1899,12 @@ final class MacWalletDatabase {
                         let bytes = sqlite3_column_text(statement, index)!
                         let count = Int(sqlite3_column_bytes(statement, index))
                         row[name] = String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self)
+                    case SQLITE_BLOB:
+                        if let bytes = sqlite3_column_blob(statement, index) {
+                            row[name] = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, index)))
+                        } else {
+                            row[name] = Data()
+                        }
                     case SQLITE_NULL: break
                     default: throw WalletDatabaseError()
                     }

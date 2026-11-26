@@ -1727,6 +1727,39 @@ class AppLocalizationsEn extends AppLocalizations {
       'The encrypted wallet database could not complete this operation.';
 
   @override
+  String get walletUnlockRequired =>
+      'The wallet could not open its database key. Unlock the Mac login keychain and check again. If you cancelled the prompt, reopen the wallet to request access again.';
+
+  @override
+  String get walletStorageMigrationTitle => 'Import previous wallet data';
+
+  @override
+  String get walletLegacyStorageInvalid =>
+      'A previous wallet record could not be read. Check the original login keychain and try again.';
+
+  @override
+  String walletStorageMigrationCount(int count) {
+    return 'macOS still requires access to $count previous keychain items.';
+  }
+
+  @override
+  String get walletStorageMigrationAllow =>
+      'Continue to request access once. Choose Always Allow for this wallet in the system prompt.';
+
+  @override
+  String get walletStorageMigrationCheck =>
+      'Import will continue the next time you open the wallet. Choose Always Allow when macOS asks to remember that item\'s approval. If you have granted access in Keychain Access, choose Check again.';
+
+  @override
+  String get walletStorageMigrationItems => 'View items';
+
+  @override
+  String get walletStorageMigrationContinue => 'Continue import';
+
+  @override
+  String get walletStorageRecheck => 'Check again';
+
+  @override
   String get omniRecordTooLarge => 'A CSV record exceeds the supported size.';
 
   @override

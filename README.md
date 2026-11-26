@@ -522,22 +522,27 @@ flutter test test/responsive_layout_test.dart \
 Previews are saved under `build/layout-previews/` using synthetic test wallet data.
 The macOS sandbox permits outbound RPC connections and access to user-selected files for imports and encrypted backup export.
 
-macOS standalone builds use the local login Keychain through
-`MacOsOptions(usesDataProtectionKeychain: false)`. This supports local ad-hoc
-signing without a developer provisioning profile; it does not enable iCloud
-Keychain sync or cross-app Keychain Sharing. iOS uses the plugin's default
-Keychain configuration. Changing to the Data Protection Keychain for a future
-provisioned release requires an explicit data migration.
+On macOS the login keychain protects one key for the SQLCipher wallet database.
+Preferences, OmniVault device identity, connection settings and backup credentials
+use that database. The wallet can request keychain access once per launch.
+Background jobs share the open database. Exporting a platform recovery phrase
+requires a separate, explicit owner verification.
+
+Older releases stored individual items in the login keychain. On upgrade the
+wallet imports the items it can read silently, including the original device
+identity. If macOS requires individual approval, the wallet shows the remaining
+items before starting synchronization. It keeps the originals and commits the
+database migration when every item is available.
 
 To verify the actual native secure-storage path with temporary synthetic data:
 
 ```bash
-flutter test integration_test/secure_storage_test.dart -d macos
+ASTERKEEL_TEST_DATABASE="$(uuidgen)" flutter test integration_test/secure_storage_test.dart -d macos
 ```
 
-The test only reads, writes and deletes its own uniquely named test key. Rebuild
-and relaunch with `flutter run -d macos` after changing native dependencies or
-signing configuration; hot reload does not rebuild the native application.
+The macOS test requires an isolated test database and uses a synthetic key.
+Rebuild and relaunch with `flutter run -d macos` after changing native dependencies
+or signing configuration.
 
 ## Next production milestone
 

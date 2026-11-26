@@ -37,7 +37,7 @@ struct FundNativeStorageCheck {
         var handle: OpaquePointer?
         try require(sqlite3_open_v2(directory.appendingPathComponent("wallet.db").path, &handle, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, "test database open failed")
         try require(key.withUnsafeBytes { sqlite3_key(handle, $0.baseAddress, Int32($0.count)) } == SQLITE_OK, "SQLCipher key failed")
-        try require(sqlite3_exec(handle, "DROP TABLE fund_source_locks; DROP TABLE fund_records; PRAGMA user_version=6", nil, nil, nil) == SQLITE_OK, "schema-6 fixture failed")
+        try require(sqlite3_exec(handle, "DROP TABLE fund_source_locks; DROP TABLE fund_records; DROP TABLE wallet_storage; PRAGMA user_version=6", nil, nil, nil) == SQLITE_OK, "schema-6 fixture failed")
         sqlite3_close(handle)
         database = MacWalletDatabase(directory: directory, keychainService: service)
         let owner = try database!.call("funds.walletAccount", ["id": "synthetic-group:0"]) as! [String: Any]
@@ -69,6 +69,6 @@ struct FundNativeStorageCheck {
         database = nil
         let bytes = try Data(contentsOf: directory.appendingPathComponent("wallet.db"))
         try require(!bytes.starts(with: Data("SQLite format".utf8)), "database is not encrypted")
-        print("PASS: schema 6→7, original key and wallet preservation, atomic journal/locks, deletion protection, reopen recovery, SQLCipher encryption")
+        print("PASS: schema 6→8, original key and wallet preservation, atomic journal/locks, deletion protection, reopen recovery, SQLCipher encryption")
     }
 }

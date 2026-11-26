@@ -319,56 +319,210 @@ final class RunnerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
     }
 
-    func testPublicDeviceLookupsReuseOnlyPublicDataAndSigningChecksTheCurrentKey() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        func makeDeviceKey() throws -> CFData {
-            let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 3072]
-            let key = try XCTUnwrap(SecKeyCreateRandomKey(attrs as CFDictionary, nil))
-            return try XCTUnwrap(SecKeyCopyExternalRepresentation(key, nil))
-        }
-        var deviceKey = try makeDeviceKey()
-        var allowSigning = true, deviceReads = 0
-        let database = MacWalletDatabase(directory: directory, keychainService: directory.lastPathComponent) { query, result in
-            switch (query as NSDictionary)[kSecAttrAccount] as? String {
-            case "wallet-database-v1":
-                result?.pointee = Data(repeating: 0x42, count: 32) as CFData
-            case "omni-pool-device-rsa":
-                deviceReads += 1
-                guard allowSigning else { return errSecAuthFailed }
-                result?.pointee = deviceKey
-            default:
-                return errSecParam
+    private final class LegacyItems {
+        let master = "wallet-database-v1"
+        let device = "omni-pool-device-rsa"
+        var records = ["wallet-database-v1": Data(repeating: 0x42, count: 32)]
+        var protected = Set<String>()
+        var cancel = false
+        var unlocksOthers = false
+        var prompts: [String] = []
+        var reads: [String] = []
+
+        func lookup(_ query: CFDictionary, _ result: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus {
+            let attributes = query as NSDictionary
+            let account = attributes[kSecAttrAccount] as? String
+            if attributes[kSecReturnAttributes] as? Bool == true {
+                if let account {
+                    return records[account] == nil ? errSecItemNotFound : errSecSuccess
+                }
+                let names = records.keys.filter { $0 != master && $0 != device }
+                result?.pointee = names.map { [kSecAttrAccount as String: $0] } as NSArray
+                return names.isEmpty ? errSecItemNotFound : errSecSuccess
             }
+            guard let account, let data = records[account] else { return errSecItemNotFound }
+            reads.append(account)
+            if protected.contains(account) {
+                var allowed = DarwinBoolean(false)
+                guard SecKeychainGetUserInteractionAllowed(&allowed) == errSecSuccess,
+                      allowed.boolValue else { return errSecInteractionNotAllowed }
+                prompts.append(account)
+                if cancel { return errSecUserCanceled }
+                if unlocksOthers { protected.removeAll() }
+            }
+            result?.pointee = data as CFData
             return errSecSuccess
         }
-        func identity() throws -> FlutterStandardTypedData {
-            try XCTUnwrap(database.call("pool.device", [:]) as? FlutterStandardTypedData)
-        }
-        let original = try identity()
-        let message = FlutterStandardTypedData(bytes: Data("test request".utf8))
-        func sign(_ expected: FlutterStandardTypedData) throws -> FlutterStandardTypedData {
-            let result = try database.call("pool.sign", ["public_key": expected, "message": message])
-            return try XCTUnwrap(result as? FlutterStandardTypedData)
-        }
-        allowSigning = false
-        for _ in 0..<16 {
-            XCTAssertEqual(try identity().data, original.data)
-        }
-        XCTAssertEqual(deviceReads, 1)
-        XCTAssertThrowsError(try sign(original))
-        XCTAssertEqual(deviceReads, 2)
 
-        allowSigning = true
-        deviceKey = try makeDeviceKey()
-        XCTAssertThrowsError(try sign(original))
-        let rotated = try identity()
-        XCTAssertNotEqual(rotated.data, original.data)
-        let signature = try sign(rotated)
-        XCTAssertEqual(try database.call("pool.verify", [
-            "key": rotated, "message": message, "signature": signature,
-        ]) as? Bool, true)
-        XCTAssertEqual(deviceReads, 4)
+        func open(_ directory: URL) -> MacWalletDatabase {
+            MacWalletDatabase(directory: directory, keychainService: directory.lastPathComponent, keychainLookup: lookup)
+        }
+
+        func addDevice() throws -> Data {
+            let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 3072]
+            let key = try XCTUnwrap(SecKeyCreateRandomKey(attrs as CFDictionary, nil))
+            records[device] = try XCTUnwrap(SecKeyCopyExternalRepresentation(key, nil)) as Data
+            let publicKey = try XCTUnwrap(SecKeyCopyPublicKey(key))
+            return try XCTUnwrap(SecKeyCopyExternalRepresentation(publicKey, nil)) as Data
+        }
+    }
+
+    func testSingleUnlockMigratesSettingsAndKeepsTheAuthorizedDevice() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = LegacyItems()
+        let publicKey = try old.addDevice()
+        let profile = "stone_wallet.v1.omni_s3.connection.test"
+        let progress = "stone_wallet.v2.omni_connection.test.platform.a.s3"
+        let value = "合成凭据-🦊\u{0}-synthetic-only"
+        old.records[profile] = Data(value.utf8)
+        old.records[progress] = Data()
+        old.records["another.application"] = Data("unrelated".utf8)
+        old.protected = [old.master]
+        var database: MacWalletDatabase? = old.open(directory)
+        let status = try XCTUnwrap(database!.call("storage.status", ["authorize": true]) as? [String: Any])
+        XCTAssertEqual(status["pending"] as? [String], [])
+        XCTAssertEqual(old.prompts, [old.master])
+        XCTAssertFalse(old.reads.contains("another.application"))
+        let readsAfterImport = old.reads.count
+        XCTAssertEqual(try database!.call("storage.read", ["key": profile]) as? String, value)
+        XCTAssertEqual(try database!.call("storage.read", ["key": progress]) as? String, "")
+        for _ in 0..<16 {
+            let identity = try XCTUnwrap(database!.call("pool.device", [:]) as? FlutterStandardTypedData)
+            XCTAssertEqual(identity.data, publicKey)
+            let message = FlutterStandardTypedData(bytes: Data("synthetic request".utf8))
+            let signature = try XCTUnwrap(database!.call("pool.sign", ["message": message, "public_key": identity]) as? FlutterStandardTypedData)
+            XCTAssertEqual(try database!.call("pool.verify", ["key": identity, "signature": signature, "message": message]) as? Bool, true)
+            _ = try database!.call("storage.write", ["key": progress, "value": "synced"])
+        }
+        XCTAssertEqual(old.reads.count, readsAfterImport)
+        XCTAssertThrowsError(try database!.call("storage.read", ["key": old.device]))
+        XCTAssertThrowsError(try database!.call("pool.sign", [
+            "message": FlutterStandardTypedData(bytes: Data()), "public_key": FlutterStandardTypedData(bytes: Data([1])),
+        ]))
+        _ = try database!.call("storage.delete", ["key": profile])
+        database = nil
+        old.protected = [old.device, profile, progress]
+        database = old.open(directory)
+        XCTAssertNil(try database!.call("storage.read", ["key": profile]))
+        XCTAssertEqual(try database!.call("storage.read", ["key": progress]) as? String, "synced")
+        XCTAssertEqual((try database!.call("pool.device", [:]) as? FlutterStandardTypedData)?.data, publicKey)
+        XCTAssertEqual(old.reads.suffix(from: readsAfterImport), [old.master])
+        XCTAssertEqual(old.records[profile], Data(value.utf8))
+        database = nil
+        let bytes = try Data(contentsOf: directory.appendingPathComponent("wallet.db"))
+        XCTAssertNil(bytes.range(of: Data(value.utf8)))
+        XCTAssertNil(bytes.range(of: try XCTUnwrap(old.records[old.device])))
+    }
+
+    func testCancelledUnlockDoesNotPromptAgainForQueuedOrRetriedOperations() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = LegacyItems()
+        old.protected = [old.master]
+        old.cancel = true
+        let database = old.open(directory)
+        XCTAssertThrowsError(try database.call("pool.device", [:]))
+        XCTAssertTrue(old.prompts.isEmpty)
+        for method in ["storage.status", "storage.retry", "storage.read", "pool.device", "summary"] {
+            XCTAssertThrowsError(try database.call(method, ["authorize": true, "key": "stone_wallet.test"]))
+        }
+        XCTAssertEqual(old.prompts, [old.master])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("wallet.db").path))
+        old.protected = []
+        let status = try XCTUnwrap(database.call("storage.retry", [:]) as? [String: Any])
+        XCTAssertEqual(status["pending"] as? [String], [])
+        XCTAssertEqual(old.prompts.count, 1)
+    }
+
+    func testSingleUnlockResumesEveryLegacyItemMadeReadableByOneApproval() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = LegacyItems()
+        let publicKey = try old.addDevice()
+        let profile = "stone_wallet.v1.omni_s3.connection.example"
+        old.records[profile] = Data("synthetic-profile".utf8)
+        old.protected = [old.device, profile]
+        old.unlocksOthers = true
+        let database = old.open(directory)
+        let status = try XCTUnwrap(database.call("storage.status", ["authorize": true]) as? [String: Any])
+        XCTAssertEqual(status["pending"] as? [String], [])
+        XCTAssertEqual(old.prompts, [old.device])
+        XCTAssertEqual(try database.call("storage.read", ["key": profile]) as? String, "synthetic-profile")
+        XCTAssertEqual((try database.call("pool.device", [:]) as? FlutterStandardTypedData)?.data, publicKey)
+    }
+
+    func testLegacyLoginKeychainItemsImportFromTheirOriginalServices() throws {
+        let token = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(token)
+        let service = "com.example.stoneWallet.wallet-database.test." + token
+        let settings = service + ".settings"
+        let old = LegacyItems()
+        let publicKey = try old.addDevice()
+        let profile = "stone_wallet.test.s3"
+        var previous = DarwinBoolean(false)
+        XCTAssertEqual(SecKeychainGetUserInteractionAllowed(&previous), errSecSuccess)
+        XCTAssertEqual(SecKeychainSetUserInteractionAllowed(false), errSecSuccess)
+        defer {
+            for name in [service, settings] {
+                SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: name] as CFDictionary)
+            }
+            _ = SecKeychainSetUserInteractionAllowed(previous.boolValue)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        func add(_ value: Data, _ account: String, _ scope: String) throws {
+            let status = SecItemAdd([
+                kSecClass: kSecClassGenericPassword, kSecAttrService: scope, kSecAttrAccount: account,
+                kSecAttrSynchronizable: false, kSecValueData: value,
+            ] as CFDictionary, nil)
+            guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        }
+        try add(try XCTUnwrap(old.records[old.master]), old.master, service)
+        try add(try XCTUnwrap(old.records[old.device]), old.device, service)
+        try add(Data("synthetic-s3".utf8), profile, settings)
+        try add(Data([0xff]), "other.app", settings)
+        var database: MacWalletDatabase? = MacWalletDatabase(directory: directory, keychainService: service)
+        let result = try XCTUnwrap(database!.call("storage.status", [:]) as? [String: Any])
+        XCTAssertEqual(result["pending"] as? [String], [])
+        XCTAssertEqual(try database!.call("storage.read", ["key": profile]) as? String, "synthetic-s3")
+        XCTAssertEqual((try database!.call("pool.device", [:]) as? FlutterStandardTypedData)?.data, publicKey)
+        database = nil
+        XCTAssertEqual(SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: settings] as CFDictionary), errSecSuccess)
+        database = MacWalletDatabase(directory: directory, keychainService: service)
+        XCTAssertEqual(try database!.call("storage.read", ["key": profile]) as? String, "synthetic-s3")
+        XCTAssertEqual((try database!.call("pool.device", [:]) as? FlutterStandardTypedData)?.data, publicKey)
+    }
+
+    func testProtectedLegacyItemsWaitSilentlyAndPartialImportCanResume() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = LegacyItems()
+        let publicKey = try old.addDevice()
+        let config = "stone_wallet.v2.omni_connection.example"
+        let s3 = "stone_wallet.v1.omni_s3.connection.example"
+        old.records[config] = Data("old-config".utf8)
+        old.records[s3] = Data("s3-profile".utf8)
+        old.protected = [old.device, s3]
+        var database: MacWalletDatabase? = old.open(directory)
+        let pending = try XCTUnwrap(database!.call("storage.status", [:]) as? [String: Any])
+        XCTAssertEqual(pending["pending"] as? [String], [old.device, s3])
+        XCTAssertThrowsError(try database!.call("pool.device", [:]))
+        XCTAssertThrowsError(try database!.call("storage.write", ["key": config, "value": "new"]))
+        _ = try database!.call("storage.retry", [:])
+        XCTAssertTrue(old.prompts.isEmpty)
+        let one = try XCTUnwrap(database!.call("storage.retry", ["authorize": true]) as? [String: Any])
+        XCTAssertEqual(one["pending"] as? [String], [s3])
+        XCTAssertEqual(one["can_authorize"] as? Bool, false)
+        _ = try database!.call("storage.retry", ["authorize": true])
+        XCTAssertEqual(old.prompts, [old.device])
+        database = nil
+        // The previous version can still update its originals after an interrupted upgrade.
+        old.records[config] = Data("newer-config".utf8)
+        old.protected = []
+        database = old.open(directory)
+        XCTAssertEqual(try database!.call("storage.read", ["key": config]) as? String, "newer-config")
+        XCTAssertEqual((try database!.call("pool.device", [:]) as? FlutterStandardTypedData)?.data, publicKey)
+        XCTAssertEqual(old.prompts.count, 1)
     }
 
     func testPlatformPoolsUseIndependentIndicesAndPersistentDeviceKey() throws {

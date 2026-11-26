@@ -297,17 +297,62 @@ abstract interface class SecretStore {
   Future<void> delete(String key);
 }
 
-class FlutterSecretStore implements SecretStore {
-  FlutterSecretStore([FlutterSecureStorage? storage])
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            // Standalone macOS builds use ad-hoc signing without a provisioning
-            // profile. Use the local login Keychain, which supports this signing
-            // mode, rather than the entitlement-gated Data Protection Keychain.
-            // Other platforms continue to use their default secure storage.
-            mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-          );
+abstract class FlutterSecretStore implements SecretStore {
+  factory FlutterSecretStore([FlutterSecureStorage? storage]) =>
+      storage == null && Platform.isMacOS
+      ? const MacWalletSecretStore()
+      : _PluginSecretStore(storage ?? const FlutterSecureStorage());
+}
+
+typedef WalletStorageStatus = ({List<String> pending, bool canAuthorize});
+
+class MacWalletSecretStore implements FlutterSecretStore {
+  const MacWalletSecretStore();
+  static const _channel = MethodChannel('asterkeel/wallet_database');
+
+  Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
+    try {
+      return await _channel.invokeMethod<T>('storage.$method', arguments);
+    } on PlatformException catch (e) {
+      throw WalletInputException(switch (e.code) {
+        'wallet_keychain' => MessageCode.walletUnlockRequired,
+        'wallet_legacy_pending' => MessageCode.walletStorageMigrationTitle,
+        'wallet_legacy_invalid' => MessageCode.walletLegacyStorageInvalid,
+        _ => MessageCode.omniStorageError,
+      });
+    }
+  }
+
+  Future<WalletStorageStatus> status({
+    bool retry = false,
+    bool authorize = false,
+  }) async {
+    final data = await _call<Map<Object?, Object?>>(
+      retry ? 'retry' : 'status',
+      {'authorize': authorize},
+    );
+    if (data case {
+      'pending': final List<Object?> pending,
+      'can_authorize': final bool canAuthorize,
+    }) {
+      if (pending.every((item) => item is String)) {
+        return (pending: pending.cast<String>(), canAuthorize: canAuthorize);
+      }
+    }
+    throw const WalletInputException(MessageCode.omniStorageError);
+  }
+
+  @override
+  Future<String?> read(String key) => _call<String>('read', {'key': key});
+  @override
+  Future<void> write(String key, String value) =>
+      _call<void>('write', {'key': key, 'value': value});
+  @override
+  Future<void> delete(String key) => _call<void>('delete', {'key': key});
+}
+
+class _PluginSecretStore implements FlutterSecretStore {
+  const _PluginSecretStore(this._storage);
 
   final FlutterSecureStorage _storage;
 
@@ -320,9 +365,8 @@ class FlutterSecretStore implements SecretStore {
 
   @override
   Future<void> delete(String key) => _access(() async {
-    // The Darwin plugin also probes synchronizable items when deleting. With
-    // ad-hoc signing that probe can return -34018 for an absent key; skip the
-    // unnecessary delete rather than hiding a real permission failure.
+    // Some platform plugins also probe synchronizable items when deleting.
+    // Skip that extra access when the item is already absent.
     if (await _storage.read(key: key) == null) return;
     await _storage.delete(key: key);
   });
@@ -368,6 +412,17 @@ class WalletVault {
 
   final SecretStore _store;
   final MethodChannel? _database;
+  Future<WalletStorageStatus> prepareLocalStorage({
+    bool retry = false,
+    bool authorize = false,
+  }) async {
+    final store = _store;
+    if (store is MacWalletSecretStore) {
+      return store.status(retry: retry, authorize: authorize);
+    }
+    return (pending: const <String>[], canAuthorize: false);
+  }
+
   Future<void>? _databaseReady;
   bool get supportsOmniVaultImport => _database != null;
 

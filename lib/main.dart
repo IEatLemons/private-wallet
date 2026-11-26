@@ -139,6 +139,10 @@ class StoneWalletApp extends StatefulWidget {
 class _StoneWalletAppState extends State<StoneWalletApp> {
   late final WalletVault vault;
   late final PreferencesController preferences;
+  bool checkingStorage = true;
+  WalletStorageStatus? storage;
+  WalletMessage? storageError;
+
   @override
   void initState() {
     super.initState();
@@ -147,7 +151,87 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
       read: vault.readAppPreferences,
       write: vault.writeAppPreferences,
     );
-    unawaited(preferences.load());
+    unawaited(_prepareStorage());
+  }
+
+  Future<void> _prepareStorage({bool retry = false}) async {
+    if (retry && checkingStorage) return;
+    if (retry) setState(() => checkingStorage = true);
+    WalletStorageStatus? result;
+    WalletMessage? failure;
+    try {
+      result = await vault.prepareLocalStorage(
+        retry: retry,
+        authorize: !retry || storage?.canAuthorize == true,
+      );
+      if (mounted && result.pending.isEmpty) await preferences.load();
+    } catch (error) {
+      failure = walletMessage(error);
+    }
+    if (mounted) {
+      setState(() {
+        storage = result;
+        storageError = failure;
+        checkingStorage = false;
+      });
+    }
+  }
+
+  Widget _storageRecovery(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final pending = storage?.pending ?? const <String>[];
+    final failure = storageError;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(
+                  pending.isEmpty
+                      ? strings.appName
+                      : strings.walletStorageMigrationTitle,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                if (failure != null) Text(localized(context, failure)),
+                if (pending.isNotEmpty) ...[
+                  Text(strings.walletStorageMigrationCount(pending.length)),
+                  const SizedBox(height: 8),
+                  Text(
+                    storage!.canAuthorize
+                        ? strings.walletStorageMigrationAllow
+                        : strings.walletStorageMigrationCheck,
+                  ),
+                  ExpansionTile(
+                    title: Text(strings.walletStorageMigrationItems),
+                    children: [
+                      for (final name in pending)
+                        ListTile(title: SelectableText(name)),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton(
+                    onPressed: () => _prepareStorage(retry: true),
+                    child: Text(
+                      pending.isNotEmpty && storage!.canAuthorize
+                          ? strings.walletStorageMigrationContinue
+                          : strings.walletStorageRecheck,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -253,8 +337,12 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
           },
           home: Builder(
             builder: (context) {
+              if (!checkingStorage &&
+                  (storageError != null || storage!.pending.isNotEmpty)) {
+                return _storageRecovery(context);
+              }
               final dark = Theme.of(context).brightness == Brightness.dark;
-              return !preferences.loaded
+              return checkingStorage || !preferences.loaded
                   ? const Scaffold(
                       body: Center(child: CircularProgressIndicator()),
                     )

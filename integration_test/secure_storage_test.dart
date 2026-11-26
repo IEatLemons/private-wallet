@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:stone_wallet/wallet_core.dart';
@@ -9,6 +12,14 @@ void main() {
   testWidgets('native secure storage survives write read update and delete', (
     tester,
   ) async {
+    if (Platform.isMacOS) {
+      const channel = MethodChannel('asterkeel/wallet_database');
+      expect(
+        await channel.invokeMethod<bool>('storage.testIsolated'),
+        isTrue,
+        reason: 'Run with ASTERKEEL_TEST_DATABASE set to a test UUID.',
+      );
+    }
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: Text('安全存储测试'))),
     );

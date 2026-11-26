@@ -2885,6 +2885,60 @@ abstract class AppLocalizations {
   /// **'The encrypted wallet database could not complete this operation.'**
   String get omniStorageError;
 
+  /// No description provided for @walletUnlockRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'The wallet could not open its database key. Unlock the Mac login keychain and check again. If you cancelled the prompt, reopen the wallet to request access again.'**
+  String get walletUnlockRequired;
+
+  /// No description provided for @walletStorageMigrationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import previous wallet data'**
+  String get walletStorageMigrationTitle;
+
+  /// No description provided for @walletLegacyStorageInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'A previous wallet record could not be read. Check the original login keychain and try again.'**
+  String get walletLegacyStorageInvalid;
+
+  /// No description provided for @walletStorageMigrationCount.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS still requires access to {count} previous keychain items.'**
+  String walletStorageMigrationCount(int count);
+
+  /// No description provided for @walletStorageMigrationAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to request access once. Choose Always Allow for this wallet in the system prompt.'**
+  String get walletStorageMigrationAllow;
+
+  /// No description provided for @walletStorageMigrationCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Import will continue the next time you open the wallet. Choose Always Allow when macOS asks to remember that item\'s approval. If you have granted access in Keychain Access, choose Check again.'**
+  String get walletStorageMigrationCheck;
+
+  /// No description provided for @walletStorageMigrationItems.
+  ///
+  /// In en, this message translates to:
+  /// **'View items'**
+  String get walletStorageMigrationItems;
+
+  /// No description provided for @walletStorageMigrationContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue import'**
+  String get walletStorageMigrationContinue;
+
+  /// No description provided for @walletStorageRecheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get walletStorageRecheck;
+
   /// No description provided for @omniRecordTooLarge.
   ///
   /// In en, this message translates to:
