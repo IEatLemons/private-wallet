@@ -987,6 +987,7 @@
   "omniProjectEmpty": "Add an OmniVault connection to view its platforms.",
   "omniProjectNoResults": "No matching connections or platforms.",
   "omniProjectUnchecked": "Not checked",
+  "omniProjectConnecting": "Connecting",
   "omniProjectConnected": "Connected",
   "omniProjectPending": "Awaiting authorization",
   "omniProjectUnavailable": "Connection check failed",

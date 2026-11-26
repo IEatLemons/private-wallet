@@ -951,6 +951,7 @@
   "omniProjectEmpty": "添加 OmniVault 连接后即可查看授权平台。",
   "omniProjectNoResults": "没有匹配的连接或平台。",
   "omniProjectUnchecked": "尚未检查",
+  "omniProjectConnecting": "连接中",
   "omniProjectConnected": "已连接",
   "omniProjectPending": "待授权",
   "omniProjectUnavailable": "连接检查失败",

@@ -1949,6 +1949,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniProjectUnchecked => 'Not checked';
 
   @override
+  String get omniProjectConnecting => 'Connecting';
+
+  @override
   String get omniProjectConnected => 'Connected';
 
   @override

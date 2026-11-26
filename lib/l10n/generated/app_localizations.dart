@@ -3275,6 +3275,12 @@ abstract class AppLocalizations {
   /// **'Not checked'**
   String get omniProjectUnchecked;
 
+  /// No description provided for @omniProjectConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get omniProjectConnecting;
+
   /// No description provided for @omniProjectConnected.
   ///
   /// In en, this message translates to:

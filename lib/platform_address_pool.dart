@@ -714,7 +714,7 @@ class _OmniPoolLog {
   }
 }
 
-class OmniAddressPools {
+class OmniAddressPools extends ChangeNotifier {
   OmniAddressPools(
     this._vault, {
     http.Client Function()? clientFactory,
@@ -726,6 +726,8 @@ class OmniAddressPools {
   final http.Client Function()? _backupClientFactory;
   late final s3Backups = OmniPoolS3Backups._(this, _backupClientFactory);
   final _refreshes = <String, Future<OmniPoolProject>>{};
+
+  bool isCheckingProject(String id) => _refreshes.containsKey(id);
 
   Map<String, Object?> _scope(OmniPoolConnection connection, String platform) =>
       {'service': connection.service, 'platform': platform};
@@ -912,34 +914,42 @@ class OmniAddressPools {
     ),
   );
 
-  Future<OmniPoolProject> refreshProject(OmniPoolProject project) =>
-      _refreshes.putIfAbsent(project.id, () async {
-        try {
-          final checked = await _checkProject(project);
-          return await _updateProject(project.id, (current) {
-            if (checked.status == OmniPoolProjectStatus.unavailable) {
-              return OmniPoolProject(
-                connection: current.connection,
-                name: current.name,
-                archived: current.archived,
-                platforms: current.platforms,
-                businessPlatforms: current.businessPlatforms,
-                supportsDeviceManagement: current.supportsDeviceManagement,
-                status: checked.status,
-                checkedAt: checked.checkedAt,
-                verifiedAt: current.verifiedAt,
-                failure: checked.failure,
-              );
-            }
-            return checked.withSettings(
-              name: current.name,
-              archived: current.archived,
-            );
-          });
-        } finally {
-          _refreshes.remove(project.id);
-        }
-      });
+  Future<OmniPoolProject> refreshProject(OmniPoolProject project) {
+    final pending = _refreshes[project.id];
+    if (pending != null) return pending;
+    final refresh = _checkAndSaveProject(project).whenComplete(() {
+      _refreshes.remove(project.id);
+      notifyListeners();
+    });
+    _refreshes[project.id] = refresh;
+    // Opening device management can start a check while its route is building.
+    scheduleMicrotask(notifyListeners);
+    return refresh;
+  }
+
+  Future<OmniPoolProject> _checkAndSaveProject(OmniPoolProject project) async {
+    final checked = await _checkProject(project);
+    return _updateProject(project.id, (current) {
+      if (checked.status == OmniPoolProjectStatus.unavailable) {
+        return OmniPoolProject(
+          connection: current.connection,
+          name: current.name,
+          archived: current.archived,
+          platforms: current.platforms,
+          businessPlatforms: current.businessPlatforms,
+          supportsDeviceManagement: current.supportsDeviceManagement,
+          status: checked.status,
+          checkedAt: checked.checkedAt,
+          verifiedAt: current.verifiedAt,
+          failure: checked.failure,
+        );
+      }
+      return checked.withSettings(
+        name: current.name,
+        archived: current.archived,
+      );
+    });
+  }
 
   Future<OmniPoolProject> _checkProject(OmniPoolProject project) async {
     final connection = project.connection;

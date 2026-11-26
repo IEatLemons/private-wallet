@@ -745,12 +745,56 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           ).add_Hm().format(date.toLocal());
   }
 
-  String statusLabel(OmniPoolProject item) => switch (item.status) {
-    OmniPoolProjectStatus.unchecked => strings.omniProjectUnchecked,
-    OmniPoolProjectStatus.connected => strings.omniProjectConnected,
-    OmniPoolProjectStatus.pending => strings.omniProjectPending,
-    OmniPoolProjectStatus.unavailable => strings.omniProjectUnavailable,
-  };
+  Widget _projectStatus(OmniPoolProject item) {
+    final palette = _omniDashboardTheme(context);
+    final checkingNow =
+        checking.contains(item.id) || pools.isCheckingProject(item.id);
+    final (label, color) = switch (item.status) {
+      _ when checkingNow => (strings.omniProjectConnecting, palette.warning),
+      OmniPoolProjectStatus.connected => (
+        strings.omniProjectConnected,
+        palette.success,
+      ),
+      OmniPoolProjectStatus.pending => (
+        strings.omniProjectPending,
+        palette.warning,
+      ),
+      OmniPoolProjectStatus.unavailable => (
+        strings.omniProjectUnavailable,
+        palette.danger,
+      ),
+      OmniPoolProjectStatus.unchecked => (
+        strings.omniProjectUnchecked,
+        palette.muted,
+      ),
+    };
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Icon(Icons.circle, size: 10, color: color),
+            Flexible(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: palette.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   bool _lowInventory(OmniPoolInventorySummary? summary) =>
       summary?.chains.values.any((row) => row.available < row.threshold) ??
@@ -1081,14 +1125,22 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.dns_outlined),
-                  title: Text(item.name),
+                  title: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(item.name),
+                      ListenableBuilder(
+                        listenable: pools,
+                        builder: (context, _) => _projectStatus(item),
+                      ),
+                    ],
+                  ),
                   subtitle: Text(
                     [
                       item.connection.origin.origin,
-                      if (checking.contains(item.id))
-                        strings.msgSyncing
-                      else
-                        statusLabel(item),
                       if (item.status == OmniPoolProjectStatus.unavailable)
                         ?_omniRequestErrorText(strings, item.failure),
                       if (dateLabel(item.checkedAt) case final time?)
@@ -2765,16 +2817,18 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     await _loadDirectoryInventory();
   }
 
-  Future<void> _manageDevice(OmniPoolProject item, [String? platform]) =>
-      showWalletPanel<void>(
-        context: context,
-        width: 720,
-        builder: (_) => _OmniDeviceManagementPanel(
-          pools: pools,
-          project: item,
-          initialPlatform: platform,
-        ),
-      );
+  Future<void> _manageDevice(OmniPoolProject item, [String? platform]) async {
+    await showWalletPanel<void>(
+      context: context,
+      width: 720,
+      builder: (_) => _OmniDeviceManagementPanel(
+        pools: pools,
+        project: item,
+        initialPlatform: platform,
+      ),
+    );
+    if (mounted) await _refreshCachedProjects();
+  }
 
   Future<void> _openS3BackupCenter() async {
     await showWalletPanel<void>(

@@ -951,6 +951,7 @@
   "omniProjectEmpty": "新增 OmniVault 連線後即可查看授權平台。",
   "omniProjectNoResults": "沒有相符的連線或平台。",
   "omniProjectUnchecked": "尚未檢查",
+  "omniProjectConnecting": "連線中",
   "omniProjectConnected": "已連線",
   "omniProjectPending": "等待授權",
   "omniProjectUnavailable": "連線檢查失敗",

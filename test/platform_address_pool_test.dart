@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:stone_wallet/main.dart' show WalletTheme;
 import 'package:stone_wallet/wallet_core.dart';
 
 import 'network_management_test.dart' show RpcFixture, start, tap;
@@ -129,6 +130,21 @@ void main() {
     of: find.byKey(const ValueKey('omni-platform-sections')),
     matching: find.text(label),
   );
+
+  void expectConnectionStatus(
+    WidgetTester tester,
+    OmniPoolConnection connection,
+    String label,
+    Color color,
+  ) {
+    final card = find.byKey(ValueKey(('omni-project', connection.service)));
+    expect(
+      find.descendant(of: card, matching: find.text(label)),
+      findsOneWidget,
+    );
+    final dot = find.descendant(of: card, matching: find.byIcon(Icons.circle));
+    expect(tester.widget<Icon>(dot).color, color);
+  }
 
   http.Response deviceReply(Map<String, Object?> data, [int status = 200]) =>
       http.Response.bytes(
@@ -483,6 +499,7 @@ void main() {
       expect(find.text('重试回调'), findsNothing);
       expect(requests.where((r) => r.startsWith('POST')), isEmpty);
       await tap(tester, find.byTooltip('关闭').last);
+      expectConnectionStatus(tester, c, '待授权', WalletTheme.light.warning);
     },
   );
 
@@ -611,6 +628,62 @@ void main() {
       expect(waiting.status, OmniPoolProjectStatus.pending);
     },
   );
+
+  testWidgets('connection dot follows automatic checks and manual retries', (
+    tester,
+  ) async {
+    final connection = _connection();
+    final vault = WalletVault(
+      store: MapSecretStore({
+        'stone_wallet.v1.omni_connection': jsonEncode(connection.toJson()),
+      }),
+      useMacWalletDatabase: true,
+    );
+    _mockPoolNative(
+      (call) => switch (call.method) {
+        'needsMigration' => false,
+        'summary' => _accountSummary(),
+        'pool.localPlatforms' => [],
+        _ => null,
+      },
+    );
+    var reply = Completer<http.Response>();
+    final pools = OmniAddressPools(
+      vault,
+      clientFactory: () => _legacyPoolServer((_) => reply.future),
+    );
+    await start(tester, vault, RpcFixture(), omniAddressPools: pools);
+    await tap(tester, find.byKey(const ValueKey('wallet-nav-addressPool')));
+    const palette = WalletTheme.light;
+    expectConnectionStatus(tester, connection, '尚未检查', palette.muted);
+
+    final automatic = pools.maintenance.checkNow(force: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expectConnectionStatus(tester, connection, '连接中', palette.warning);
+    reply.complete(_platformReply([], signed: false));
+    await automatic;
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expectConnectionStatus(tester, connection, '连接检查失败', palette.danger);
+
+    final retry = find.widgetWithText(TextButton, '刷新平台');
+    for (final authorized in [false, true]) {
+      reply = Completer<http.Response>();
+      await tap(tester, retry);
+      expectConnectionStatus(tester, connection, '连接中', palette.warning);
+      reply.complete(_platformReply(authorized ? ['shop'] : []));
+      await tester.pumpAndSettle();
+      expectConnectionStatus(
+        tester,
+        connection,
+        authorized ? '已连接' : '待授权',
+        authorized ? palette.success : palette.warning,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   for (final width in [1200.0, 640.0]) {
     testWidgets(
@@ -764,6 +837,8 @@ void main() {
         expect(directoryStock('bsc', '193'), findsOneWidget);
         expect(directoryStock('tron', '99'), findsOneWidget);
         expect(find.text('刷新失败'), findsOneWidget);
+        final palette = width < 760 ? WalletTheme.dark : WalletTheme.light;
+        expectConnectionStatus(tester, west, '已连接', palette.success);
         Finder platform(OmniPoolConnection c) =>
             find.byKey(ValueKey(('omni-platform-entry', c.service, 'shop')));
         Finder bscStock(String value) => find.descendant(
@@ -775,6 +850,8 @@ void main() {
         expect(bscStock('111'), findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
+        expectConnectionStatus(tester, east, '连接中', palette.warning);
+        expectConnectionStatus(tester, west, '已连接', palette.success);
         await tap(tester, platform(west));
         expect(find.text('West / Platform shop'), findsOneWidget);
         expect(bscStock('82'), findsOneWidget);

@@ -1762,6 +1762,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniProjectUnchecked => '尚未检查';
 
   @override
+  String get omniProjectConnecting => '连接中';
+
+  @override
   String get omniProjectConnected => '已连接';
 
   @override
@@ -4824,6 +4827,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get omniProjectUnchecked => '尚未檢查';
+
+  @override
+  String get omniProjectConnecting => '連線中';
 
   @override
   String get omniProjectConnected => '已連線';
