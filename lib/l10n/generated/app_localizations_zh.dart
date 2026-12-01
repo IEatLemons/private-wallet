@@ -1256,6 +1256,21 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get privateKeyBackupTitle => '备份私钥';
+
+  @override
+  String get privateKeyBackupNote => '选择网络，并妥善备份私钥。恢复这个钱包时需要它。';
+
+  @override
+  String get privateKeyBackedUp => '我已备份私钥';
+
+  @override
+  String get privateKeySaveAndOpen => '保存并进入钱包';
+
+  @override
+  String get privateKeySaveFailed => '无法保存私钥钱包，请重试。';
+
+  @override
   String get msgPrivateKeyWallet => '私钥钱包';
 
   @override
@@ -3072,6 +3087,35 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String fundsText(String key) {
     String _temp0 = intl.Intl.selectLogic(key, {
+      'oneTimeSweep': '单次归集',
+      'sweepScope': '归集范围',
+      'allWalletAddresses': '全部钱包地址（含导入）',
+      'selectedWalletAddresses': '已选钱包地址',
+      'sweepPreset': '归集预设',
+      'allAssets': '全部受支持资产',
+      'tokensOnly': '仅归集代币',
+      'feeCapPerTransfer': '每笔资产归集的费用上限',
+      'oneTimeNote':
+          '填写要归集的网络对应的收款地址，留空则跳过该网络。全部钱包地址包括本机创建和导入的地址。预览会查询主币和已知代币的链上余额，并展示需要的补费。确认后才会发起交易。',
+      'gasWallet': '内部 Gas 钱包',
+      'generateGasWallet': '生成 Gas 钱包',
+      'replaceGasWallet': '更换 Gas 钱包',
+      'generateGasWalletNote': '备份私钥后确认，即可将这个地址设为该网络的内部 Gas 钱包。',
+      'replaceGasWalletNote': '备份私钥后确认，即可更换该网络的内部 Gas 钱包。新钱包沿用现有补费上限。',
+      'saveGasWallet': '保存并设为 Gas 钱包',
+      'gasWalletOff': '未启用补费',
+      'gasWalletNote': '选用同一网络上可在本机签名的钱包，为代币归集补费。单次归集会跳过这个来源地址。',
+      'noGasWalletCandidates': '可以生成或导入此网络上可在本机签名的钱包，用于补费。',
+      'gasTopUpCap': '每个来源地址的补费上限',
+      'invalid_gas_limits': '补费上限必须大于零，每日上限不能低于补费上限。',
+      'gas_wallet_changed': '内部 Gas 钱包配置已变更。可恢复原配置后继续任务，或重新生成预览。',
+      'sweep_target_required': '请至少为一个网络填写收款地址。',
+      'no_sweep_wallets': '指定范围内没有属于所选网络的钱包地址。',
+      'sweep_fee_wallet': '该地址用于补费或提供链上资源。',
+      'sweep_native_retained': '有代币未能归集，已保留主币用于后续补费和重试。',
+      'sweepAddressCount': '计划转出的地址数',
+      'oneTimeGasWallet': '单次归集 Gas 钱包',
+      'sweep_managed_source': '该地址由 Omni 平台管理，请使用平台归集。',
       'title': '资金监管',
       'funds': '资金',
       'policies': '归集策略',
@@ -4810,6 +4854,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String walletAccountCount(String p0, int p1) {
     return '$p0 · $p1 個帳戶';
   }
+
+  @override
+  String get privateKeyBackupTitle => '備份私鑰';
+
+  @override
+  String get privateKeyBackupNote => '選擇網路，並妥善備份私鑰。還原這個錢包時需要它。';
+
+  @override
+  String get privateKeyBackedUp => '我已備份私鑰';
+
+  @override
+  String get privateKeySaveAndOpen => '儲存並開啟錢包';
+
+  @override
+  String get privateKeySaveFailed => '無法儲存私鑰錢包，請重試。';
 
   @override
   String get msgPrivateKeyWallet => '私鑰錢包';
@@ -6628,6 +6687,35 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String fundsText(String key) {
     String _temp0 = intl.Intl.selectLogic(key, {
+      'oneTimeSweep': '單次歸集',
+      'sweepScope': '歸集範圍',
+      'allWalletAddresses': '全部錢包地址（含匯入）',
+      'selectedWalletAddresses': '已選錢包地址',
+      'sweepPreset': '歸集預設',
+      'allAssets': '全部支援資產',
+      'tokensOnly': '僅歸集代幣',
+      'feeCapPerTransfer': '每筆資產歸集的費用上限',
+      'oneTimeNote':
+          '填寫要歸集的網路對應的收款地址，留空則跳過該網路。全部錢包地址包括本機建立和匯入的地址。預覽會查詢主幣和已知代幣的鏈上餘額，並顯示需要的補費。確認後才會發起交易。',
+      'gasWallet': '內部 Gas 錢包',
+      'generateGasWallet': '產生 Gas 錢包',
+      'replaceGasWallet': '更換 Gas 錢包',
+      'generateGasWalletNote': '備份私鑰後確認，即可將這個地址設為該網路的內部 Gas 錢包。',
+      'replaceGasWalletNote': '備份私鑰後確認，即可更換該網路的內部 Gas 錢包。新錢包沿用現有補費上限。',
+      'saveGasWallet': '儲存並設為 Gas 錢包',
+      'gasWalletOff': '未啟用補費',
+      'gasWalletNote': '選用同一網路上可在本機簽署的錢包，為代幣歸集補費。單次歸集會跳過這個來源地址。',
+      'noGasWalletCandidates': '可以產生或匯入此網路上可在本機簽署的錢包，用於補費。',
+      'gasTopUpCap': '每個來源地址的補費上限',
+      'invalid_gas_limits': '補費上限必須大於零，每日上限不能低於補費上限。',
+      'gas_wallet_changed': '內部 Gas 錢包設定已變更。可還原原設定後繼續任務，或重新產生預覽。',
+      'sweep_target_required': '請至少為一個網路填寫收款地址。',
+      'no_sweep_wallets': '指定範圍內沒有屬於所選網路的錢包地址。',
+      'sweep_fee_wallet': '該地址用於補費或提供鏈上資源。',
+      'sweep_native_retained': '有代幣未能歸集，已保留主幣用於後續補費和重試。',
+      'sweepAddressCount': '預計轉出的地址數',
+      'oneTimeGasWallet': '單次歸集 Gas 錢包',
+      'sweep_managed_source': '該地址由 Omni 平台管理，請使用平台歸集。',
       'title': '資金監管',
       'funds': '資金',
       'policies': '歸集策略',

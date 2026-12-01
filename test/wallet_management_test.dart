@@ -422,6 +422,7 @@ void main() {
       expect(find.text('导入助记词'), findsOneWidget);
       await tap(tester, find.byType(BackButton));
       await tap(tester, find.text('创建新钱包'));
+      await tap(tester, find.byKey(const ValueKey('create-mnemonic-wallet')));
       expect(find.byType(RecoveryPhraseSheet), findsOneWidget);
       await tap(tester, find.byTooltip('关闭'));
       expect((await vault.loadPortfolio()).groups, hasLength(1));

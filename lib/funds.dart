@@ -165,6 +165,15 @@ class FundAccount {
     return native.single;
   }
 
+  bool get hasWalletSource => sources.any((s) => s.kind == 'wallet');
+  bool get canFundGas =>
+      hasWalletSource &&
+      signable &&
+      !conflict &&
+      !binding.frozen &&
+      sources.every((s) => s.kind == 'wallet') &&
+      binding.purpose != FundPurpose.userDeposit &&
+      binding.purpose != FundPurpose.orderDeposit;
   bool get needsRelease =>
       sources.any(
         (s) =>
@@ -234,6 +243,39 @@ class FundSnapshot {
     updatedAt: j['updated'] as int?,
     attemptedAt: _fi(j['attempted']),
     failed: j['failed'] == true,
+  );
+}
+
+enum FundSweepPreset { allAssets, tokensOnly }
+
+class FundGasWallet {
+  FundGasWallet({
+    required this.account,
+    required this.topUpCap,
+    required this.dailyCap,
+  });
+
+  final String account;
+  final BigInt topUpCap, dailyCap;
+
+  static ({BigInt topUpCap, BigInt dailyCap}) defaultLimits(int chain) {
+    final network = fundNetwork(chain);
+    return (
+      topUpCap: network.parseAmount(network.isTron ? '50' : '0.003'),
+      dailyCap: network.parseAmount(network.isTron ? '500' : '0.03'),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'account': account,
+    'topUpCap': topUpCap.toString(),
+    'dailyCap': dailyCap.toString(),
+  };
+
+  factory FundGasWallet.fromJson(Map<String, Object?> j) => FundGasWallet(
+    account: _fs(j['account']),
+    topUpCap: _fb(j['topUpCap']),
+    dailyCap: _fb(j['dailyCap']),
   );
 }
 
@@ -538,6 +580,7 @@ class FundRepository {
   final Map<String, FundAccount> accounts = {};
   final Map<String, FundSnapshot> snapshots = {};
   final Map<String, SweepPolicy> policies = {};
+  final Map<int, FundGasWallet> gasWallets = {};
   final Map<String, String> projects = {};
   final Map<String, Map<String, Object?>> settings = {};
 
@@ -546,6 +589,11 @@ class FundRepository {
     policies.clear();
     projects.clear();
     settings.clear();
+    gasWallets.clear();
+    for (final chain in [56, tronMainnetNetwork.id]) {
+      final wallet = await readGasWallet(chain);
+      if (wallet != null) gasWallets[chain] = wallet;
+    }
     await for (final row in store.records('snapshot')) {
       final s = FundSnapshot.fromJson(row);
       snapshots[s.key] = s;
@@ -573,6 +621,78 @@ class FundRepository {
     p.validate();
     await store.put('policy', p.id, p.toJson());
     policies[p.id] = p;
+  }
+
+  Future<FundGasWallet?> readGasWallet(int chain) async {
+    final row = await store.get('gas_wallet', '$chain');
+    return row == null ? null : FundGasWallet.fromJson(row);
+  }
+
+  Future<void> createGasWallet(
+    int chain,
+    WalletAccount generated, {
+    required String name,
+    required String accountName,
+  }) async {
+    final network = fundNetwork(chain);
+    final current = await readGasWallet(chain);
+    final defaults = FundGasWallet.defaultLimits(chain);
+    final wallet = FundGasWallet(
+      account: fundAccountKey(chain, generated.addressFor(network)),
+      topUpCap: current?.topUpCap ?? defaults.topUpCap,
+      dailyCap: current?.dailyCap ?? defaults.dailyCap,
+    );
+    final rows = [
+      WalletImportRow(chain: '$chain', privateKey: generated.privateKeyHex),
+    ];
+    final native = vault._database != null;
+    final result = native
+        ? await vault._macImportPrivateRows(
+            rows,
+            [network],
+            selectImported: false,
+            nameForWallet: (_) => name,
+            accountName: accountName,
+            gasWallet: wallet,
+          )
+        : await vault.importPrivateKeyRows(
+            rows,
+            nameForWallet: (_) => name,
+            accountName: accountName,
+          );
+    final failure = result.errors.firstOrNull?.message;
+    if (failure != null) {
+      // A retry may see the same wallet if its save already committed.
+      if (failure.code != MessageCode.msgDuplicateEntrySkipped ||
+          (native && (await readGasWallet(chain))?.account != wallet.account)) {
+        throw WalletInputException.fromMessage(failure);
+      }
+    }
+    if (native) {
+      gasWallets[chain] = wallet;
+    } else {
+      await configureGasWallet(chain, wallet);
+    }
+  }
+
+  Future<void> configureGasWallet(int chain, FundGasWallet? wallet) async {
+    fundNetwork(chain);
+    if (wallet == null) {
+      await store.remove('gas_wallet', '$chain');
+      gasWallets.remove(chain);
+      return;
+    }
+    await refreshSources();
+    final account = accounts[wallet.account];
+    if (account == null || account.chain != chain || !account.canFundGas) {
+      throw const FundsException('invalid_sponsor');
+    }
+    if (wallet.topUpCap <= BigInt.zero || wallet.dailyCap < wallet.topUpCap) {
+      throw const FundsException('invalid_gas_limits');
+    }
+    await signingAccount(account);
+    await store.put('gas_wallet', '$chain', wallet.toJson());
+    gasWallets[chain] = wallet;
   }
 
   Future<void> bind(Iterable<String> keys, FundBinding binding) async {

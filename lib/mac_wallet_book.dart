@@ -255,6 +255,7 @@ extension MacWalletBook on WalletVault {
     required bool selectImported,
     required String Function(int)? nameForWallet,
     required String? accountName,
+    FundGasWallet? gasWallet,
   }) => _serialize(() async {
     final errors = <WalletImportError>[];
     final imported = <ImportedWallet>[];
@@ -309,6 +310,10 @@ extension MacWalletBook on WalletVault {
         'groups': records,
         'names': names,
         'select': selectImported,
+        if (gasWallet != null) ...{
+          'gasWallet': jsonEncode(gasWallet.toJson()),
+          'gasWalletTime': DateTime.now().millisecondsSinceEpoch,
+        },
       }))!;
       for (var index = 0; index < candidates.length; index++) {
         final (row, wallet) = candidates[index];

@@ -1358,6 +1358,23 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get privateKeyBackupTitle => 'Back up your private key';
+
+  @override
+  String get privateKeyBackupNote =>
+      'Choose a network and keep a secure copy of the private key. You will need it to restore this wallet.';
+
+  @override
+  String get privateKeyBackedUp => 'I backed up my private key';
+
+  @override
+  String get privateKeySaveAndOpen => 'Save and open wallet';
+
+  @override
+  String get privateKeySaveFailed =>
+      'Could not save the private-key wallet. Please try again.';
+
+  @override
   String get msgPrivateKeyWallet => 'Private-key wallet';
 
   @override
@@ -3371,6 +3388,43 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String fundsText(String key) {
     String _temp0 = intl.Intl.selectLogic(key, {
+      'oneTimeSweep': 'One-time sweep',
+      'sweepScope': 'Source addresses',
+      'allWalletAddresses': 'All wallet addresses (including imports)',
+      'selectedWalletAddresses': 'Selected wallet addresses',
+      'sweepPreset': 'Sweep preset',
+      'allAssets': 'All supported assets',
+      'tokensOnly': 'Tokens only',
+      'feeCapPerTransfer': 'Fee limit per asset transfer',
+      'oneTimeNote':
+          'Enter a destination for each network you want to sweep. Leave a destination blank to omit that network. All wallet addresses includes wallets created on this device and imported wallets. The preview checks native coins and known tokens on-chain and shows planned gas top-ups. Transfers require your confirmation.',
+      'gasWallet': 'Internal gas wallet',
+      'generateGasWallet': 'Generate gas wallet',
+      'replaceGasWallet': 'Replace gas wallet',
+      'generateGasWalletNote':
+          'Back up the private key, then confirm to use this address as the internal gas wallet for this network.',
+      'replaceGasWalletNote':
+          'Back up the private key, then confirm to replace the internal gas wallet for this network. The new wallet uses the existing top-up limits.',
+      'saveGasWallet': 'Save and set as gas wallet',
+      'gasWalletOff': 'Gas top-ups off',
+      'gasWalletNote':
+          'Choose a locally signable wallet on this network to fund token sweeps. One-time sweeps skip it as a source address.',
+      'noGasWalletCandidates':
+          'Generate or import a wallet you can sign with on this network to use it for gas top-ups.',
+      'gasTopUpCap': 'Top-up limit per source address',
+      'invalid_gas_limits':
+          'Enter a positive top-up limit and a daily limit at least as large.',
+      'gas_wallet_changed':
+          'The internal gas wallet settings changed. Restore the settings to resume this task, or create a new preview.',
+      'sweep_target_required': 'Enter a destination for at least one network.',
+      'no_sweep_wallets':
+          'There are no wallet addresses in this scope for the selected networks.',
+      'sweep_fee_wallet': 'Reserved for gas or network resources.',
+      'sweep_native_retained':
+          'Native funds are kept for tokens that could not be swept.',
+      'sweepAddressCount': 'Addresses with transfers',
+      'oneTimeGasWallet': 'Gas wallets for one-time sweeps',
+      'sweep_managed_source': 'Use the platform sweep for this Omni address.',
       'title': 'Fund supervision',
       'funds': 'Funds',
       'policies': 'Sweep policies',

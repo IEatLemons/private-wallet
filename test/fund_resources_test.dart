@@ -402,6 +402,40 @@ class _TronFixture {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
+    'TRON one-time sweep plans TRC20 before TRX with network fees reserved',
+    () async {
+      final f = _TronFixture();
+      addTearDown(f.close);
+      await f.init();
+      final chain = tronMainnetNetwork.id;
+      final owner = fundAccountKey(chain, _owner.tronAddress);
+      final sponsor = fundAccountKey(chain, _sponsor.tronAddress);
+      await f.repository.configureGasWallet(
+        chain,
+        FundGasWallet(
+          account: sponsor,
+          topUpCap: BigInt.from(50000000),
+          dailyCap: BigInt.from(500000000),
+        ),
+      );
+      final plan = await f.controller.previewOneTime(
+        preset: FundSweepPreset.allAssets,
+        targets: {
+          chain: (recipient: _recipient, feeCap: BigInt.from(100000000)),
+        },
+      );
+      expect(plan.steps.map((s) => (s.kind, s.source, s.token?.key)), [
+        ('transfer', owner, _token.key),
+        ('transfer', owner, null),
+      ]);
+      expect(plan.steps.first.feeLimit, BigInt.from(8150000));
+      expect(plan.steps.last.amount, BigInt.from(1500000));
+      expect(plan.skipped['$sponsor|$chain:native'], 'sweep_fee_wallet');
+      expect(f.transferCount, 0);
+    },
+  );
+
+  test(
     'TRON own resources: delegate energy and bandwidth, sweep, reclaim only new shares',
     () async {
       final f = _TronFixture();

@@ -168,7 +168,7 @@ class _Fixture {
     repository: repository,
     makeService: (_) => rpc,
   );
-  Future<void> init({bool feeWallet = false}) async {
+  Future<void> init({bool feeWallet = false, bool classify = true}) async {
     await vault.importPrivateKeyWallet(
       privateKey: '1'.padLeft(64, '0'),
       networkId: 56,
@@ -180,6 +180,7 @@ class _Fixture {
       );
     }
     await controller.initialize();
+    if (!classify) return;
     await repository.saveProject('project-a', 'Project A');
     await repository.bind(
       repository.accounts.keys.toList(),
@@ -460,6 +461,169 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test(
+    'one-time sweeps require a password and dynamic code on protected wallets',
+    () async {
+      final f = _Fixture(
+        openVault: (store) => WalletVault(store: store, requirePassword: true),
+      );
+      addTearDown(f.close);
+      const password = 'synthetic-one-time-sweep-password';
+      await f.vault.setUpProtection(password);
+      await f.init(classify: false);
+      final plan = await f.controller.previewOneTime(
+        preset: FundSweepPreset.tokensOnly,
+        targets: {56: (recipient: _destination, feeCap: BigInt.from(21000))},
+      );
+      expect(plan.steps, hasLength(1));
+      await expectLater(
+        f.controller.approve(plan),
+        throwsA(isA<WalletProtectedException>()),
+      );
+      expect(plan.state, 'preview');
+      expect(f.broadcasts, 0);
+      final protection = f.vault.protection!;
+      final enrollment = protection.newEnrollment();
+      final seed = _decodeSecret(enrollment.secret);
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 30000;
+      await protection.bindFactor(
+        enrollment,
+        password,
+        walletTotpCode(seed, now - 1),
+      );
+      final authorization = await protection.authorize(
+        password,
+        WalletApprovalPurpose.sweep,
+        plan.id,
+        code: walletTotpCode(seed, now),
+      );
+      await f.controller.approve(plan, authorization: authorization);
+      await f.controller.execute(plan);
+      expect(plan.state, 'completed');
+      expect(f.broadcasts, 1);
+    },
+  );
+
+  test(
+    'one-time sweep covers wallet-book addresses without saved policies or scans',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init(feeWallet: true, classify: false);
+      await f.repository.bind([
+        f.source,
+      ], FundBinding(reserved: {'56:native': BigInt.from(100)}));
+      final targets = {
+        56: (recipient: _destination, feeCap: BigInt.from(21000)),
+      };
+      final plan = await f.controller.previewOneTime(
+        preset: FundSweepPreset.allAssets,
+        targets: targets,
+      );
+      expect(plan.oneTime, isTrue);
+      expect(f.repository.policies, isEmpty);
+      expect(f.repository.snapshots, isEmpty);
+      expect(plan.steps.map((s) => s.source).toSet(), {f.source, f.donor});
+      final ownerSteps = plan.steps.where((s) => s.source == f.source).toList();
+      expect(ownerSteps.map((s) => s.token?.key), [_token.key, null]);
+      expect(ownerSteps.last.amount, BigInt.from(957900));
+      expect(f.broadcasts, 0);
+
+      final selected = await f.controller.previewOneTime(
+        preset: FundSweepPreset.tokensOnly,
+        targets: targets,
+        accounts: {f.source},
+      );
+      expect(selected.steps.single.source, f.source);
+      expect(selected.steps.single.token?.key, _token.key);
+
+      await f.repository.bind([f.donor], FundBinding(frozen: true));
+      final frozen = await f.controller.previewOneTime(
+        preset: FundSweepPreset.allAssets,
+        targets: targets,
+      );
+      expect(frozen.steps.every((s) => s.source == f.source), isTrue);
+      expect(frozen.skipped['${f.donor}|56:native'], 'frozen');
+    },
+  );
+
+  test(
+    'gas wallet is reusable, excluded as a source, and pinned at approval',
+    () async {
+      final f = _Fixture();
+      addTearDown(f.close);
+      await f.init(feeWallet: true, classify: false);
+      f.balances[_owner.checksumAddress.toLowerCase()] = BigInt.zero;
+      final targets = {
+        56: (recipient: _destination, feeCap: BigInt.from(100000)),
+      };
+      final missing = await f.controller.previewOneTime(
+        preset: FundSweepPreset.tokensOnly,
+        targets: targets,
+      );
+      expect(missing.skipped[f.selected], 'fee_wallet_required');
+
+      final gas = FundGasWallet(
+        account: f.donor,
+        topUpCap: BigInt.from(30000),
+        dailyCap: BigInt.from(50000),
+      );
+      await f.repository.configureGasWallet(56, gas);
+      final reopened = FundRepository(f.vault, OmniAddressPools(f.vault));
+      await reopened.load();
+      expect(reopened.gasWallets[56]?.toJson(), gas.toJson());
+
+      final plan = await f.controller.previewOneTime(
+        preset: FundSweepPreset.allAssets,
+        targets: targets,
+      );
+      expect(plan.steps.map((s) => (s.kind, s.source)), [
+        ('topup', f.donor),
+        ('transfer', f.source),
+      ]);
+      expect(plan.charges.values.single, BigInt.from(42000));
+      expect(plan.skipped['${f.donor}|56:native'], 'sweep_fee_wallet');
+      expect(f.broadcasts, 0);
+      await f.repository.configureGasWallet(56, null);
+      await expectLater(
+        f.controller.approve(plan),
+        throwsA(_code('gas_wallet_changed')),
+      );
+      await f.repository.configureGasWallet(56, gas);
+
+      await f.controller.approve(plan);
+      final saved = await f.repository.store.get('batch', plan.id);
+      expect(SweepPlan.fromJson(saved!, plan.steps).oneTime, isTrue);
+      await f.controller.execute(plan);
+      expect(plan.state, 'completed');
+      expect(f.broadcasts, 2);
+
+      f.holdings[_owner.checksumAddress.toLowerCase()] = BigInt.one;
+      f.balances[_owner.checksumAddress.toLowerCase()] = BigInt.zero;
+      final next = await f.controller.previewOneTime(
+        preset: FundSweepPreset.tokensOnly,
+        targets: targets,
+      );
+      expect(next.skipped[f.selected], 'daily_cap');
+      expect(next.steps, isEmpty);
+    },
+  );
+
+  test('an unplanned token transfer leaves native funds for a retry', () async {
+    final f = _Fixture();
+    addTearDown(f.close);
+    await f.init(classify: false);
+    final targets = {56: (recipient: _destination, feeCap: BigInt.from(21000))};
+    f.balances[_owner.checksumAddress.toLowerCase()] = BigInt.from(20000);
+    final plan = await f.controller.previewOneTime(
+      preset: FundSweepPreset.allAssets,
+      targets: targets,
+    );
+    expect(plan.steps, isEmpty);
+    expect(plan.skipped[f.selected], 'fee_wallet_required');
+    expect(plan.skipped['${f.source}|56:native'], 'sweep_native_retained');
+  });
 
   test(
     'project platform purpose chain and exact contract all participate in matching',

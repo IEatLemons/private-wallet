@@ -1159,7 +1159,37 @@ class _WalletShellState extends State<WalletShell> {
   String get _firstAccountName => tr(context, MessageCode.msgAccountMore, [1]);
 
   Future<void> _createWallet() async {
+    final kind = await showWalletPanel<WalletKind>(
+      context: context,
+      builder: (context) => WalletPanel(
+        theme: theme,
+        title: tr(context, MessageCode.msgCreateWallet),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.tonalIcon(
+              key: const ValueKey('create-mnemonic-wallet'),
+              onPressed: () => closeWalletPanel(context, WalletKind.mnemonic),
+              icon: const Icon(Icons.format_list_numbered),
+              label: Text(tr(context, MessageCode.msgRecoveryPhraseWallet)),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              key: const ValueKey('create-private-key-wallet'),
+              onPressed: () => closeWalletPanel(context, WalletKind.privateKey),
+              icon: const Icon(Icons.vpn_key_outlined),
+              label: Text(tr(context, MessageCode.msgPrivateKeyWallet)),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || kind == null) return;
     try {
+      if (kind == WalletKind.privateKey) {
+        await _createPrivateKeyWallet();
+        return;
+      }
       final creation = await vault.prepareNewWallet();
       if (!mounted) return;
       final allowCancel = portfolio.groupCount > 0;
@@ -1184,6 +1214,40 @@ class _WalletShellState extends State<WalletShell> {
     } catch (error) {
       if (!mounted) return;
       _showMessage(walletMessage(error));
+    }
+  }
+
+  Future<void> _createPrivateKeyWallet() async {
+    final account = WalletAccount.generatePrivateKey();
+    final saved = await showWalletPanel<bool>(
+      context: context,
+      width: 640,
+      dismissible: false,
+      mobileFullscreen: true,
+      builder: (context) => _PrivateKeyCreationPanel(
+        theme: theme,
+        account: account,
+        networks: allNetworks,
+        currentNetwork: selectedNetwork,
+        onSave: (network) async {
+          await vault.importPrivateKeyWallet(
+            privateKey: account.privateKeyHex,
+            networkId: network.id,
+            nameForWallet: _newPrivateKeyName,
+            accountName: _firstAccountName,
+          );
+        },
+      ),
+    );
+    if (!mounted || saved != true) return;
+    try {
+      await _reloadPortfolio(showAssets: true, useAccountNetwork: true);
+    } catch (_) {
+      if (mounted) {
+        _showMessage(
+          WalletMessage(MessageCode.msgTheAccountWasSavedButCouldNotBe),
+        );
+      }
     }
   }
 

@@ -138,6 +138,8 @@ void main() {
       await tester.ensureVisible(find.text('创建新钱包'));
       await tester.tap(find.text('创建新钱包'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('create-mnemonic-wallet')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('我已记录，继续验证'));
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 336);
