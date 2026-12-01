@@ -22,6 +22,7 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
   WalletGroup? _detail;
   int _request = 0, _offset = 0, _detailRevision = 0;
   bool _loading = false, _busy = false, _all = false, _morePlatforms = false;
+  bool _summaryCurrent = false;
   Timer? _debounce, _scanRefresh;
   WalletMessage? _error;
   _WalletShellState get shell => widget.shell;
@@ -68,6 +69,7 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
     if (widget.active && !oldWidget.active) {
       if (_chain != null && !shell.allNetworks.any((n) => n.id == _chain)) {
         _chain = null;
+        _summaryCurrent = false;
         _offset = 0;
         _all = false;
         _selected.clear();
@@ -142,13 +144,17 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
     final request = ++_request;
     if (!background) setState(() => _loading = true);
     try {
-      var page = await shell.vault.managementPage(query, offset: _offset);
+      var page = await shell.vault.managementPage(
+        query,
+        offset: _offset,
+        includeSummary: true,
+      );
       if (!mounted || request != _request) return;
       if (_chooseInitialKind) {
         _chooseInitialKind = false;
         if (page.total == 0) {
           _kind = WalletKind.privateKey;
-          page = await shell.vault.managementPage(query);
+          page = await shell.vault.managementPage(query, includeSummary: true);
           if (!mounted || request != _request) return;
         }
       }
@@ -159,6 +165,7 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
       }
       setState(() {
         _page = page;
+        _summaryCurrent = true;
         _error = null;
       });
     } catch (e) {
@@ -175,6 +182,7 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
     _chooseInitialKind = false;
     _request++;
     setState(() {
+      _summaryCurrent = false;
       if (categoryChanged) {
         _detail = null;
         _page = null;
@@ -490,6 +498,77 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
     ),
   );
 
+  Widget _balanceSummary(AppLocalizations s) {
+    final summary = _summaryCurrent ? _page?.summary : null;
+    final theme = shell.theme;
+    final styles = Theme.of(context).textTheme;
+    final status = summary == null
+        ? ''
+        : _managementCoverageText(s, summary.coverage);
+    return WalletCard(
+      key: const ValueKey('manage-balance-summary'),
+      theme: theme,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Wrap(
+          spacing: 24,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  summary != null && summary.coverage != 0
+                      ? s.portfolioValuedSubtotal
+                      : s.portfolioReferenceValue,
+                  style: styles.bodySmall?.copyWith(color: theme.muted),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _usd(context, summary?.amount),
+                    key: const ValueKey('manage-balance-total'),
+                    style: styles.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (summary != null)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    s.manageAccounts(summary.accounts),
+                    style: styles.bodyMedium,
+                  ),
+                  Text(
+                    [
+                      s.manageSummaryValued(
+                        summary.valuedWallets,
+                        _page!.total,
+                      ),
+                      if (summary.amount == null &&
+                          summary.coverage == BalanceCoverage.missingAccounts)
+                        s.manageNotQueried
+                      else if (status.isNotEmpty)
+                        status,
+                    ].join(' · '),
+                    style: styles.bodySmall?.copyWith(color: theme.muted),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _listPane(AppLocalizations s) {
     final wallets = _page?.wallets ?? const <ManagedWallet>[];
     final scan = shell.balanceScan, theme = shell.theme;
@@ -500,6 +579,8 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _balanceSummary(s),
+        const SizedBox(height: 10),
         TextField(
           key: const ValueKey('manage-search'),
           controller: _search,

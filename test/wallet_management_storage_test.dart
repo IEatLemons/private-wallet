@@ -124,6 +124,77 @@ void main() {
   );
 
   test(
+    'account summaries include every matching page and each category',
+    () async {
+      final vault = WalletVault(store: MapSecretStore({}));
+      await vault.addMnemonicWallet(phraseA);
+      final mnemonic = (await vault.loadPortfolio()).selected!;
+      await vault.addDerivedAccount(mnemonic.groupId);
+      await vault.saveManagementBalance(mnemonic.id, _balance(12));
+      final result = await vault.importPrivateKeyWallets([
+        for (var i = 1; i <= 52; i++)
+          WalletImportRow(
+            chain: '56',
+            privateKey: i.toRadixString(16).padLeft(64, '0'),
+          ),
+      ]);
+      expect(result.errors, isEmpty);
+      final keys = (await vault.loadPortfolio()).groups
+          .where((group) => group.kind == WalletKind.privateKey)
+          .toList();
+      await vault.saveManagementBalance(
+        keys.first.accounts.single.id,
+        _balance(9),
+      );
+      await vault.saveManagementBalance(
+        keys.last.accounts.single.id,
+        _balance(10),
+      );
+      final query = WalletManagementQuery(
+        kind: WalletKind.privateKey,
+        sort: WalletManagementSort.newest,
+      );
+      final first = await vault.managementPage(query, includeSummary: true);
+      final last = await vault.managementPage(
+        query,
+        offset: 50,
+        includeSummary: true,
+      );
+      expect(first.wallets, hasLength(50));
+      expect(last.wallets, hasLength(2));
+      expect(first.summary!.amount!.fixed(2), '19.00');
+      expect(last.summary!.amount!.fixed(2), '19.00');
+      expect(last.summary!.accounts, 52);
+      expect(last.summary!.valuedWallets, 2);
+      expect(
+        last.summary!.coverage & BalanceCoverage.missingAccounts,
+        isNot(0),
+      );
+
+      final derived = await vault.managementPage(
+        const WalletManagementQuery(kind: WalletKind.mnemonic),
+        includeSummary: true,
+      );
+      expect(derived.summary!.amount!.fixed(2), '12.00');
+      expect(derived.summary!.accounts, 2);
+      expect(derived.summary!.valuedWallets, 1);
+      expect(
+        derived.summary!.coverage & BalanceCoverage.missingAccounts,
+        isNot(0),
+      );
+      final narrowed = await vault.managementPage(
+        WalletManagementQuery(
+          kind: WalletKind.privateKey,
+          search: keys.last.name,
+        ),
+        includeSummary: true,
+      );
+      expect(narrowed.summary!.amount!.fixed(2), '10.00');
+      expect(narrowed.summary!.accounts, 1);
+    },
+  );
+
+  test(
     'rename invalidates a frozen removal while cache updates do not',
     () async {
       final vault = WalletVault(store: MapSecretStore({}));

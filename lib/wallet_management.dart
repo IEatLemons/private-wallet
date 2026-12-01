@@ -51,11 +51,29 @@ class ManagedWallet {
   final DateTime? updatedAt, attemptedAt;
 }
 
+class WalletManagementSummary {
+  const WalletManagementSummary({
+    required this.amount,
+    required this.accounts,
+    required this.valuedWallets,
+    required this.coverage,
+  });
+
+  final ExactDecimal? amount;
+  final int accounts, valuedWallets, coverage;
+}
+
 class WalletManagementPage {
-  const WalletManagementPage(this.wallets, this.total, this.more);
+  const WalletManagementPage(
+    this.wallets,
+    this.total,
+    this.more, {
+    this.summary,
+  });
   final List<ManagedWallet> wallets;
   final int total;
   final bool more;
+  final WalletManagementSummary? summary;
 }
 
 class WalletRemovalPreview {
@@ -90,12 +108,15 @@ extension WalletManagementStorage on WalletVault {
   Future<WalletManagementPage> managementPage(
     WalletManagementQuery query, {
     int offset = 0,
+    bool includeSummary = false,
   }) async {
     if (_database != null) {
       final row = await _macRow('managementPage', {
         ...query.toJson(),
         'offset': offset,
+        if (includeSummary) 'summary': true,
       });
+      final summary = row['summary'] as _DatabaseRow?;
       return WalletManagementPage(
         (row['groups'] as List)
             .cast<_DatabaseRow>()
@@ -112,6 +133,14 @@ extension WalletManagementStorage on WalletVault {
             .toList(),
         row['total'] as int,
         row['more'] as bool,
+        summary: summary == null
+            ? null
+            : WalletManagementSummary(
+                amount: _managementAmount(summary['amount']),
+                accounts: summary['accounts'] as int,
+                valuedWallets: summary['valued'] as int,
+                coverage: summary['coverage'] as int,
+              ),
       );
     }
     final portfolio = await loadPortfolio();
@@ -140,12 +169,13 @@ extension WalletManagementStorage on WalletVault {
         continue;
       }
       final records = <Map>[];
+      var represented = 0;
       for (final a in group.accounts) {
-        records.addAll(
-          (cache[a.id] as List? ?? []).cast<Map>().where(
-            (r) => query.chain == null || r['chain'] == query.chain,
-          ),
+        final scoped = (cache[a.id] as List? ?? []).cast<Map>().where(
+          (r) => query.chain == null || r['chain'] == query.chain,
         );
+        if (scoped.isNotEmpty) represented++;
+        records.addAll(scoped);
       }
       ExactDecimal? amount;
       for (final record in records) {
@@ -169,7 +199,7 @@ extension WalletManagementStorage on WalletVault {
           group,
           amount: amount,
           coverage: records.fold<int>(
-            records.length < group.accounts.length
+            represented < group.accounts.length
                 ? BalanceCoverage.missingAccounts
                 : 0,
             (flags, r) =>
@@ -204,10 +234,30 @@ extension WalletManagementStorage on WalletVault {
       }
       return comparison != 0 ? comparison : a.group.id.compareTo(b.group.id);
     });
+    WalletManagementSummary? summary;
+    if (includeSummary) {
+      ExactDecimal? amount;
+      var accounts = 0, valuedWallets = 0, coverage = 0;
+      for (final wallet in wallets) {
+        accounts += wallet.group.accounts.length;
+        coverage |= wallet.coverage;
+        if (wallet.amount case final value?) {
+          amount = (amount ?? ExactDecimal.zero) + value;
+          valuedWallets++;
+        }
+      }
+      summary = WalletManagementSummary(
+        amount: amount,
+        accounts: accounts,
+        valuedWallets: valuedWallets,
+        coverage: coverage,
+      );
+    }
     return WalletManagementPage(
       wallets.skip(offset).take(50).toList(),
       wallets.length,
       offset + 50 < wallets.length,
+      summary: summary,
     );
   }
 

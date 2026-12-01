@@ -10,6 +10,27 @@ import 'package:stone_wallet/l10n/generated/app_localizations.dart';
 import 'widget_test.dart' show MapSecretStore;
 import 'asset_test_helpers.dart' show TestQuoteService, assetTap;
 
+Future<void> _previewFunds(
+  WidgetTester tester,
+  GlobalKey boundary,
+  String name,
+) async {
+  if (!const bool.fromEnvironment('RENDER_FUNDS')) return;
+  await tester.runAsync(() async {
+    final image =
+        await (boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary)
+            .toImage(pixelRatio: 1);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final dir = Directory('build/fund-previews');
+    await dir.create(recursive: true);
+    await File(
+      '${dir.path}/$name.png',
+    ).writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -52,6 +73,7 @@ void main() {
             locale: const Locale('zh'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
+            debugShowCheckedModeBanner: false,
             theme: ThemeData.dark(useMaterial3: true),
             home: FundsPage(
               controller: controller,
@@ -75,25 +97,12 @@ void main() {
       await assetTap(tester, find.text('普通钱包').last);
       await assetTap(tester, find.byKey(const ValueKey('fund-form-save')));
       expect(repo.accounts.values.single.binding.classified, true);
-      if (const bool.fromEnvironment('RENDER_FUNDS')) {
-        await tester.runAsync(() async {
-          final image =
-              await (boundary.currentContext!.findRenderObject()!
-                      as RenderRepaintBoundary)
-                  .toImage(pixelRatio: 1);
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          final dir = Directory('build/fund-previews');
-          await dir.create(recursive: true);
-          await File(
-            '${dir.path}/funds-${size.width.toInt()}.png',
-          ).writeAsBytes(bytes!.buffer.asUint8List());
-          image.dispose();
-        });
-      }
-      for (final tab in ['归集策略', '归集任务', '手续费与资源']) {
-        await assetTap(tester, find.text(tab).first);
+      await _previewFunds(tester, boundary, 'funds-${size.width.toInt()}');
+      for (final tab in ['policies', 'tasks', 'resources']) {
+        await assetTap(tester, find.byKey(ValueKey('fund-tab-$tab')));
         expect(tester.takeException(), isNull);
       }
+      await _previewFunds(tester, boundary, 'resources-${size.width.toInt()}');
       await assetTap(
         tester,
         find.byTooltip('内部 Gas 钱包 · ${bnbSmartChainNetwork.name}'),
@@ -108,12 +117,12 @@ void main() {
       );
       await assetTap(tester, find.byKey(const ValueKey('fund-form-save')));
       expect(repo.gasWallets[56]?.account, repo.accounts.keys.single);
-      await assetTap(tester, find.text('租赁服务商').first);
+      await assetTap(tester, find.byKey(const ValueKey('fund-add-provider')));
       expect(find.byKey(const ValueKey('fund-field-config')), findsOneWidget);
       expect(find.byKey(const ValueKey('fund-field-key')), findsOneWidget);
       await assetTap(tester, find.text('取消').last);
       expect(tester.takeException(), isNull);
-      await assetTap(tester, find.text('资金').first);
+      await assetTap(tester, find.byKey(const ValueKey('fund-tab-funds')));
       await assetTap(tester, find.text('单次归集'));
       expect(find.text('全部钱包地址（含导入）'), findsOneWidget);
       expect(find.text('全部受支持资产'), findsOneWidget);
@@ -288,7 +297,8 @@ void main() {
         tester.element(find.byType(FundsPage)),
       );
       for (final tab in ['policies', 'tasks', 'resources', 'funds']) {
-        await assetTap(tester, find.text(strings.fundsText(tab)).first);
+        expect(find.text(strings.fundsText(tab)), findsWidgets);
+        await assetTap(tester, find.byKey(ValueKey('fund-tab-$tab')));
         expect(tester.takeException(), isNull);
       }
       await tester.pumpWidget(const SizedBox.shrink());

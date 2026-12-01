@@ -72,6 +72,21 @@ struct FundNativeStorageCheck {
         let summaryAfterSetup = try database!.call("summary", [:]) as! [String: Any]
         try require(added == ["new"], "gas wallet was not added")
         try require(summaryAfterSetup["active_id"] as? String == "synthetic-group:0", "adding a gas wallet changed the active account")
+        let oneDollar = "1" + String(repeating: "0", count: 72)
+        let twoDollars = "2" + String(repeating: "0", count: 72)
+        _ = try database!.call("saveBalance", ["id": "synthetic-group:0", "time": 1,
+            "records": [["chain": 56, "amount": oneDollar, "payload": "[]", "failed": 0, "incomplete": 0]]])
+        _ = try database!.call("saveBalance", ["id": "synthetic-gas:0", "time": 1,
+            "records": [["chain": 56, "amount": twoDollars, "payload": "[]", "failed": 0, "incomplete": 2]]])
+        let summaryPage = try database!.call("managementPage", ["summary": true, "offset": 50]) as! [String: Any]
+        let summaryTotals = summaryPage["summary"] as! [String: Any]
+        try require(summaryTotals["amount"] as? String == "3" + String(repeating: "0", count: 72)
+                    && summaryTotals["accounts"] as? Int == 2 && summaryTotals["valued"] as? Int == 2
+                    && summaryTotals["coverage"] as? Int == 2, "account summary was limited by pagination or lost coverage")
+        let mnemonicPage = try database!.call("managementPage", ["summary": true, "kind": "mnemonic", "chain": 56, "enabled": [56]]) as! [String: Any]
+        let mnemonicTotals = mnemonicPage["summary"] as! [String: Any]
+        try require(mnemonicTotals["amount"] as? String == oneDollar && mnemonicTotals["accounts"] as? Int == 1,
+                    "account summary did not respect category and chain filters")
         let payload = "{\"hash\":\"synthetic-hash\",\"state\":\"signed\"}"
         _ = try database!.call("funds.write", ["records": [["kind": "transaction", "id": "signed", "payload": payload]],
             "time": 1, "lock_batch": "batch-a", "sources": ["wallet:synthetic-group:0", "56:synthetic-address"]])
@@ -404,6 +419,6 @@ struct FundNativeStorageCheck {
         database = nil
         let bytes = try Data(contentsOf: directory.appendingPathComponent("wallet.db"))
         try require(!bytes.starts(with: Data("SQLite format".utf8)), "database is not encrypted")
-        print("PASS: schema 6→8, original key and wallet preservation, atomic Gas wallet registration, journal/locks, deletion protection, reopen recovery, SQLCipher encryption, wallet key enrollment and lock, worker scopes, independent heartbeat, exit, restart, original rental claim and signed hash, scoped Omni removal and stale backup protection")
+        print("PASS: schema 6→8, original key and wallet preservation, atomic Gas wallet registration, paginated account summaries, journal/locks, deletion protection, reopen recovery, SQLCipher encryption, wallet key enrollment and lock, worker scopes, independent heartbeat, exit, restart, original rental claim and signed hash, scoped Omni removal and stale backup protection")
     }
 }

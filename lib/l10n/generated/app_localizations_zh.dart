@@ -535,6 +535,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get manageQueryBalances => '查询全部余额';
 
   @override
+  String manageSummaryValued(int valued, int total) {
+    return '已估值 $valued / $total';
+  }
+
+  @override
   String get manageChainValueScope => '当前估值仅汇总所选网络的资产。';
 
   @override
@@ -3087,6 +3092,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String fundsText(String key) {
     String _temp0 = intl.Intl.selectLogic(key, {
+      'monitorSection': '余额监测',
+      'filters': '筛选',
+      'filtersActive': '已筛选',
+      'automationSection': '自动归集',
       'oneTimeSweep': '单次归集',
       'sweepScope': '归集范围',
       'allWalletAddresses': '全部钱包地址（含导入）',
@@ -4133,6 +4142,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get manageQueryBalances => '查詢全部餘額';
+
+  @override
+  String manageSummaryValued(int valued, int total) {
+    return '已估值 $valued / $total';
+  }
 
   @override
   String get manageChainValueScope => '目前估值僅彙總所選網路的資產。';
@@ -6687,6 +6701,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String fundsText(String key) {
     String _temp0 = intl.Intl.selectLogic(key, {
+      'monitorSection': '餘額監測',
+      'filters': '篩選',
+      'filtersActive': '已篩選',
+      'automationSection': '自動歸集',
       'oneTimeSweep': '單次歸集',
       'sweepScope': '歸集範圍',
       'allWalletAddresses': '全部錢包地址（含匯入）',

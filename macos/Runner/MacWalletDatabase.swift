@@ -2995,6 +2995,32 @@ final class MacWalletDatabase {
         return row
     }
 
+    private func managementSummary(_ filter: String, _ bindings: [Any?], chain: Int) throws -> [String: Any] {
+        let cursor = try statement("""
+            SELECT b.amount, coalesce(b.incomplete, 8),
+                   (SELECT count(*) FROM accounts a WHERE a.group_id = g.id)
+            FROM wallet_groups g LEFT JOIN balance_totals b ON b.group_id = g.id AND b.network_id = ?
+            WHERE \(filter)
+            """, [chain] + bindings)
+        defer { reset(cursor) }
+        var amount: String?
+        var accounts = 0, valued = 0, coverage = 0
+        var status = sqlite3_step(cursor)
+        while status == SQLITE_ROW {
+            if let value = sqlite3_column_text(cursor, 0) {
+                amount = addAmounts(amount ?? "0", String(cString: value))
+                valued += 1
+            }
+            coverage |= Int(sqlite3_column_int64(cursor, 1))
+            accounts += Int(sqlite3_column_int64(cursor, 2))
+            status = sqlite3_step(cursor)
+        }
+        guard status == SQLITE_DONE else { throw WalletDatabaseError() }
+        var summary: [String: Any] = ["accounts": accounts, "valued": valued, "coverage": coverage]
+        summary["amount"] = amount
+        return summary
+    }
+
     private func managementPage(_ args: [String: Any]) throws -> [String: Any] {
         let (filter, bindings) = managementFilter(args)
         let revision = try integer("SELECT revision AS value FROM state")
@@ -3023,7 +3049,7 @@ final class MacWalletDatabase {
             FROM wallet_groups g LEFT JOIN balance_totals b ON b.group_id = g.id AND b.network_id = ?
             WHERE \(filter) ORDER BY \(order) LIMIT 51 OFFSET ?
             """, [chain] + bindings + [offset])
-        return [
+        var page: [String: Any] = [
             "total": count,
             "more": matches.count > 50,
             "groups": try matches.prefix(50).map { item -> [String: Any] in
@@ -3034,6 +3060,10 @@ final class MacWalletDatabase {
                 return row
             },
         ]
+        if args["summary"] as? Bool == true {
+            page["summary"] = try managementSummary(filter, bindings, chain: chain)
+        }
+        return page
     }
 
     private func prepareRemoval(_ args: [String: Any]) throws -> [String: Any] {

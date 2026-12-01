@@ -24,6 +24,17 @@ String _fundReason(BuildContext context, String code) {
 String _fundAmount(BigInt units, int decimals) =>
     formatNativeAmount(units, decimals, displayDecimals: decimals);
 
+WalletTheme _fundTheme(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? WalletTheme.dark
+    : WalletTheme.light;
+
+RoundedRectangleBorder _fundDialogShape(BuildContext context) =>
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: _fundTheme(context).border),
+    );
+
 class _FundField {
   const _FundField(
     this.id,
@@ -71,6 +82,8 @@ class _FundFormState extends State<_FundForm> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: _fundTheme(context).surface,
+    shape: _fundDialogShape(context),
     title: Text(widget.title),
     content: SizedBox(
       width: 680,
@@ -209,6 +222,10 @@ class _FundsPageState extends State<FundsPage> {
   late String chain = widget.initialChain?.toString() ?? '';
   String purpose = '', asset = '';
   bool loading = true;
+  late bool showFilters =
+      widget.project.isNotEmpty ||
+      widget.platform.isNotEmpty ||
+      widget.initialChain != null;
   String? error;
   @override
   void initState() {
@@ -344,11 +361,7 @@ class _FundsPageState extends State<FundsPage> {
       key: ValueKey('fund-filter-$label-$value'),
       initialValue: value,
       isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        border: const OutlineInputBorder(),
-      ),
+      decoration: InputDecoration(labelText: label, isDense: true),
       items: [
         for (final e in choices)
           DropdownMenuItem(
@@ -363,72 +376,97 @@ class _FundsPageState extends State<FundsPage> {
     ),
   );
   Widget _button(String label, VoidCallback? onPressed, {IconData? icon}) =>
-      OutlinedButton.icon(
+      TextButton.icon(
         onPressed: onPressed,
         icon: Icon(icon ?? Icons.chevron_right, size: 18),
         label: Text(_ft(context, label)),
       );
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      automaticallyImplyLeading: !widget.activityOnly,
-      title: Text(
-        widget.activityOnly
-            ? AppLocalizations.of(context).activityTitle
-            : _ft(context, 'title'),
-      ),
-    ),
-    body: Column(
-      children: [
-        if (!widget.activityOnly)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (i, key) in [
-                  'funds',
-                  'policies',
-                  'tasks',
-                  'resources',
-                ].indexed)
-                  ChoiceChip(
-                    label: Text(_ft(context, key)),
-                    selected: tab == i,
-                    onSelected: (_) => setState(() => tab = i),
-                  ),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final layout = WalletLayout.of(context);
+    return Scaffold(
+      backgroundColor: _fundTheme(context).background,
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            layout.gutter,
+            layout.gutter,
+            layout.gutter,
+            0,
           ),
-        if (error != null)
-          MaterialBanner(
-            content: Text(error!),
-            actions: [
-              TextButton(
-                onPressed: () => setState(() => error = null),
-                child: Text(_ft(context, 'close')),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (!widget.activityOnly && Navigator.canPop(context))
+                    const BackButton(),
+                  Expanded(
+                    child: Text(
+                      widget.activityOnly
+                          ? AppLocalizations.of(context).activityTitle
+                          : _ft(context, 'title'),
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 12),
+              if (!widget.activityOnly) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final (i, (key, icon)) in [
+                      ('funds', Icons.account_balance_wallet_outlined),
+                      ('policies', Icons.rule_outlined),
+                      ('tasks', Icons.receipt_long_outlined),
+                      ('resources', Icons.local_gas_station_outlined),
+                    ].indexed)
+                      ChoiceChip(
+                        key: ValueKey('fund-tab-$key'),
+                        showCheckmark: false,
+                        avatar: Icon(icon, size: 18),
+                        label: Text(_ft(context, key)),
+                        selected: tab == i,
+                        onSelected: (_) => setState(() => tab = i),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (error != null)
+                MaterialBanner(
+                  content: Text(error!),
+                  actions: [
+                    TextButton(
+                      onPressed: () => setState(() => error = null),
+                      child: Text(_ft(context, 'close')),
+                    ),
+                  ],
+                ),
+              if (c.error.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(_fundReason(context, c.error)),
+                ),
+              if (loading) const LinearProgressIndicator(),
+              if (!loading)
+                Expanded(
+                  child: switch (widget.activityOnly ? 2 : tab) {
+                    0 => _funds(),
+                    1 => _policies(),
+                    2 => _tasks(),
+                    _ => _resources(),
+                  },
+                ),
             ],
           ),
-        if (c.error.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_fundReason(context, c.error)),
-          ),
-        if (loading) const LinearProgressIndicator(),
-        if (!loading)
-          Expanded(
-            child: switch (widget.activityOnly ? 2 : tab) {
-              0 => _funds(),
-              1 => _policies(),
-              2 => _tasks(),
-              _ => _resources(),
-            },
-          ),
-      ],
-    ),
-  );
+        ),
+      ),
+    );
+  }
+
   Widget _funds() {
     final visible = rows, offset = page * 40;
     final platforms = {
@@ -445,37 +483,36 @@ class _FundsPageState extends State<FundsPage> {
       key: const PageStorageKey('funds-list'),
       slivers: [
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: c.busy ? null : () => _run(_oneTimeSweep),
-                      icon: const Icon(Icons.playlist_add_check),
-                      label: Text(_ft(context, 'oneTimeSweep')),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => setState(() => tab = 3),
-                      icon: const Icon(Icons.local_gas_station_outlined),
-                      label: Text(_ft(context, 'gasWallet')),
-                    ),
-                  ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: search,
+                onChanged: (_) => setState(() => page = 0),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: _ft(context, 'search'),
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: search,
-                  onChanged: (_) => setState(() => page = 0),
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: _ft(context, 'search'),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: c.busy ? null : () => _run(_oneTimeSweep),
+                    icon: const Icon(Icons.playlist_add_check),
+                    label: Text(_ft(context, 'oneTimeSweep')),
                   ),
-                ),
-                const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: () => setState(() => tab = 3),
+                    icon: const Icon(Icons.local_gas_station_outlined),
+                    label: Text(_ft(context, 'gasWallet')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (showFilters)
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -507,67 +544,82 @@ class _FundsPageState extends State<FundsPage> {
                     ], (v) => asset = v),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _button(
-                      'refresh',
-                      c.busy || c.monitor.running
-                          ? null
-                          : () => _run(r.refreshSources),
-                      icon: Icons.refresh,
-                    ),
-                    _button(
-                      'scan',
-                      c.monitor.running
-                          ? null
-                          : () => _run(
-                              () => c.monitor.scan(
-                                project: project.isEmpty ? null : project,
-                              ),
-                            ),
-                      icon: Icons.sync,
-                    ),
-                    _button(
-                      'selectPage',
-                      () => setState(
-                        () => selected.addAll(
-                          visible.skip(offset).take(40).map((s) => s.key),
-                        ),
-                      ),
-                    ),
-                    _button(
-                      'selectAll',
-                      () => setState(
-                        () => selected.addAll(visible.map((s) => s.key)),
-                      ),
-                    ),
-                    _button(
-                      'clear',
-                      selected.isEmpty ? null : () => setState(selected.clear),
-                    ),
-                    _button(
-                      'classify',
-                      selected.isEmpty || c.busy ? null : _classify,
-                      icon: Icons.edit_outlined,
-                    ),
-                    _button(
-                      'preview',
-                      selected.isEmpty || c.busy ? null : () => _run(_preview),
-                      icon: Icons.playlist_add_check,
-                    ),
-                  ],
-                ),
-                if (c.monitor.running)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text('${c.monitor.checked} / ${c.monitor.total}'),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _button(
+                    [
+                          project,
+                          platform,
+                          chain,
+                          purpose,
+                          asset,
+                        ].any((v) => v.isNotEmpty)
+                        ? 'filtersActive'
+                        : 'filters',
+                    () => setState(() => showFilters = !showFilters),
+                    icon: showFilters ? Icons.expand_less : Icons.tune,
                   ),
-                const SizedBox(height: 8),
-              ],
-            ),
+                  _button(
+                    'refresh',
+                    c.busy || c.monitor.running
+                        ? null
+                        : () => _run(r.refreshSources),
+                    icon: Icons.refresh,
+                  ),
+                  _button(
+                    'scan',
+                    c.monitor.running
+                        ? null
+                        : () => _run(
+                            () => c.monitor.scan(
+                              project: project.isEmpty ? null : project,
+                            ),
+                          ),
+                    icon: Icons.sync,
+                  ),
+                  _button(
+                    'selectPage',
+                    () => setState(
+                      () => selected.addAll(
+                        visible.skip(offset).take(40).map((s) => s.key),
+                      ),
+                    ),
+                    icon: Icons.check_box_outlined,
+                  ),
+                  _button(
+                    'selectAll',
+                    () => setState(
+                      () => selected.addAll(visible.map((s) => s.key)),
+                    ),
+                    icon: Icons.select_all,
+                  ),
+                  _button(
+                    'clear',
+                    selected.isEmpty ? null : () => setState(selected.clear),
+                    icon: Icons.close,
+                  ),
+                  _button(
+                    'classify',
+                    selected.isEmpty || c.busy ? null : _classify,
+                    icon: Icons.edit_outlined,
+                  ),
+                  _button(
+                    'preview',
+                    selected.isEmpty || c.busy ? null : () => _run(_preview),
+                    icon: Icons.playlist_add_check,
+                  ),
+                ],
+              ),
+              if (c.monitor.running)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text('${c.monitor.checked} / ${c.monitor.total}'),
+                ),
+              const SizedBox(height: 8),
+            ],
           ),
         ),
         if (visible.isEmpty)
@@ -596,9 +648,8 @@ class _FundsPageState extends State<FundsPage> {
               } catch (_) {
                 policy = _ft(context, 'policy_conflict');
               }
-              return Card(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: CheckboxListTile(
+              return _listCard(
+                CheckboxListTile(
                   key: ValueKey('fund-row-${s.key}'),
                   value: selected.contains(s.key),
                   onChanged: (v) => setState(() {
@@ -619,7 +670,11 @@ class _FundsPageState extends State<FundsPage> {
                       ),
                       if (s.token != null) SelectableText(s.token!.contract),
                       Text(
-                        '${r.projects[a.binding.project] ?? _ft(context, 'purpose_unclassified')} · ${a.binding.platform} · ${_ft(context, 'purpose_${a.binding.purpose.name}')}',
+                        [
+                          ?r.projects[a.binding.project],
+                          if (a.binding.platform.isNotEmpty) a.binding.platform,
+                          _ft(context, 'purpose_${a.binding.purpose.name}'),
+                        ].join(' · '),
                       ),
                       Text(
                         '${a.conflict
@@ -850,8 +905,17 @@ class _FundsPageState extends State<FundsPage> {
     }
   }
 
+  Widget _listCard(Widget child) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: WalletCard(
+      theme: _fundTheme(context),
+      padding: EdgeInsets.zero,
+      child: child,
+    ),
+  );
+
   Widget _policies() => ListView(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.only(bottom: 16),
     children: [
       Align(
         alignment: Alignment.centerLeft,
@@ -862,8 +926,8 @@ class _FundsPageState extends State<FundsPage> {
             (widget.project.isEmpty || widget.project == policy.project) &&
             (widget.platform.isEmpty || widget.platform == policy.platform),
       ))
-        Card(
-          child: ListTile(
+        _listCard(
+          ListTile(
             title: Text(p.name),
             subtitle: Text(
               [
@@ -1258,7 +1322,7 @@ class _FundsPageState extends State<FundsPage> {
             ),
           );
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.only(bottom: 16),
       children: [
         if (widget.activityOnly) ...[
           Wrap(
@@ -1303,8 +1367,8 @@ class _FundsPageState extends State<FundsPage> {
         if (plans.isEmpty && c.singleTransactions.isEmpty)
           Text(_ft(context, 'empty')),
         for (final plan in plans)
-          Card(
-            child: ExpansionTile(
+          _listCard(
+            ExpansionTile(
               key: ValueKey('fund-task-${plan.id}'),
               title: Text(
                 '${DateFormat('MM/dd HH:mm:ss').format(DateTime.fromMillisecondsSinceEpoch(plan.createdAt))} · ${_ft(context, 'state_${plan.state}')}',
@@ -1420,8 +1484,8 @@ class _FundsPageState extends State<FundsPage> {
         : TokenDefinition.fromJson(
             Map<String, dynamic>.from(row['token'] as Map),
           );
-    return Card(
-      child: ListTile(
+    return _listCard(
+      ListTile(
         title: Text(
           '${_ft(context, 'singleTransfer')} · ${_ft(context, 'state_${row['state']}')}',
         ),
@@ -1478,9 +1542,7 @@ class _FundsPageState extends State<FundsPage> {
       dismissible: false,
       mobileFullscreen: true,
       builder: (context) => _PrivateKeyCreationPanel(
-        theme: Theme.of(context).brightness == Brightness.dark
-            ? WalletTheme.dark
-            : WalletTheme.light,
+        theme: _fundTheme(context),
         account: generated,
         networks: [network],
         currentNetwork: network,
@@ -1562,158 +1624,267 @@ class _FundsPageState extends State<FundsPage> {
     );
   }
 
-  Widget _resources() => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      Text(
-        _ft(context, 'oneTimeGasWallet'),
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      Text(_ft(context, 'gasWalletNote')),
-      for (final network in [bnbSmartChainNetwork, tronMainnetNetwork])
-        ListTile(
-          title: Text(network.name),
-          subtitle: SelectableText(
-            r.accounts[r.gasWallets[network.id]?.account]?.address ??
-                (r.gasWallets.containsKey(network.id)
-                    ? _ft(context, 'source_missing')
-                    : _ft(context, 'gasWalletOff')),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
+  Widget _resourceSection({
+    required String title,
+    required IconData icon,
+    required String note,
+    required List<Widget> children,
+  }) {
+    final theme = _fundTheme(context);
+    final styles = Theme.of(context).textTheme;
+    return WalletCard(
+      theme: theme,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              TextButton(
-                key: ValueKey('generate-gas-wallet-${network.id}'),
-                onPressed: c.busy
-                    ? null
-                    : () => _run(() => _generateGasWallet(network)),
+              Icon(icon, color: theme.primary, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
                 child: Text(
-                  _ft(
-                    context,
-                    r.gasWallets.containsKey(network.id)
-                        ? 'replaceGasWallet'
-                        : 'generateGasWallet',
+                  title,
+                  style: styles.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: '${_ft(context, 'gasWallet')} · ${network.name}',
-                onPressed: c.busy
-                    ? null
-                    : () => _run(() => _editGasWallet(network.id)),
-              ),
             ],
           ),
-        ),
-      const Divider(),
-      if (c.automation.supported) ...[
-        Text(_ft(context, 'autoForeground')),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _button(
-              c.automation.paused ? 'autoResume' : 'autoPause',
-              () => _run(_toggleAutomation),
-            ),
-            for (final chain in [56, tronMainnetNetwork.id])
-              OutlinedButton(
-                onPressed: () => _run(() => _editAutomaticFees(chain)),
-                child: Text(
-                  '${fundNetwork(chain).name} · ${_ft(context, 'autoFees')}',
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-      ],
-      const Divider(),
-      Text(_ft(context, 'monitorNote')),
-      const SizedBox(height: 16),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _button(
-            'newProject',
-            () => _form(
-              _ft(context, 'newProject'),
-              [_FundField('name', _ft(context, 'name'))],
-              (v) => r.saveProject(
-                'local:${DateTime.now().microsecondsSinceEpoch}',
-                v['name']!,
-              ),
-            ),
-          ),
-          _button('provider', () => _editProvider(), icon: Icons.add),
+          const SizedBox(height: 6),
+          Text(note, style: styles.bodySmall?.copyWith(color: theme.muted)),
+          if (children.isNotEmpty) const SizedBox(height: 8),
+          ...children,
         ],
       ),
-      for (final e in r.projects.entries)
-        ListTile(
-          title: Text(e.value),
-          subtitle: Text(
-            '${r.settings[e.key]?['enabled'] == true ? _ft(context, 'enabled') : _ft(context, 'disabled')} · ${r.settings[e.key]?['seconds'] ?? 300} s',
+    );
+  }
+
+  Widget _gasWalletRow(EvmNetwork network) {
+    final wallet = r.gasWallets[network.id];
+    final address = r.accounts[wallet?.account]?.address;
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(network.name, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 2),
+        if (address != null)
+          SelectableText(address)
+        else
+          Text(
+            _ft(context, wallet == null ? 'gasWalletOff' : 'source_missing'),
+            style: TextStyle(color: _fundTheme(context).muted),
           ),
-          trailing: IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => _form(
-              e.value,
-              [
-                _FundField(
-                  'enabled',
-                  _ft(context, 'monitor'),
-                  value: '${r.settings[e.key]?['enabled'] == true}',
-                  options: [
-                    ('false', _ft(context, 'disabled')),
-                    ('true', _ft(context, 'enabled')),
-                  ],
-                ),
-                _FundField(
-                  'seconds',
-                  _ft(context, 'interval'),
-                  value: '${r.settings[e.key]?['seconds'] ?? 300}',
-                ),
-              ],
-              (v) => r.configureMonitor(
-                e.key,
-                v['enabled'] == 'true',
-                seconds: int.parse(v['seconds']!),
-              ),
+      ],
+    );
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      children: [
+        TextButton(
+          key: ValueKey('generate-gas-wallet-${network.id}'),
+          onPressed: c.busy
+              ? null
+              : () => _run(() => _generateGasWallet(network)),
+          child: Text(
+            _ft(
+              context,
+              wallet == null ? 'generateGasWallet' : 'replaceGasWallet',
             ),
           ),
         ),
-      const Divider(),
-      Text(_ft(context, 'resourceNote')),
-      for (final a in r.accounts.values.where(
-        (a) =>
-            a.binding.purpose == FundPurpose.fee ||
-            a.binding.purpose == FundPurpose.resource,
-      ))
-        ListTile(
-          title: Text(
-            '${a.primary.label} · ${_ft(context, 'purpose_${a.binding.purpose.name}')}',
-          ),
-          subtitle: SelectableText(
-            '${fundNetwork(a.chain).name} · ${a.address}',
-          ),
+        IconButton(
+          icon: const Icon(Icons.edit_outlined, size: 20),
+          tooltip: '${_ft(context, 'gasWallet')} · ${network.name}',
+          onPressed: c.busy
+              ? null
+              : () => _run(() => _editGasWallet(network.id)),
         ),
-      const Divider(),
-      Text(_ft(context, 'providerNote')),
-      for (final provider in c.providers.values)
-        ListTile(
-          title: Text(provider.name),
-          subtitle: Text(
-            _ft(context, provider.enabled ? 'enabled' : 'disabled'),
-          ),
-          trailing: IconButton(
-            icon: const Icon(Icons.edit),
-            onPressed: () => _editProvider(provider),
-          ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, constraints) => constraints.maxWidth < 440
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  details,
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: actions,
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: details),
+                  const SizedBox(width: 12),
+                  actions,
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _resources() => ListView(
+    padding: const EdgeInsets.only(bottom: 16),
+    children: [
+      _resourceSection(
+        title: _ft(context, 'oneTimeGasWallet'),
+        icon: Icons.local_gas_station_outlined,
+        note: _ft(context, 'gasWalletNote'),
+        children: [
+          _gasWalletRow(bnbSmartChainNetwork),
+          Divider(height: 1, color: _fundTheme(context).border),
+          _gasWalletRow(tronMainnetNetwork),
+        ],
+      ),
+      if (c.automation.supported) ...[
+        const SizedBox(height: 12),
+        _resourceSection(
+          title: _ft(context, 'automationSection'),
+          icon: Icons.schedule_outlined,
+          note: _ft(context, 'autoForeground'),
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                _button(
+                  c.automation.paused ? 'autoResume' : 'autoPause',
+                  () => _run(_toggleAutomation),
+                  icon: c.automation.paused ? Icons.play_arrow : Icons.pause,
+                ),
+                for (final chain in [56, tronMainnetNetwork.id])
+                  TextButton(
+                    onPressed: () => _run(() => _editAutomaticFees(chain)),
+                    child: Text(
+                      '${fundNetwork(chain).name} · ${_ft(context, 'autoFees')}',
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
+      ],
+      const SizedBox(height: 12),
+      _resourceSection(
+        title: _ft(context, 'monitorSection'),
+        icon: Icons.monitor_heart_outlined,
+        note: _ft(context, 'monitorNote'),
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _button(
+              'newProject',
+              () => _form(
+                _ft(context, 'newProject'),
+                [_FundField('name', _ft(context, 'name'))],
+                (v) => r.saveProject(
+                  'local:${DateTime.now().microsecondsSinceEpoch}',
+                  v['name']!,
+                ),
+              ),
+              icon: Icons.add,
+            ),
+          ),
+          for (final e in r.projects.entries)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(e.value),
+              subtitle: Text(
+                '${r.settings[e.key]?['enabled'] == true ? _ft(context, 'enabled') : _ft(context, 'disabled')} · ${r.settings[e.key]?['seconds'] ?? 300} s',
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.settings_outlined, size: 20),
+                onPressed: () => _form(
+                  e.value,
+                  [
+                    _FundField(
+                      'enabled',
+                      _ft(context, 'monitor'),
+                      value: '${r.settings[e.key]?['enabled'] == true}',
+                      options: [
+                        ('false', _ft(context, 'disabled')),
+                        ('true', _ft(context, 'enabled')),
+                      ],
+                    ),
+                    _FundField(
+                      'seconds',
+                      _ft(context, 'interval'),
+                      value: '${r.settings[e.key]?['seconds'] ?? 300}',
+                    ),
+                  ],
+                  (v) => r.configureMonitor(
+                    e.key,
+                    v['enabled'] == 'true',
+                    seconds: int.parse(v['seconds']!),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _resourceSection(
+        title: _ft(context, 'resourceAccount'),
+        icon: Icons.bolt_outlined,
+        note: _ft(context, 'resourceNote'),
+        children: [
+          for (final a in r.accounts.values.where(
+            (a) =>
+                a.binding.purpose == FundPurpose.fee ||
+                a.binding.purpose == FundPurpose.resource,
+          ))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${a.primary.label} · ${_ft(context, 'purpose_${a.binding.purpose.name}')}',
+              ),
+              subtitle: SelectableText(
+                '${fundNetwork(a.chain).name} · ${a.address}',
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _resourceSection(
+        title: _ft(context, 'provider'),
+        icon: Icons.hub_outlined,
+        note: _ft(context, 'providerNote'),
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('fund-add-provider'),
+              onPressed: () => _editProvider(),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(_ft(context, 'add')),
+            ),
+          ),
+          for (final provider in c.providers.values)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(provider.name),
+              subtitle: Text(
+                _ft(context, provider.enabled ? 'enabled' : 'disabled'),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                onPressed: () => _editProvider(provider),
+              ),
+            ),
+        ],
+      ),
     ],
   );
+
   Future<void> _editProvider([RentalProviderConfig? provider]) => _form(
     _ft(context, 'provider'),
     [
@@ -1817,6 +1988,8 @@ class _SweepReviewState extends State<_SweepReview> {
   String? error;
   @override
   Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: _fundTheme(context).surface,
+    shape: _fundDialogShape(context),
     title: Text(_ft(context, widget.plan.oneTime ? 'oneTimeSweep' : 'preview')),
     content: SizedBox(
       width: 850,

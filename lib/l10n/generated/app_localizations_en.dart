@@ -566,6 +566,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageQueryBalances => 'Query all balances';
 
   @override
+  String manageSummaryValued(int valued, int total) {
+    return '$valued of $total valued';
+  }
+
+  @override
   String get manageChainValueScope =>
       'Values are scoped to the selected network.';
 
@@ -3388,6 +3393,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String fundsText(String key) {
     String _temp0 = intl.Intl.selectLogic(key, {
+      'monitorSection': 'Balance monitoring',
+      'filters': 'Filters',
+      'filtersActive': 'Filters active',
+      'automationSection': 'Automatic sweeps',
       'oneTimeSweep': 'One-time sweep',
       'sweepScope': 'Source addresses',
       'allWalletAddresses': 'All wallet addresses (including imports)',

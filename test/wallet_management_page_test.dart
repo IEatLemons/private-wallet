@@ -9,7 +9,7 @@ import 'package:stone_wallet/main.dart';
 import 'package:stone_wallet/preferences.dart';
 import 'package:stone_wallet/wallet_core.dart';
 import 'asset_test_helpers.dart';
-import 'network_management_test.dart' show RpcFixture;
+import 'network_management_test.dart' show RpcFixture, mnemonic;
 import 'widget_test.dart' show MapSecretStore;
 
 MapSecretStore fixtureStore(int count) => MapSecretStore({
@@ -51,6 +51,100 @@ void main() {
       )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
     }
   });
+  testWidgets(
+    'category summaries show their own balance and account coverage',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 820);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final vault = WalletVault(
+        store: MapSecretStore({
+          WalletVault.selectedNetworkKey: '56',
+          WalletVault.appPreferencesKey: jsonEncode(
+            const AppPreferences(appearance: AppAppearance.dark).toJson(),
+          ),
+        }),
+      );
+      await vault.addMnemonicWallet(mnemonic);
+      final root = (await vault.loadPortfolio()).selected!;
+      await vault.addDerivedAccount(root.groupId);
+      await vault.importPrivateKeyWallet(
+        privateKey: '2'.padLeft(64, '0'),
+        networkId: 56,
+      );
+      final single = (await vault.loadPortfolio()).selected!;
+      for (final (entry, value) in [(root, 12), (single, 34)]) {
+        await vault.saveManagementBalance(entry.id, [
+          {
+            'chain': 56,
+            'amount': '$value${'0' * 72}',
+            'payload': '[]',
+            'failed': 0,
+            'incomplete': 0,
+          },
+        ]);
+      }
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: StoneWalletApp(
+            vault: vault,
+            quoteService: TestQuoteService(),
+            networkServiceBuilder: RpcFixture().service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await assetTap(tester, find.byKey(const ValueKey('wallet-nav-wallets')));
+      final summary = find.byKey(const ValueKey('manage-balance-summary'));
+      final total = find.byKey(const ValueKey('manage-balance-total'));
+      expect(tester.widget<Text>(total).data, '≈ \$12.00');
+      expect(
+        find.descendant(of: summary, matching: find.text('2 个账户')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: summary, matching: find.text('已估值合计')),
+        findsOneWidget,
+      );
+      await assetTap(
+        tester,
+        find.byKey(const ValueKey('manage-category-privateKey')),
+      );
+      expect(tester.widget<Text>(total).data, '≈ \$34.00');
+      expect(
+        find.descendant(of: summary, matching: find.text('1 个账户')),
+        findsOneWidget,
+      );
+      if (const bool.fromEnvironment('RENDER_MANAGEMENT')) {
+        await tester.runAsync(() async {
+          final image =
+              await (boundary.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await File(
+            '/tmp/asterkeel-account-summary.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+      await tester.enterText(
+        find.byKey(const ValueKey('manage-search')),
+        'unmatched',
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+      expect(tester.widget<Text>(total).data, '—');
+      expect(
+        find.descendant(of: summary, matching: find.text('0 个账户')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final (width, dark, scale) in [
     (1200.0, false, 1.0),
     (390.0, false, 1.0),
