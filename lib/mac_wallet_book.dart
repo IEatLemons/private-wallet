@@ -58,9 +58,10 @@ extension MacWalletBook on WalletVault {
   Future<T?> _rawMacCall<T>(
     String method, [
     Map<String, Object?>? arguments,
+    MethodChannel? channel,
   ]) async {
     try {
-      return await _database!.invokeMethod<T>(method, arguments);
+      return await (channel ?? _database!).invokeMethod<T>(method, arguments);
     } on PlatformException catch (error) {
       if (error.code.startsWith('background_')) {
         throw FundsException(error.code);

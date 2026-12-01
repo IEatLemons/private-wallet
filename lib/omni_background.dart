@@ -50,9 +50,13 @@ class OmniBackground {
 
   final WalletVault _vault;
   bool get available =>
-      _vault._store is MacWalletSecretStore &&
-      _vault._database != null &&
-      !_vault._workerMode;
+      !_vault._workerMode &&
+      (_vault._androidOmni != null ||
+          (_vault._store is MacWalletSecretStore && _vault._database != null));
+
+  List<OmniJobKind> get supportedJobs => _vault._androidOmni == null
+      ? OmniJobKind.values
+      : const [OmniJobKind.presence, OmniJobKind.refill];
 
   static String presenceId(OmniPoolConnection connection, String platform) =>
       'presence:${_digest(_poolBytes('${connection.service}\n$platform'))}';
@@ -63,26 +67,24 @@ class OmniBackground {
 
   Future<Map<Object?, Object?>> status() async {
     if (!available) return const {'service': 'unavailable'};
-    return await _vault._rawMacCall<Map<Object?, Object?>>(
-          'background.status',
-        ) ??
+    return await _vault._omniCall<Map<Object?, Object?>>('background.status') ??
         const {'service': 'unavailable'};
   }
 
   static const resumeScope = 'resume-omni-jobs';
 
   Map<OmniJobKind, OmniJobState> _jobStates(Map<Object?, Object?>? values) => {
-    for (final kind in OmniJobKind.values)
+    for (final kind in supportedJobs)
       if (values?[kind.name] case final String state)
         kind: OmniJobState.values.byName(state),
   };
 
   Future<Map<OmniJobKind, OmniJobState>> lockState() async => _jobStates(
-    await _vault._rawMacCall<Map<Object?, Object?>>('background.lockState'),
+    await _vault._omniCall<Map<Object?, Object?>>('background.lockState'),
   );
 
   Future<OmniLockOverview> lockOverview() async {
-    final info = await _vault._rawMacCall<Map<Object?, Object?>>(
+    final info = await _vault._omniCall<Map<Object?, Object?>>(
       'background.lockOverview',
     );
     final connections = info?['connections'] as Map?;
@@ -112,7 +114,7 @@ class OmniBackground {
   Future<void> captureConnections() async {
     if (!available) return;
     try {
-      await _vault._rawMacCall<void>('background.captureConnections');
+      await _vault._omniCall<void>('background.captureConnections');
     } catch (_) {
       // Overview metadata should never block unlock.
     }
@@ -121,7 +123,7 @@ class OmniBackground {
   Future<void> _activity(OmniBackgroundPhase? phase) async {
     if (!_vault._workerMode) return;
     try {
-      await _vault._rawMacCall<void>('background.activity', {
+      await _vault._omniCall<void>('background.activity', {
         'phase': phase?.name,
       });
     } catch (_) {
@@ -130,7 +132,7 @@ class OmniBackground {
   }
 
   Future<void> pauseJob(OmniJobKind kind) =>
-      _vault._rawMacCall<void>('background.pauseKind', {'kind': kind.name});
+      _vault._omniCall<void>('background.pauseKind', {'kind': kind.name});
 
   Future<void> resumeJobs(WalletApproval approval) async {
     _vault.protection!.consume(
@@ -138,12 +140,12 @@ class OmniBackground {
       WalletApprovalPurpose.configure,
       resumeScope,
     );
-    await _vault._rawMacCall<void>('background.resumeJobs');
+    await _vault._omniCall<void>('background.resumeJobs');
   }
 
   Future<bool> _paused(OmniJobKind kind) async {
     if (!available && !_vault._workerMode) return _vault.automationPaused();
-    return await _vault._rawMacCall<bool>('background.isPaused', {
+    return await _vault._omniCall<bool>('background.isPaused', {
           'kind': kind.name,
         }) ??
         true;
@@ -160,14 +162,13 @@ class OmniBackground {
 
   Future<void> revoke(String id) async {
     if (available) {
-      await _vault._rawMacCall<void>('background.revoke', {'id': id});
+      await _vault._omniCall<void>('background.revoke', {'id': id});
     }
   }
 
-  Future<void> install() => _vault._rawMacCall<void>('background.install');
+  Future<void> install() => _vault._omniCall<void>('background.install');
 
-  Future<void> openSettings() =>
-      _vault._rawMacCall<void>('background.settings');
+  Future<void> openSettings() => _vault._omniCall<void>('background.settings');
 
   Map<String, Object?> _projectDocument(
     OmniPoolProject project,
@@ -192,7 +193,7 @@ class OmniBackground {
   }) async {
     final id = presenceId(connection, platform);
     _vault.protection!.consume(approval, WalletApprovalPurpose.configure, id);
-    await _vault._rawMacCall<void>('background.put', {
+    await _vault._omniCall<void>('background.put', {
       'id': id,
       'kind': OmniJobKind.presence.name,
       'service': connection.service,
@@ -228,7 +229,7 @@ class OmniBackground {
           ? null
           : pools.s3Backups._stateKey(profile, maintenance._scope(c, platform));
       _vault.protection!.checkSession(approval);
-      await _vault._rawMacCall<void>('background.put', {
+      await _vault._omniCall<void>('background.put', {
         'id': id,
         'kind': 'refill',
         'service': c.service,
@@ -309,7 +310,7 @@ class OmniBackground {
       sponsors.add({...source.toJson(), 'entry': entry});
     }
     protection.checkSession(approval);
-    await _vault._rawMacCall<void>('background.put', {
+    await _vault._omniCall<void>('background.put', {
       'id': id,
       'kind': 'sweep',
       'service': project.id,
@@ -373,7 +374,7 @@ class OmniBackgroundWorker {
     _listingPresence = true;
     try {
       final ids =
-          await _host._rawMacCall<List<Object?>>('background.presenceJobs') ??
+          await _host._omniCall<List<Object?>>('background.presenceJobs') ??
           const [];
       for (final id in ids.cast<String>()) {
         if (_presenceRunning.add(id)) unawaited(_sendPresence(id));
@@ -387,7 +388,7 @@ class OmniBackgroundWorker {
 
   Future<void> _sendPresence(String id) async {
     try {
-      final scope = await _host._rawMacCall<Map<Object?, Object?>>(
+      final scope = await _host._omniCall<Map<Object?, Object?>>(
         'background.presence',
         {'id': id},
       );
@@ -399,12 +400,12 @@ class OmniBackgroundWorker {
       final client = OmniPoolClient(
         connection,
         deviceKey: _digest(_poolSPKI(key)),
-        sign: (message) async => (await _host._rawMacCall<Uint8List>(
+        sign: (message) async => (await _host._omniCall<Uint8List>(
           'background.presenceSign',
           {'id': id, 'message': message},
         ))!,
         verify: (key, message, signature) async =>
-            await _host._rawMacCall<bool>('background.presenceVerify', {
+            await _host._omniCall<bool>('background.presenceVerify', {
               'key': key,
               'message': message,
               'signature': signature,
@@ -428,14 +429,14 @@ class OmniBackgroundWorker {
 
   Future<void> _cycle() async {
     final jobs =
-        await _host._rawMacCall<List<Object?>>('background.jobs') ?? const [];
+        await _host._omniCall<List<Object?>>('background.jobs') ?? const [];
     for (final job in jobs) {
       final row = Map<Object?, Object?>.from(job as Map);
       final id = row['id'] as String;
       if (_next[id]?.isAfter(DateTime.now()) == true) continue;
       _next[id] = DateTime.now().add(const Duration(seconds: 15));
       try {
-        final selected = await _host._rawMacCall<Map<Object?, Object?>>(
+        final selected = await _host._omniCall<Map<Object?, Object?>>(
           'background.select',
           {'id': id},
         );
@@ -529,8 +530,6 @@ class OmniBackgroundWorker {
     }
   }
 
-  Future<void> _report(String id, String status) => _host._rawMacCall<void>(
-    'background.report',
-    {'id': id, 'status': status},
-  );
+  Future<void> _report(String id, String status) =>
+      _host._omniCall<void>('background.report', {'id': id, 'status': status});
 }

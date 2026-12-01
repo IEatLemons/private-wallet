@@ -66,7 +66,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       _states[_scope(c, p)] ?? const OmniPoolMaintenanceState('monitoring');
 
   void start() {
-    if (!pools._vault.supportsOmniVaultImport) return;
+    if (!pools._vault.supportsOmniManagement) return;
     _active = true;
     if (_timer != null) return;
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _schedule());
@@ -113,7 +113,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     OmniPoolConnection c,
     String p,
   ) async {
-    final raw = await pools._vault._store.read(_key(c, p));
+    final raw = await pools._vault._omniStore.read(_key(c, p));
     return raw == null ? {} : _poolObject(jsonDecode(raw));
   }
 
@@ -169,7 +169,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     Map<String, Object?> config,
   ) async {
     if (config['writer'] == null) {
-      await pools._vault._store.write(_key(c, p), jsonEncode(config));
+      await pools._vault._omniStore.write(_key(c, p), jsonEncode(config));
       return;
     }
     final progress = await _progress(c, p);
@@ -379,7 +379,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       log: log,
     );
     _check(epoch);
-    await pools._vault._store.write(
+    await pools._vault._omniStore.write(
       '${_progressKey(c, p)}.s3',
       jsonEncode({'s3_target': target, 's3_revision': revision}),
     );
@@ -894,7 +894,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
   }
 
   Future<void> checkNow({bool force = false}) {
-    if (!_active || !pools._vault.supportsOmniVaultImport) {
+    if (!_active || !pools._vault.supportsOmniManagement) {
       return Future.value();
     }
     if (_running case final running?) return running;

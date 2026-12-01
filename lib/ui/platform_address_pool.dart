@@ -69,6 +69,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   final addressSearch = TextEditingController();
   int page = 0;
   bool hasSeed = false;
+  ({int bsc, int tron})? nextDerivation;
   OmniPoolAutomaticSettings automaticBackup = const OmniPoolAutomaticSettings();
   OmniPoolS3PlatformStatus? s3Backup;
   bool busy = false;
@@ -288,6 +289,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     authorized = false;
     platform = value;
     hasSeed = false;
+    nextDerivation = null;
     automaticBackup = const OmniPoolAutomaticSettings();
     batches = [];
     uploadStep = null;
@@ -389,6 +391,20 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     uploadFailure = null;
   }
 
+  Future<void> checkPendingUploads(OmniPoolConnection c, String p) =>
+      run(() async {
+        final result = await pools.checkPendingUploads(c, p);
+        await readLocal();
+        if (!mounted) return;
+        _reportOperation(
+          strings.omniPoolUploadCheckResult(
+            result.confirmed,
+            result.ready,
+            result.needsBackup,
+          ),
+        );
+      });
+
   Future<void> uploadPending(
     OmniPoolConnection connection,
     String platform,
@@ -478,6 +494,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       batches = [];
       snapshot = {};
       hasSeed = false;
+      nextDerivation = null;
       automaticBackup = const OmniPoolAutomaticSettings();
       s3Backup = null;
       return;
@@ -490,13 +507,15 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       (a) => a['wallet_id'] is String && !batchIds.contains(a['batch_id']),
     );
     final walletIds = exists && unknown
-        ? (await pools.seedSummaries(c, p)).map((s) => s.id).toSet()
+        ? (await pools.seedSummaries(c, p)).map((seed) => seed.id).toSet()
         : <String>{};
+    final progress = exists ? await pools.derivationProgress(c, p) : null;
     final backup = await pools.maintenance.settings(c, p);
     final destination = await pools.s3Backups.status(c, p);
     if (!mounted || ticket != selection) return;
     setState(() {
       hasSeed = exists;
+      nextDerivation = progress;
       _walletIds = walletIds;
       _localBatchIds = batchIds;
       batches = list;
@@ -666,9 +685,11 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     Directory? destination;
     String? passphrase;
     if (keepAssets) {
-      final path = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: strings.omniRemoveBackupDestination,
-      );
+      final path = Platform.isAndroid
+          ? await pools.maintenance.defaultDirectory(item.connection)
+          : await FilePicker.platform.getDirectoryPath(
+              dialogTitle: strings.omniRemoveBackupDestination,
+            );
       if (path == null || !mounted) return;
       destination = Directory(path);
       passphrase = await showDialog<String>(
@@ -748,9 +769,11 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     File? backup;
     String? password;
     if (restore) {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['akpool'],
+      final result = await pools.backgroundVault.withOmniFilePicker(
+        () => FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['akpool'],
+        ),
       );
       final path = result?.files.single.path;
       if (path == null || !mounted) return;
@@ -850,9 +873,11 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     final c = connection!, p = platform!;
     String? sourcePath;
     if (restore) {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['akpool'],
+      final result = await pools.backgroundVault.withOmniFilePicker(
+        () => FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['akpool'],
+        ),
       );
       sourcePath = result?.files.single.path;
       if (sourcePath == null || !mounted) return;
@@ -866,14 +891,33 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
       await pools.restore(c, p, File(sourcePath), passphrase);
       if (mounted) _reportOperation(strings.omniPoolBackupRestored);
     } else {
-      final path = await FilePicker.platform.saveFile(
-        fileName:
-            'asterkeel-address-pool-${DateTime.now().millisecondsSinceEpoch}.akpool',
-        type: FileType.custom,
-        allowedExtensions: const ['akpool'],
-      );
-      if (path == null || !mounted) return;
-      await pools.backup(c, p, File(path), passphrase);
+      final fileName =
+          'asterkeel-address-pool-${DateTime.now().millisecondsSinceEpoch}.akpool';
+      if (Platform.isAndroid) {
+        final saved = await pools.exportAndroidBackup(c, p, passphrase, (
+          bytes,
+        ) async {
+          if (!mounted) return false;
+          return await pools.backgroundVault.withOmniFilePicker(
+                () => FilePicker.platform.saveFile(
+                  fileName: fileName,
+                  type: FileType.custom,
+                  allowedExtensions: const ['akpool'],
+                  bytes: bytes,
+                ),
+              ) !=
+              null;
+        });
+        if (!saved) return;
+      } else {
+        final path = await FilePicker.platform.saveFile(
+          fileName: fileName,
+          type: FileType.custom,
+          allowedExtensions: const ['akpool'],
+        );
+        if (path == null || !mounted) return;
+        await pools.backup(c, p, File(path), passphrase);
+      }
       if (mounted) _reportOperation(strings.omniPoolBackupVerified);
     }
     await readLocal();
@@ -2153,6 +2197,16 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             ]);
           },
         ),
+        if (nextDerivation case final progress?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              strings.omniPoolNextIndex(
+                generationChain == 'bsc' ? progress.bsc : progress.tron,
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
       ]);
 
   Widget _backupActions() {
@@ -2312,6 +2366,12 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             authorized ? strings.omniPoolSync : strings.omniPoolRetry,
           ),
         ),
+        if (authorized && hasSeed)
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => checkPendingUploads(c, p),
+            icon: const Icon(Icons.fact_check_outlined, size: 18),
+            label: Text(strings.omniPoolCheckPending),
+          ),
         if (authorized && pending.isNotEmpty)
           FilledButton.icon(
             onPressed: busy
@@ -2580,6 +2640,10 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SelectableText(strings.omniPoolBatchId(id)),
+                if (item['first_index'] case final int start)
+                  Text(
+                    strings.omniPoolIndexRange(start, start + rows.length - 1),
+                  ),
                 const SizedBox(height: 8),
                 Flexible(
                   child: SizedBox(

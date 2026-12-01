@@ -5,7 +5,7 @@ cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
 usage() {
   cat <<'HELP'
-用法：./build.sh [ios-sim|ios|macos] [build|run|devices] [选项] [-- Flutter 参数]
+用法：./build.sh [ios-sim|ios|macos|android] [build|run|devices] [选项] [-- Flutter 参数]
 
 默认：ios-sim build（仅编译 iOS 模拟器 Debug 应用）
 
@@ -21,9 +21,12 @@ usage() {
   ./build.sh ios build
   ./build.sh macos build --mode release
   ./build.sh macos run
+  ./build.sh android build
+  ./build.sh android devices
+  ./build.sh android run --device ANDROID_DEVICE_ID
 
 选项：
-  --device NAME_OR_ID     运行时指定 iOS 模拟器或真机（重名时请使用 ID）
+  --device NAME_OR_ID     运行时指定 iOS / Android 设备（重名时请使用 ID）
   --mode MODE            debug / profile / release，默认 debug
                          iOS 模拟器仅支持 debug
   -h, --help             显示帮助
@@ -55,16 +58,18 @@ while [[ $# -gt 0 ]]; do
     *) fail "未知参数：$1；运行 ./build.sh --help 查看用法。" ;;
   esac
 done
-case "$platform" in ios-sim|ios|macos) ;; *) fail "平台必须是 ios-sim、ios 或 macos。" ;; esac
+case "$platform" in ios-sim|ios|macos|android) ;; *) fail "平台必须是 ios-sim、ios、macos 或 android。" ;; esac
 case "$action" in build|run|devices) ;; *) fail "操作必须是 build、run 或 devices。" ;; esac
 case "$mode" in debug|profile|release) ;; *) fail "模式必须是 debug、profile 或 release。" ;; esac
 [[ "$platform" != ios-sim || "$mode" == debug ]] || fail "iOS 模拟器仅支持 debug 模式。"
-[[ -z "$device" || ( "$platform" != macos && "$action" == run ) ]] || fail "--device 仅用于 ios-sim run 或 ios run。"
-[[ "$(uname -s)" == Darwin ]] || fail "iOS 模拟器和 macOS 编译需要在 Mac 上运行。"
-# Include Homebrew CocoaPods when launched from a minimal shell environment.
-export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
-developer_dir="$(xcode-select -p)"
-[[ -d "$developer_dir/Platforms" ]] || fail "请选择完整 Xcode：sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"
+[[ -z "$device" || ( "$platform" != macos && "$action" == run ) ]] || fail "--device 仅用于 iOS 或 Android 的 run。"
+if [[ "$platform" != android ]]; then
+  [[ "$(uname -s)" == Darwin ]] || fail "iOS 和 macOS 编译需要在 Mac 上运行。"
+  # Include Homebrew CocoaPods when launched from a minimal shell environment.
+  export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+  developer_dir="$(xcode-select -p)"
+  [[ -d "$developer_dir/Platforms" ]] || fail "请选择完整 Xcode：sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"
+fi
 
 if [[ "$action" == devices && "$platform" == ios-sim ]]; then
   exec xcrun simctl list devices available
@@ -75,19 +80,21 @@ if [[ -z "$flutter_bin" && -x "$HOME/develop/flutter/bin/flutter" ]]; then
 fi
 [[ -n "$flutter_bin" ]] || fail "未找到 Flutter，请加入 PATH 或设置 FLUTTER_BIN。"
 command -v "$flutter_bin" >/dev/null 2>&1 || fail "无法执行 Flutter：$flutter_bin"
-if [[ "$platform" == ios && ( "$action" == run || "$action" == devices ) ]]; then
-  command -v python3 >/dev/null 2>&1 || fail "筛选 iOS 真机需要 python3。"
+if [[ ( "$platform" == ios || "$platform" == android ) && ( "$action" == run || "$action" == devices ) ]]; then
+  command -v python3 >/dev/null 2>&1 || fail "筛选移动设备需要 python3。"
   selected="$("$flutter_bin" devices --machine | python3 -c '
 import json, sys
-action, selector = sys.argv[1:]
+action, selector, platform = sys.argv[1:]
 devices = [d for d in json.load(sys.stdin)
-           if d.get("targetPlatform") == "ios" and not d.get("emulator", True)
-           and d.get("isSupported", False)]
+           if d.get("isSupported", False) and
+           ((platform == "ios" and d.get("targetPlatform") == "ios" and not d.get("emulator", True))
+            or (platform == "android" and d.get("targetPlatform", "").startswith("android")))]
 if action == "devices":
     if not devices:
-        print("未检测到可用 iPhone/iPad 真机。请连接并解锁手机、信任此 Mac，检查开发者模式及 Xcode 配对状态。")
+        print("未检测到可用 iPhone/iPad 真机。请连接并解锁手机、信任此 Mac，检查开发者模式及 Xcode 配对状态。"
+              if platform == "ios" else "未检测到可用 Android 设备。请连接并授权 USB 调试，或启动模拟器。")
     for d in devices:
-        print("{} · {} · {}".format(d["name"], d["id"], d.get("sdk", "iOS")))
+        print("{} · {} · {}".format(d["name"], d["id"], d.get("sdk", platform)))
     sys.exit(0)
 if selector:
     matches = [d for d in devices if d["id"].lower() == selector.lower()]
@@ -96,12 +103,12 @@ if selector:
 else:
     matches = devices
 if len(matches) != 1:
-    sys.exit("找不到唯一可用的 iOS 真机。请连接并解锁手机、完成信任和开发者模式设置；执行 ./build.sh ios devices 查看 ID，再用 --device 指定。")
+    sys.exit("找不到唯一可用的设备。执行 ./build.sh {} devices 查看 ID，再用 --device 指定。".format(platform))
 print(matches[0]["id"])
-' "$action" "$device")"
+' "$action" "$device" "$platform")"
   if [[ "$action" == devices ]]; then echo "$selected"; exit 0; fi
   device="$selected"
-  echo "使用 iOS 真机：$device"
+  echo "使用设备：$device"
 elif [[ "$action" == devices ]]; then
   exec "$flutter_bin" devices
 fi
@@ -156,6 +163,9 @@ elif [[ "$platform" == ios ]]; then
   "$flutter_bin" build ios "--$mode" ${extra[@]+"${extra[@]}"}
   echo "真机应用：$PWD/build/ios/iphoneos/Runner.app"
   echo "安装并调试请执行：./build.sh ios run（需要有效的开发签名及已配对的真机）"
+elif [[ "$platform" == android ]]; then
+  "$flutter_bin" build apk "--$mode" ${extra[@]+"${extra[@]}"}
+  echo "Android APK 目录：$PWD/build/app/outputs/flutter-apk"
 else
   "$flutter_bin" build macos "--$mode" ${extra[@]+"${extra[@]}"}
   case "$mode" in debug) mode_directory=Debug ;; profile) mode_directory=Profile ;; release) mode_directory=Release ;; esac

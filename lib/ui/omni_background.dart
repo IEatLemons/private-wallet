@@ -92,7 +92,7 @@ class _OmniBackgroundControlState extends State<_OmniBackgroundControl> {
       if (mounted) {
         setState(
           () => _error =
-              error is PlatformException &&
+              error is FundsException &&
                   error.code == 'background_install_failed'
               ? AppLocalizations.of(context).backgroundInstallFailed
               : _fundError(context, error),
@@ -301,6 +301,7 @@ class _LockedOmniJobsState extends State<_LockedOmniJobs> {
                 builder: (_) => _OmniLockJobsDialog(
                   overview: _overview,
                   showStatus: widget.showStatus,
+                  supportedJobs: widget.background.supportedJobs,
                   onPause: _pause,
                   openSystemSettings: widget.background.openSettings,
                 ),
@@ -372,7 +373,7 @@ class _OmniLockOverviewPanel extends StatelessWidget {
       _ => s.omniActivityConnected(snapshot.connectedCount, total),
     };
     final noAuthorizedJobs =
-        jobs?.length == OmniJobKind.values.length &&
+        jobs?.isNotEmpty == true &&
         jobs!.values.every((state) => state == OmniJobState.off);
     final activity = phase != null
         ? _omniPhaseLabel(s, phase)
@@ -467,12 +468,14 @@ class _OmniLockJobsDialog extends StatefulWidget {
   const _OmniLockJobsDialog({
     required this.overview,
     required this.showStatus,
+    required this.supportedJobs,
     required this.onPause,
     required this.openSystemSettings,
   });
 
   final ValueListenable<OmniLockOverview?> overview;
   final bool showStatus;
+  final List<OmniJobKind> supportedJobs;
   final Future<void> Function(OmniJobKind) onPause;
   final Future<void> Function() openSystemSettings;
 
@@ -597,8 +600,9 @@ class _OmniLockJobsDialogState extends State<_OmniLockJobsDialog> {
                     ),
                   ),
                 ),
-              for (final kind in OmniJobKind.values) ...[
-                if (kind != OmniJobKind.values.first) const SizedBox(height: 6),
+              for (final kind in widget.supportedJobs) ...[
+                if (kind != widget.supportedJobs.first)
+                  const SizedBox(height: 6),
                 _jobRow(context, kind, overview?.jobs[kind]),
               ],
               if (_feedback case final message?)

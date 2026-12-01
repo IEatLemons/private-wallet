@@ -437,6 +437,9 @@ class WalletVault {
        _database = (useMacWalletDatabase ?? (store == null && Platform.isMacOS))
            ? const MethodChannel('asterkeel/wallet_database')
            : null,
+       _androidOmni = store == null && Platform.isAndroid
+           ? const MethodChannel('asterkeel/android_omni')
+           : null,
        _requirePassword = requirePassword ?? store == null,
        _workerMode = backgroundWorker;
 
@@ -445,7 +448,7 @@ class WalletVault {
   late final background = OmniBackground(this);
 
   Future<void> _checkWorker() async {
-    if (_workerMode) await _rawMacCall<void>('background.check');
+    if (_workerMode) await _omniCall<void>('background.check');
   }
 
   final bool _requirePassword;
@@ -494,6 +497,53 @@ class WalletVault {
 
   final SecretStore _store;
   final MethodChannel? _database;
+  final MethodChannel? _androidOmni;
+  bool _androidOmniFilePickerOpen = false;
+  bool get androidOmniFilePickerOpen => _androidOmniFilePickerOpen;
+
+  Future<T> withOmniFilePicker<T>(Future<T> Function() pick) async {
+    if (_androidOmni == null) return pick();
+    _androidOmniFilePickerOpen = true;
+    try {
+      return await pick();
+    } finally {
+      _androidOmniFilePickerOpen = false;
+    }
+  }
+
+  bool get supportsOmniManagement =>
+      supportsOmniVaultImport || _androidOmni != null;
+
+  late final SecretStore _omniStore = _androidOmni == null
+      ? _store
+      : _AndroidOmniStore(this);
+
+  Future<T?> _omniCall<T>(String method, [Map<String, Object?>? arguments]) {
+    final android = _androidOmni;
+    if (android == null) return _rawMacCall<T>(method, arguments);
+    final walletKey = protection?._key;
+    final scopeKey = walletKey == null
+        ? null
+        : Uint8List.fromList(
+            hashes.Hmac(
+              hashes.sha256,
+              walletKey,
+            ).convert(utf8.encode('asterkeel.android.omni')).bytes,
+          );
+    try {
+      return _rawMacCall<T>(method, {
+        ...?arguments,
+        'wallet_key': ?scopeKey,
+        if (_workerGrant case final grant?) ...{
+          'grant_id': grant.id,
+          'grant_generation': grant.generation,
+        },
+      }, android);
+    } finally {
+      scopeKey?.fillRange(0, scopeKey.length, 0);
+    }
+  }
+
   Future<WalletStorageStatus> authorizeLocalStorage() {
     final store = _store;
     return store is MacWalletSecretStore
@@ -1339,4 +1389,21 @@ String formatNativeAmount(
       .substring(0, safeDecimals)
       .replaceFirst(RegExp(r'0+$'), '');
   return fraction.isEmpty ? whole.toString() : '$whole.$fraction';
+}
+
+class _AndroidOmniStore implements SecretStore {
+  _AndroidOmniStore(this.vault);
+  final WalletVault vault;
+
+  @override
+  Future<String?> read(String key) =>
+      vault._omniCall<String>('storage.read', {'key': key});
+
+  @override
+  Future<void> write(String key, String value) =>
+      vault._omniCall<void>('storage.write', {'key': key, 'value': value});
+
+  @override
+  Future<void> delete(String key) =>
+      vault._omniCall<void>('storage.delete', {'key': key});
 }

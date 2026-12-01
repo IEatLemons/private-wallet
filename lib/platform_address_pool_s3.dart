@@ -266,7 +266,7 @@ class OmniPoolS3Backups {
   // center belong to the connections present when the wallet is upgraded.
   Future<void> _adoptLegacy(List<OmniPoolProject> projects) async {
     if (projects.isEmpty) return;
-    final store = _pools._vault._store;
+    final store = _pools._vault._omniStore;
     final legacy = await store.read(_profileKey);
     if (legacy == null) return;
     for (final project in projects) {
@@ -277,7 +277,7 @@ class OmniPoolS3Backups {
   }
 
   Future<_PoolS3Profile?> _profile([OmniPoolConnection? c]) async {
-    final raw = await _pools._vault._store.read(_profileStorage(c));
+    final raw = await _pools._vault._omniStore.read(_profileStorage(c));
     return raw == null
         ? null
         : _PoolS3Profile.fromJson(_poolObject(jsonDecode(raw)));
@@ -305,7 +305,7 @@ class OmniPoolS3Backups {
     OmniPoolConnection? connection,
     bool unlockExisting = false,
   }) async {
-    if (!_pools._vault.supportsOmniVaultImport ||
+    if (!_pools._vault.supportsOmniManagement ||
         _connecting ||
         (unlockExisting && (connection == null || recoveryKey == null))) {
       throw const AddressPoolException('s3_settings');
@@ -369,7 +369,7 @@ class OmniPoolS3Backups {
       }
       await _pools._vault._serialize(() async {
         _pools.maintenance._cancel();
-        await _pools._vault._store.write(
+        await _pools._vault._omniStore.write(
           _profileStorage(connection),
           jsonEncode(profile.toJson()),
         );
@@ -408,7 +408,7 @@ class OmniPoolS3Backups {
     _PoolS3Profile profile,
     String scope,
   ) async {
-    final raw = await _pools._vault._store.read(_stateKey(profile, scope));
+    final raw = await _pools._vault._omniStore.read(_stateKey(profile, scope));
     return raw == null ? {} : _poolObject(jsonDecode(raw));
   }
 
@@ -489,7 +489,7 @@ class OmniPoolS3Backups {
     final fingerprint = _mac(key, 'snapshot\n${jsonEncode(content)}');
     final state = await _state(profile, scope);
     final prefix = '${_remotePrefix(profile, scope)}${profile.writer}/';
-    Future<void> save() => _pools._vault._store.write(
+    Future<void> save() => _pools._vault._omniStore.write(
       _stateKey(profile, scope),
       jsonEncode(state),
     );

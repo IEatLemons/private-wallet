@@ -2099,6 +2099,10 @@ final class MacWalletDatabase {
                     count(b.id) || '/' || coalesce(max(b.rowid),0) AS revision
                 FROM pool_batches b JOIN pool_seeds s ON s.id=b.seed WHERE s.service=? AND s.platform=?
                 """, scope + scope).first?["revision"]
+        case "pool.derivationProgress":
+            return try query("""
+                SELECT bsc_next,tron_next FROM pool_seeds WHERE service=? AND platform=? AND active=1
+                """, scope).first
         case "pool.seedSummaries":
             return try query("""
                 SELECT id,active,bsc_next,tron_next FROM pool_seeds
@@ -2129,7 +2133,7 @@ final class MacWalletDatabase {
             }
         case "pool.list":
             return try query("""
-                SELECT b.id,b.chain,b.backed_up,b.uploaded,
+                SELECT b.id,b.chain,b.first_index,b.backed_up,b.uploaded,
                     CASE WHEN json_valid(b.payload) THEN json_array_length(b.payload, '$.addresses') END AS address_count
                 FROM pool_batches b JOIN pool_seeds s ON s.id=b.seed
                 WHERE s.service=? AND s.platform=? ORDER BY b.rowid DESC

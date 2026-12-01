@@ -413,16 +413,18 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
                       ],
                     ),
             ),
-            if (shell.vault.supportsOmniVaultImport)
+            if (shell.vault.supportsOmniManagement)
               _OmniPoolPage(
                 key: shell._omniPoolPage,
                 pools: shell._omniAddressPools,
                 active: widget.active && omni,
-                onFunds: (project, platform, tab) => shell._openFunds(
-                  project: project,
-                  platform: platform,
-                  tab: tab,
-                ),
+                onFunds: shell.vault.supportsOmniVaultImport
+                    ? (project, platform, tab) => shell._openFunds(
+                        project: project,
+                        platform: platform,
+                        tab: tab,
+                      )
+                    : null,
                 onAddress: shell._showOmniAddress,
               ),
           ],
@@ -462,7 +464,7 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
                   if (omni) shell._openWalletManagement();
                 },
         ),
-      if (shell.vault.supportsOmniVaultImport)
+      if (shell.vault.supportsOmniManagement)
         ChoiceChip(
           key: const ValueKey('manage-category-omni'),
           showCheckmark: false,
