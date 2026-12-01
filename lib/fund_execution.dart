@@ -121,9 +121,11 @@ class SweepPlan {
     required this.skipped,
     required this.releases,
     this.state = 'preview',
+    this.automaticRule = '',
+    this.automaticRevision = '',
     Map<String, BigInt>? charges,
   }) : charges = charges ?? {};
-  final String id;
+  final String id, automaticRule, automaticRevision;
   final int createdAt;
   final List<SweepStep> steps;
   final Map<String, String> bindings, skipped, releases;
@@ -133,6 +135,8 @@ class SweepPlan {
   Map<String, Object?> toJson() => {
     'id': id,
     'createdAt': createdAt,
+    'automaticRule': automaticRule,
+    'automaticRevision': automaticRevision,
     'steps': steps.map((s) => s.id).toList(),
     'bindings': bindings,
     'policies': policies,
@@ -145,6 +149,8 @@ class SweepPlan {
       SweepPlan(
         id: _fs(j['id']),
         createdAt: j['createdAt'] as int,
+        automaticRule: _fs(j['automaticRule']),
+        automaticRevision: _fs(j['automaticRevision']),
         steps: steps,
         bindings: _fm(j['bindings']).map((k, v) => MapEntry(k, v as String)),
         policies: _fm(j['policies']).map((k, v) => MapEntry(k, _fm(v))),
@@ -166,6 +172,7 @@ class FundController extends ChangeNotifier {
   final EvmNetworkService Function(int) makeService;
   final http.Client Function()? _providerClient;
   final FundMonitor monitor;
+  late final automation = FundAutomation(this);
   final Map<String, SweepPlan> batches = {};
   final Map<String, RentalProviderConfig> providers = {};
   final Map<String, Map<String, Object?>> singleTransactions = {};
@@ -185,6 +192,8 @@ class FundController extends ChangeNotifier {
           () => _initializing = null,
         );
   Future<void> _initialize() async {
+    final vault = repository.vault;
+    final managed = await vault.background._managed();
     await repository.load();
     await for (final row in store.records('provider')) {
       final p = RentalProviderConfig.fromJson(row);
@@ -204,7 +213,9 @@ class FundController extends ChangeNotifier {
         throw const FundsException('journal_corrupt');
       }
       final plan = SweepPlan.fromJson(row, steps);
-      if (['running', 'approved', 'waiting'].contains(plan.state)) {
+      if (!vault._workerMode &&
+          !managed.contains(OmniBackground.sweepId(plan.automaticRule)) &&
+          ['running', 'approved', 'waiting'].contains(plan.state)) {
         plan.state = 'paused';
         await store.put('batch', plan.id, plan.toJson());
       }
@@ -214,14 +225,18 @@ class FundController extends ChangeNotifier {
       if (row['step'] == null) singleTransactions[row['hash'] as String] = row;
     }
     if (_closed) return;
+    await automation._load();
+    if (_closed) return;
+    automation.addListener(_changed);
     initialized = true;
+    if (vault._workerMode) return;
     monitor.addListener(_changed);
     await monitor.start();
     _poll = Timer.periodic(
       const Duration(seconds: 15),
       (_) => unawaited(reconcile().catchError((Object _) {})),
     );
-    unawaited(reconcile());
+    unawaited(reconcile().catchError((Object _) {}));
     _changed();
   }
 
@@ -231,6 +246,13 @@ class FundController extends ChangeNotifier {
 
   Future<void> saveProvider(RentalProviderConfig p, String? apiKey) async {
     p.validate();
+    final affected = automation.rules
+        .where((rule) => rule.policy.rental == p.id)
+        .map((rule) => rule.policy.id)
+        .toList();
+    for (final id in affected) {
+      await automation.disable(id);
+    }
     if (apiKey != null) {
       await repository.vault._store.write(
         'stone_wallet.funds.provider_key.${p.id}',
@@ -372,6 +394,8 @@ class FundController extends ChangeNotifier {
         await _validateSingle(transfer);
         record['broadcastAttempted'] = true;
         await _saveSingle(record);
+        if (_closed) throw const FundsException('batch_state');
+        transfer.checkSigningAuthorization();
         await makeService(transfer.network.id).broadcastSigned(signed);
         record['state'] = 'pending';
       } catch (_) {
@@ -388,7 +412,11 @@ class FundController extends ChangeNotifier {
     }
   }
 
-  Future<void> rebroadcastSingle(String hash) async {
+  Future<void> rebroadcastSingle(
+    String hash, {
+    WalletApproval? authorization,
+  }) async {
+    _protection?.consume(authorization, WalletApprovalPurpose.transfer, hash);
     if (!initialized) throw const FundsException('journal_corrupt');
     final row = await store.get('transaction', hash);
     if (row == null ||
@@ -442,6 +470,7 @@ class FundController extends ChangeNotifier {
       row['broadcastAttempted'] = true;
       await _saveSingle(row);
       try {
+        _protection?.checkSession(authorization);
         await rpc.broadcastSigned(signed);
         row['state'] = 'pending';
       } catch (_) {
@@ -515,6 +544,17 @@ class FundController extends ChangeNotifier {
   Future<SweepPlan> preview(
     Set<String> snapshotKeys, {
     Map<String, String> releases = const {},
+  }) => _preview(
+    snapshotKeys
+        .map((key) => repository.snapshots[key])
+        .whereType<FundSnapshot>(),
+    releases: releases,
+  );
+
+  Future<SweepPlan> _preview(
+    Iterable<FundSnapshot> snapshots, {
+    required Map<String, String> releases,
+    AutomaticSweepRule? automatic,
   }) async {
     if (!initialized) throw const FundsException('journal_corrupt');
     if (busy) throw const FundsException('busy');
@@ -533,19 +573,13 @@ class FundController extends ChangeNotifier {
       final remaining = <String, BigInt>{},
           topUps = <String, BigInt>{},
           delegations = <String, BigInt>{};
-      final selected =
-          snapshotKeys
-              .map((k) => repository.snapshots[k])
-              .whereType<FundSnapshot>()
-              .toList()
-            ..sort((a, b) {
-              final key = a.account.compareTo(b.account);
-              return key != 0
-                  ? key
-                  : (a.token == null ? 1 : 0).compareTo(
-                      b.token == null ? 1 : 0,
-                    );
-            });
+      final selected = snapshots.toList()
+        ..sort((a, b) {
+          final key = a.account.compareTo(b.account);
+          return key != 0
+              ? key
+              : (a.token == null ? 1 : 0).compareTo(b.token == null ? 1 : 0);
+        });
       final reclaim = <String, List<SweepStep>>{};
       Future<BigInt> native(FundAccount a) async =>
           remaining[a.key] ??= (await makeService(
@@ -617,6 +651,9 @@ class FundController extends ChangeNotifier {
             throw const FundsException('release_required');
           }
           if (!a.signable) throw const FundsException('cannot_sign');
+          if (nativeCollectionsOnly && a.collectionSource == null) {
+            throw const FundsException('omni_source_required');
+          }
           if (await _pending(a.key) ||
               batches.values.any(
                 (b) =>
@@ -625,17 +662,21 @@ class FundController extends ChangeNotifier {
               )) {
             throw const FundsException('source_busy');
           }
-          final p = matchSweepPolicy(
-            a,
-            snapshot.token,
-            repository.policies.values,
-          );
+          if (automatic != null && !automation._matches(automatic, a)) {
+            throw const FundsException('omni_source_required');
+          }
+          final p =
+              automatic?.policy ??
+              matchSweepPolicy(a, snapshot.token, repository.policies.values);
           if (p == null) throw const FundsException('no_policy');
           p.validate();
           if (fundAccountKey(a.chain, p.recipient) == a.key) {
             throw const FundsException('self_transfer');
           }
-          final account = await repository.signingAccount(a);
+          final account = await repository.signingAccount(
+            a,
+            nativePoolOnly: nativeCollectionsOnly,
+          );
           bindings[a.key] = a.revision;
           policies[p.id] = p.toJson();
           final actual = snapshot.token == null
@@ -1079,6 +1120,8 @@ class FundController extends ChangeNotifier {
         id: id,
         createdAt: DateTime.now().millisecondsSinceEpoch,
         steps: steps,
+        automaticRule: automatic?.policy.id ?? '',
+        automaticRevision: automatic?.revision ?? '',
         bindings: bindings,
         policies: policies,
         skipped: skipped,
@@ -1092,13 +1135,57 @@ class FundController extends ChangeNotifier {
   }
 
   bool _approving = false;
-  Future<void> approve(SweepPlan plan) async {
-    if (!initialized) throw const FundsException('journal_corrupt');
+  final _manualApprovals = <String, WalletApproval>{};
+  WalletProtection? get _protection => repository.vault.protection;
+  bool get nativeCollectionsOnly => repository.vault.supportsOmniVaultImport;
+
+  void _approveForSession(SweepPlan plan, WalletApproval? approval) {
+    final protection = _protection;
+    if (protection == null) return;
+    protection.consume(approval, WalletApprovalPurpose.sweep, plan.id);
+    _manualApprovals[plan.id] = approval!;
+  }
+
+  void _checkSweepSession(SweepPlan plan) {
+    final automatic = automation.ruleFor(plan.automaticRule);
+    if (plan.automaticRule.isEmpty) {
+      _protection?.checkSession(_manualApprovals[plan.id]);
+    } else {
+      if (automatic == null || automatic.revision != plan.automaticRevision) {
+        throw const FundsException('policy_changed');
+      }
+      automation._check(automatic, automation._generation);
+      automation._validateBudget(automatic, plan);
+    }
+  }
+
+  Future<void> _approveAutomatic(
+    SweepPlan plan,
+    AutomaticSweepRule rule,
+    int generation,
+  ) async {
+    await repository.vault._checkWorker();
+    automation._check(rule, generation);
     if (_approving || busy) throw const FundsException('busy');
     _approving = true;
     try {
       await _approve(plan);
+    } finally {
+      _approving = false;
+    }
+  }
+
+  Future<void> approve(SweepPlan plan, {WalletApproval? authorization}) async {
+    if (!initialized || plan.automaticRule.isNotEmpty) {
+      throw const FundsException('batch_state');
+    }
+    if (_approving || busy) throw const FundsException('busy');
+    _approving = true;
+    try {
+      _approveForSession(plan, authorization);
+      await _approve(plan);
     } catch (_) {
+      _manualApprovals.remove(plan.id);
       if (!batches.containsKey(plan.id)) plan.state = 'preview';
       rethrow;
     } finally {
@@ -1151,6 +1238,7 @@ class FundController extends ChangeNotifier {
           }),
         },
     ];
+    _checkSweepSession(plan);
     await store.write(rows, lockBatch: plan.id, sources: locks.toList());
     batches[plan.id] = plan;
     _changed();
@@ -1187,12 +1275,16 @@ class FundController extends ChangeNotifier {
     }
   }
 
-  Future<void> execute(SweepPlan plan) async {
+  Future<void> execute(SweepPlan plan, {WalletApproval? authorization}) async {
     if (!initialized) throw const FundsException('journal_corrupt');
+    await _requireForegroundOwnership(plan);
+    await repository.vault._checkWorker();
     if (busy || _closed || _approving) throw const FundsException('busy');
     if (!['approved', 'paused', 'running', 'waiting'].contains(plan.state)) {
       throw const FundsException('batch_state');
     }
+    if (authorization != null) _approveForSession(plan, authorization);
+    _checkSweepSession(plan);
     busy = true;
     error = '';
     _cancel = false;
@@ -1219,8 +1311,12 @@ class FundController extends ChangeNotifier {
         try {
           // Signed transactions must still be reconciled even if current policy changed.
           if (s.signed == null) {
+            _checkSweepSession(plan);
             await _validate(plan, step: s);
           }
+          await repository.vault.background._activity(
+            OmniBackgroundPhase.collecting,
+          );
           final complete = await _executeStep(plan, s);
           if (!complete) {
             plan.state = _cancel || s.state == 'paused' ? 'paused' : 'waiting';
@@ -1286,6 +1382,8 @@ class FundController extends ChangeNotifier {
               'payload': jsonEncode(_transaction(s, 'signed')),
             },
           ]);
+          await repository.vault._checkWorker();
+          _checkSweepSession(plan);
           try {
             await rpc.broadcastSigned(s.signed!);
           } catch (_) {}
@@ -1311,7 +1409,10 @@ class FundController extends ChangeNotifier {
     if (await _pending(s.source) || _submissionLocks.contains(s.source)) {
       throw const FundsException('source_busy');
     }
-    final account = await repository.signingAccount(a);
+    final account = await repository.signingAccount(
+      a,
+      nativePoolOnly: nativeCollectionsOnly && s.kind == 'transfer',
+    );
     if (s.kind == 'rentalPayment') {
       final order = plan.steps.firstWhere((x) => x.id == s.orderRef);
       if (order.state != 'confirmed' || order.orderId.isEmpty) {
@@ -1409,6 +1510,8 @@ class FundController extends ChangeNotifier {
     try {
       if (_closed || _cancel) throw const FundsException('batch_state');
       await _validate(plan, step: s);
+      await repository.vault._checkWorker();
+      _checkSweepSession(plan);
       s.startedAt = DateTime.now().millisecondsSinceEpoch;
       s.signed = await transfer.sign();
       s.state = 'signed';
@@ -1428,6 +1531,8 @@ class FundController extends ChangeNotifier {
       await _validate(plan, step: s);
       s.broadcastAttempted = true;
       await _saveStep(s);
+      await repository.vault._checkWorker();
+      _checkSweepSession(plan);
       try {
         await rpc.broadcastSigned(s.signed!);
         s.state = 'pending';
@@ -1495,24 +1600,20 @@ class FundController extends ChangeNotifier {
           throw const FundsException('quote_expired');
         }
         if (_closed || _cancel) return false;
-        s.startedAt = DateTime.now().millisecondsSinceEpoch;
+        await _validate(plan, step: s);
+        await repository.vault._checkWorker();
+        _checkSweepSession(plan);
+        if (_closed || _cancel) return false;
+        final time = DateTime.now().millisecondsSinceEpoch;
+        final claimed = await store.claimRental(s, time);
         s.requestStarted = true;
+        s.startedAt = time;
         s.state = 'uncertain';
-        await _saveStep(s);
-        if (_closed || _cancel) {
-          s.requestStarted = false;
-          s.state = 'paused';
-          await _saveStep(s);
-          return false;
-        }
-        try {
-          await _validate(plan, step: s);
-        } catch (_) {
-          s.requestStarted = false;
-          s.state = 'paused';
-          await _saveStep(s);
-          rethrow;
-        }
+        // Once claimed, a crash or cancellation always reconciles the original
+        // request ID. An uncertain claim must never issue a second purchase.
+        if (!claimed || _closed || _cancel) return false;
+        await repository.vault._checkWorker();
+        _checkSweepSession(plan);
         final r = await provider.create(q, s.id);
         s.orderId = _fs(r['orderId']);
         if (s.orderId.isEmpty) {
@@ -1597,12 +1698,63 @@ class FundController extends ChangeNotifier {
     }
   }
 
+  Future<void> _readBackgroundActivity(Set<String>? managed) async {
+    final steps = <String, SweepStep>{};
+    await for (final row in store.records('step')) {
+      final step = SweepStep.fromJson(row);
+      steps[step.id] = step;
+    }
+    await for (final row in store.records('batch')) {
+      final rule = _fs(row['automaticRule']);
+      if (rule.isEmpty ||
+          (managed != null &&
+              !managed.contains(OmniBackground.sweepId(rule)))) {
+        continue;
+      }
+      final ids = (row['steps'] as List).cast<String>();
+      if (!ids.every(steps.containsKey)) {
+        continue; // A new batch may have committed between reads.
+      }
+      final plan = SweepPlan.fromJson(
+        row,
+        ids.map((id) => steps[id]!).toList(),
+      );
+      batches[plan.id] = plan;
+    }
+  }
+
+  Future<void> _requireForegroundOwnership(SweepPlan plan) async {
+    if (!repository.vault._workerMode &&
+        plan.automaticRule.isNotEmpty &&
+        (await repository.vault.background._managed()).contains(
+          OmniBackground.sweepId(plan.automaticRule),
+        )) {
+      throw const FundsException('background_owned');
+    }
+  }
+
   Future<void> reconcile() async {
     if (_polling || busy || _closed || _approving) return;
     _polling = true;
+    final vault = repository.vault;
+    var managed = <String>{};
+    bool owns(SweepPlan plan) => vault._workerMode
+        ? plan.automaticRule == vault._workerGrant?.rule
+        : !managed.contains(OmniBackground.sweepId(plan.automaticRule));
     try {
+      managed = await vault.background._managed();
+      if (managed.isNotEmpty) await _readBackgroundActivity(managed);
+      final steps = {
+        for (final plan in batches.values.where(owns))
+          ...plan.steps.map((step) => step.id),
+      };
       await for (final r in store.records('transaction')) {
-        if (r['step'] == null) singleTransactions[r['hash'] as String] = r;
+        if (r['step'] == null) {
+          if (vault._workerMode) continue;
+          singleTransactions[r['hash'] as String] = r;
+        } else if (!steps.contains(r['step'])) {
+          continue;
+        }
         if (['confirmed', 'failed'].contains(r['state'])) continue;
         try {
           final tx = SignedChainTransaction.fromJson(_fm(r['signed']));
@@ -1632,7 +1784,7 @@ class FundController extends ChangeNotifier {
           } else {
             await store.put('transaction', tx.hash, r);
           }
-          for (final plan in batches.values) {
+          for (final plan in batches.values.where(owns)) {
             for (final s in plan.steps.where(
               (s) => s.signed?.hash == tx.hash,
             )) {
@@ -1646,7 +1798,25 @@ class FundController extends ChangeNotifier {
           /* Unknown is not failure; retain the original hash. */
         }
       }
-      for (final plan in batches.values) {
+      if (vault._workerMode) {
+        for (final plan in batches.values.where(owns)) {
+          for (final step in plan.steps.where(
+            (step) =>
+                step.kind == 'rentOrder' &&
+                step.requestStarted &&
+                !step.terminal,
+          )) {
+            try {
+              // This branch can only query an already claimed request. It can
+              // reconcile across a daily budget boundary and while paused.
+              await _rentalStep(plan, step);
+            } catch (_) {
+              // Retain the original request ID for the next read-only attempt.
+            }
+          }
+        }
+      }
+      for (final plan in batches.values.where(owns)) {
         if (!['completed', 'cancelled', 'failed'].contains(plan.state) &&
             plan.steps.every((s) => s.terminal)) {
           plan.state = plan.steps.any((s) => s.state == 'failed')
@@ -1660,11 +1830,23 @@ class FundController extends ChangeNotifier {
       _polling = false;
       _changed();
     }
+    if (vault._workerMode) return;
     final waiting = batches.values
-        .where((p) => p.state == 'waiting')
+        .where((p) => owns(p) && p.state == 'waiting')
         .firstOrNull;
     if (waiting != null && !busy && !_closed && !_approving) {
-      await execute(waiting);
+      try {
+        await execute(waiting);
+      } on WalletProtectedException {
+        waiting.state = 'paused';
+        await _savePlan(waiting);
+        _changed();
+      } on FundsException catch (error) {
+        waiting.state = 'paused';
+        this.error = error.code;
+        await _savePlan(waiting);
+        _changed();
+      }
     }
   }
 
@@ -1675,6 +1857,7 @@ class FundController extends ChangeNotifier {
     String orderId = '',
     bool failed = false,
   }) async {
+    await _requireForegroundOwnership(plan);
     if (!initialized ||
         busy ||
         !plan.steps.contains(step) ||
@@ -1722,13 +1905,16 @@ class FundController extends ChangeNotifier {
 
   void pause() {
     _cancel = true;
-    for (final p in batches.values.where((p) => p.state == 'waiting')) {
+    for (final p in batches.values.where(
+      (p) => p.state == 'waiting' && p.automaticRule.isEmpty,
+    )) {
       p.state = 'paused';
-      unawaited(_savePlan(p));
+      unawaited(_savePlan(p).catchError((Object _) {}));
     }
   }
 
   Future<void> cancel(SweepPlan plan) async {
+    await _requireForegroundOwnership(plan);
     if (busy) throw const FundsException('busy');
     for (final s in plan.steps) {
       if (s.signed != null && !s.broadcastAttempted) {
@@ -1769,6 +1955,7 @@ class FundController extends ChangeNotifier {
   }
 
   Future<void> _release(SweepPlan p) async {
+    _manualApprovals.remove(p.id);
     final rows = <Map<String, Object?>>[];
     await for (final row in store.records('budget')) {
       if (row['batch'] != p.id) continue;
@@ -1814,6 +2001,7 @@ class FundController extends ChangeNotifier {
     _closed = true;
     _cancel = true;
     _poll?.cancel();
+    automation.dispose();
     monitor.removeListener(_changed);
     monitor.dispose();
     super.dispose();

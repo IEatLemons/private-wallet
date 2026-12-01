@@ -359,7 +359,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "echo \"$PRODUCT_NAME.app\" > \"$PROJECT_DIR\"/Flutter/ephemeral/.app_filename && \"$FLUTTER_ROOT\"/packages/flutter_tools/bin/macos_assemble.sh embed\n";
+			shellScript = "set -e\necho \"$PRODUCT_NAME.app\" > \"$PROJECT_DIR\"/Flutter/ephemeral/.app_filename && \"$FLUTTER_ROOT\"/packages/flutter_tools/bin/macos_assemble.sh embed\n/bin/sh \"$PROJECT_DIR/Runner/package_omni_worker.sh\"\n";
 		};
 		33CC111E2044C6BF0003C045 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -712,6 +712,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = ("$(inherited)", "SQLITE_HAS_CODEC=1");
 				OTHER_SWIFT_FLAGS = ("$(inherited)", "-Xcc", "-DSQLITE_HAS_CODEC=1");
 				CODE_SIGN_ENTITLEMENTS = Runner/DebugProfile.entitlements;
+				ENABLE_DEBUG_DYLIB = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = Runner/Info.plist;

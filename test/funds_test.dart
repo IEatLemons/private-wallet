@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,9 +18,15 @@ Matcher _code(String code) =>
     isA<FundsException>().having((e) => e.code, 'code', code);
 
 class _Fixture {
+  _Fixture({this.openVault, this.openRepository});
+
+  final WalletVault Function(MapSecretStore)? openVault;
+  final FundRepository Function(WalletVault)? openRepository;
   final store = MapSecretStore({});
-  late final vault = WalletVault(store: store);
-  late final repository = FundRepository(vault, OmniAddressPools(vault));
+  late final vault = openVault?.call(store) ?? WalletVault(store: store);
+  late final repository =
+      openRepository?.call(vault) ??
+      FundRepository(vault, OmniAddressPools(vault));
   final balances = <String, BigInt>{
     _owner.checksumAddress.toLowerCase(): BigInt.from(1000000),
     _donor.checksumAddress.toLowerCase(): BigInt.from(10000000),
@@ -230,8 +238,229 @@ class _Fixture {
   }
 }
 
+class _AutomaticRepository extends FundRepository {
+  _AutomaticRepository(WalletVault vault)
+    : super(vault, OmniAddressPools(vault));
+
+  bool stale = false;
+
+  @override
+  Future<void> refreshSources() async {
+    final source = fundAccountKey(56, _owner.checksumAddress);
+    final donor = fundAccountKey(56, _donor.checksumAddress);
+    accounts[source] = FundAccount(
+      source,
+      [
+        FundSource(
+          id: 'pool:synthetic',
+          kind: 'pool',
+          label: 'Omni collection address',
+          chain: 56,
+          address: _owner.checksumAddress,
+          project: 'project-a',
+          platform: 'CARDPIE',
+          purpose: FundPurpose.userDeposit,
+          state: 'allocated',
+          owner: 'synthetic-user',
+          reference: const {'seed': 'synthetic-seed'},
+        ),
+      ],
+      FundBinding(
+        project: 'project-a',
+        platform: 'CARDPIE',
+        purpose: FundPurpose.userDeposit,
+      ),
+    );
+    accounts[donor] = FundAccount(
+      donor,
+      [
+        FundSource(
+          id: 'wallet:gas',
+          kind: 'wallet',
+          label: 'GAS',
+          chain: 56,
+          address: _donor.checksumAddress,
+          reference: const {'entry': 'gas'},
+        ),
+      ],
+      FundBinding(
+        project: 'project-a',
+        platform: 'CARDPIE',
+        purpose: FundPurpose.fee,
+      ),
+    );
+  }
+
+  @override
+  Future<void> refreshCollectionScope(String project, String platform) async {
+    if (stale) throw const FundsException('binding_changed');
+  }
+
+  @override
+  Future<void> validateCurrent(FundAccount a) async {}
+
+  @override
+  Future<WalletAccount> signingAccount(
+    FundAccount a, {
+    bool nativePoolOnly = false,
+  }) async {
+    if (nativePoolOnly && a.collectionSource == null) {
+      throw const FundsException('omni_source_required');
+    }
+    return a.address == _owner.checksumAddress ? _owner : _donor;
+  }
+}
+
+Uint8List _decodeSecret(String text) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  var bits = 0, value = 0;
+  final bytes = <int>[];
+  for (final character in text.split('')) {
+    value = (value << 5) | alphabet.indexOf(character);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.add(value >> bits);
+      value &= (1 << bits) - 1;
+    }
+  }
+  return Uint8List.fromList(bytes);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'approved automatic collection reserves the daily cap and stops on stale ownership',
+    () async {
+      final f = _Fixture(
+        openVault: (store) => WalletVault(
+          store: store,
+          useMacWalletDatabase: true,
+          requirePassword: true,
+        ),
+        openRepository: _AutomaticRepository.new,
+      );
+      final channel = const MethodChannel('asterkeel/wallet_database');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final journal = <String, Map<String, String>>{};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final args = Map<String, Object?>.from(call.arguments as Map? ?? {});
+        switch (call.method) {
+          case 'needsMigration':
+            return false;
+          case 'security.enroll':
+            await f.store.write(
+              'stone_wallet.security.v1.envelope',
+              args['envelope'] as String,
+            );
+            return null;
+          case 'security.cleanLegacy':
+            return true;
+          case 'funds.list':
+            final records = journal[args['kind']] ?? {};
+            return [
+              for (final id in records.keys.toList()..sort())
+                if (id.compareTo(args['after'] as String) > 0)
+                  {'id': id, 'payload': records[id]},
+            ];
+          case 'funds.get':
+            return journal[args['kind']]?[args['id']];
+          case 'funds.write':
+            for (final row in args['records'] as List) {
+              (journal[row['kind'] as String] ??= {})[row['id'] as String] =
+                  row['payload'] as String;
+            }
+            return null;
+          default:
+            throw StateError('Unexpected native method ${call.method}');
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(f.close);
+      const password = 'synthetic-auto-rule-password';
+      await f.vault.setUpProtection(password);
+      await f.controller.initialize();
+      final protection = f.vault.protection!;
+      final enrollment = protection.newEnrollment();
+      final seed = _decodeSecret(enrollment.secret);
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final remainder = timestamp % 30000;
+      if (remainder > 22000) {
+        await Future<void>.delayed(Duration(milliseconds: 30050 - remainder));
+      }
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 30000;
+      await protection.bindFactor(
+        enrollment,
+        password,
+        walletTotpCode(seed, now - 1),
+      );
+      final auto = f.controller.automation;
+      final settings = SweepFeeSettings(56, f.donor, BigInt.from(200000));
+      await auto.setFees(
+        settings,
+        approval: await protection.authorize(
+          password,
+          WalletApprovalPurpose.configure,
+          settings.revision,
+          code: walletTotpCode(seed, now),
+        ),
+      );
+      final amount = BigInt.from(100000);
+      final policy = SweepPolicy(
+        id: 'auto',
+        name: 'Omni deposits',
+        enabled: true,
+        chain: 56,
+        token: _token,
+        project: 'project-a',
+        platform: 'CARDPIE',
+        purpose: FundPurpose.userDeposit,
+        recipient: _destination,
+        minimum: BigInt.one,
+        maximum: amount,
+        feeAccount: f.donor,
+        feeCap: BigInt.from(100000),
+        dailyCap: BigInt.from(100000),
+      );
+      await f.repository.savePolicy(policy);
+      final rule = auto.prepareRule(policy, amount);
+      final trial = await auto.preview(rule);
+      expect(trial.steps.single.amount, amount);
+      expect(f.broadcasts, 0);
+
+      final executed = Completer<void>();
+      void readCompletion() {
+        if (auto.statusFor(policy.id) == 'completed' && !executed.isCompleted) {
+          executed.complete();
+        }
+      }
+
+      auto.addListener(readCompletion);
+      addTearDown(() => auto.removeListener(readCompletion));
+      await auto.enable(
+        rule,
+        approval: await protection.authorize(
+          password,
+          WalletApprovalPurpose.configure,
+          rule.revision,
+          code: walletTotpCode(seed, now + 1),
+        ),
+      );
+      await executed.future.timeout(const Duration(seconds: 15));
+      expect(f.broadcasts, 1);
+
+      await auto.run();
+      expect(auto.statusFor(policy.id), 'daily_cap');
+      expect(f.broadcasts, 1);
+      (f.repository as _AutomaticRepository).stale = true;
+      await auto.run();
+      expect(auto.statusFor(policy.id), 'binding_changed');
+      expect(f.broadcasts, 1);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
   test(
     'project platform purpose chain and exact contract all participate in matching',
     () async {

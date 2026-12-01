@@ -9,7 +9,8 @@ import 'package:stone_wallet/wallet_core.dart';
 import 'package:web3dart/crypto.dart' as crypto;
 import 'package:web3dart/web3dart.dart' show EthereumAddress;
 
-import 'network_management_test.dart' show RpcFixture, start, tap;
+import 'network_management_test.dart'
+    show openOmniAccounts, RpcFixture, start, tap;
 import 'widget_test.dart' show MapSecretStore;
 
 const _database = MethodChannel('asterkeel/wallet_database');
@@ -133,12 +134,32 @@ void main() {
         useMacWalletDatabase: true,
       );
       await start(tester, vault, RpcFixture(), size: Size(width, 800));
-      final navigationKey = width >= 760
-          ? 'wallet-nav-addressPool'
-          : 'open-address-pool';
       expect(deviceCalls, 0);
-      await tester.tap(find.byKey(ValueKey(navigationKey)));
-      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('wallet-nav-addressPool')),
+        findsNothing,
+      );
+      await openOmniAccounts(tester);
+      expect(
+        find.byKey(const ValueKey('wallet-management-page')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.byKey(const ValueKey('manage-category-omni')),
+            )
+            .selected,
+        isTrue,
+      );
+      if (width < 760) {
+        expect(
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
+          1,
+        );
+      }
       expect(
         find.byKey(const PageStorageKey('omni-pool-page')),
         findsOneWidget,
@@ -153,12 +174,11 @@ void main() {
       if (width >= 760) {
         await tester.tap(find.byKey(const ValueKey('wallet-nav-assets')));
       } else {
-        await tester.tap(find.byType(BackButton));
+        await tester.tap(find.byKey(const ValueKey('manage-back-to-assets')));
       }
       await tester.pumpAndSettle();
       expect(find.byKey(const PageStorageKey('omni-pool-page')), findsNothing);
-      await tester.tap(find.byKey(ValueKey(navigationKey)));
-      await tester.pumpAndSettle();
+      await openOmniAccounts(tester);
       expect(deviceCalls, 1);
     });
   }

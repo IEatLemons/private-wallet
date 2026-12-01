@@ -179,7 +179,10 @@ void main() {
               find.byType(WalletRail),
               size.width >= 760 ? findsOneWidget : findsNothing,
             );
-            expect(find.byType(NavigationBar), findsNothing);
+            expect(
+              find.byType(NavigationBar),
+              size.width < 760 ? findsOneWidget : findsNothing,
+            );
             expect(find.byType(AssetsPage), findsOneWidget);
             expect(
               find.byKey(const ValueKey('portfolio-summary')),

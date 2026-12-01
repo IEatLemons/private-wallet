@@ -125,6 +125,7 @@ class OmniPoolProject {
     required this.name,
     this.archived = false,
     this.platforms = const [],
+    this.removedPlatforms = const {},
     this.businessPlatforms = const [],
     this.supportsDeviceManagement,
     this.status = OmniPoolProjectStatus.unchecked,
@@ -142,6 +143,9 @@ class OmniPoolProject {
         archived: data['archived'] as bool,
         platforms: List.unmodifiable(
           _poolRows(data['platforms']).map(OmniPoolPlatform.fromJson),
+        ),
+        removedPlatforms: Set.unmodifiable(
+          (data['removed_platforms'] as List? ?? const []).cast<String>(),
         ),
         businessPlatforms: List.unmodifiable(
           _poolRows(
@@ -162,6 +166,7 @@ class OmniPoolProject {
   final String name;
   final bool archived;
   final List<OmniPoolPlatform> platforms;
+  final Set<String> removedPlatforms;
   final List<OmniDeviceGrant> businessPlatforms;
   final bool? supportsDeviceManagement;
   final OmniPoolProjectStatus status;
@@ -170,25 +175,43 @@ class OmniPoolProject {
 
   String get id => connection.service;
 
-  OmniPoolProject withSettings({String? name, bool? archived}) =>
-      OmniPoolProject(
-        connection: connection,
-        name: name ?? this.name,
-        archived: archived ?? this.archived,
-        platforms: platforms,
-        businessPlatforms: businessPlatforms,
-        supportsDeviceManagement: supportsDeviceManagement,
-        status: status,
-        checkedAt: checkedAt,
-        verifiedAt: verifiedAt,
-        failure: failure,
-      );
+  OmniPoolProject withSettings({
+    String? name,
+    bool? archived,
+    Set<String>? removedPlatforms,
+  }) => OmniPoolProject(
+    connection: connection,
+    name: name ?? this.name,
+    archived: archived ?? this.archived,
+    platforms: List.unmodifiable(
+      platforms.where(
+        (platform) => !(removedPlatforms ?? this.removedPlatforms).contains(
+          platform.code,
+        ),
+      ),
+    ),
+    removedPlatforms: removedPlatforms ?? this.removedPlatforms,
+    businessPlatforms: List.unmodifiable(
+      businessPlatforms.where(
+        (platform) => !(removedPlatforms ?? this.removedPlatforms).contains(
+          platform.code,
+        ),
+      ),
+    ),
+    supportsDeviceManagement: supportsDeviceManagement,
+    status: status,
+    checkedAt: checkedAt,
+    verifiedAt: verifiedAt,
+    failure: failure,
+  );
 
   Map<String, Object?> toJson() => {
     'connection': connection.toJson(),
     'name': name,
     'archived': archived,
     'platforms': platforms.map((p) => p.toJson()).toList(),
+    if (removedPlatforms.isNotEmpty)
+      'removed_platforms': removedPlatforms.toList()..sort(),
     'business_platforms': businessPlatforms.map((p) => p.toJson()).toList(),
     'device_management': ?supportsDeviceManagement,
     'status': status.name,
@@ -196,6 +219,26 @@ class OmniPoolProject {
     'verified_at': verifiedAt?.toIso8601String(),
     'failure': failure,
   };
+}
+
+class OmniRemovalPlan {
+  OmniRemovalPlan._(this.service, this.platform, Map<String, Object?> result)
+    : revision = result['revision'] as String,
+      _platforms = _poolRows(result['platforms']);
+
+  final String service;
+  final String? platform;
+  final String revision;
+  final List<Map<String, Object?>> _platforms;
+
+  int get platformCount => _platforms.length;
+  int get seedCount =>
+      _platforms.fold(0, (sum, row) => sum + (row['seeds'] as int));
+  int get addressCount =>
+      _platforms.fold(0, (sum, row) => sum + (row['addresses'] as int));
+
+  String approvalIntent({required bool keepAssets}) =>
+      jsonEncode([service, platform, revision, keepAssets]);
 }
 
 class OmniPoolDevice {
@@ -401,6 +444,16 @@ class OmniPoolClient {
     query: query,
     payload: payload,
   );
+
+  Future<void> monitorPresence(String platform) async {
+    final response = await request(
+      'POST',
+      'health',
+      query: {'platform': platform},
+      payload: const {'state': 'monitoring', 'error_code': ''},
+    );
+    _validateHealthHeartbeat(response, 'monitoring', monitoringOnly: true);
+  }
 
   Future<Map<String, Object?>> _send(
     String method,
@@ -722,6 +775,9 @@ class OmniAddressPools extends ChangeNotifier {
   }) : _clientFactory = clientFactory,
        _backupClientFactory = backupClientFactory;
   final WalletVault _vault;
+  WalletProtection? get walletProtection => _vault.protection;
+  WalletVault get backgroundVault => _vault;
+  OmniBackground get nativeBackground => _vault.background;
   final http.Client Function()? _clientFactory;
   final http.Client Function()? _backupClientFactory;
   late final s3Backups = OmniPoolS3Backups._(this, _backupClientFactory);
@@ -936,6 +992,7 @@ class OmniAddressPools extends ChangeNotifier {
           name: current.name,
           archived: current.archived,
           platforms: current.platforms,
+          removedPlatforms: current.removedPlatforms,
           businessPlatforms: current.businessPlatforms,
           supportsDeviceManagement: current.supportsDeviceManagement,
           status: checked.status,
@@ -947,6 +1004,7 @@ class OmniAddressPools extends ChangeNotifier {
       return checked.withSettings(
         name: current.name,
         archived: current.archived,
+        removedPlatforms: current.removedPlatforms,
       );
     });
   }
@@ -1075,12 +1133,17 @@ class OmniAddressPools extends ChangeNotifier {
     String platform,
     String seedId, {
     required String authenticationReason,
+    WalletApproval? authorization,
   }) async {
+    final protection = _vault.protection;
+    final intent = jsonEncode([c.service, platform, seedId]);
+    protection?.consume(authorization, WalletApprovalPurpose.export, intent);
     final mnemonic = await _db<String>('exportMnemonic', {
       ..._scope(c, platform),
       'seed_id': seedId,
       'authentication_reason': authenticationReason,
     });
+    protection?.checkSession(authorization);
     if (mnemonic == null || !bip39.validateMnemonic(mnemonic)) {
       throw const AddressPoolException('seed_export');
     }
@@ -1422,6 +1485,7 @@ class OmniAddressPools extends ChangeNotifier {
 
   Future<void> sync(OmniPoolConnection c, String platform) =>
       _withSyncLog(c, platform, 'inventory', (log) async {
+        await _vault.background._activity(OmniBackgroundPhase.syncingAddresses);
         final previous = await snapshot(c, platform);
         final fresh = await _remote(c, (client) async {
           final query = {'platform': platform};
@@ -1524,6 +1588,128 @@ class OmniAddressPools extends ChangeNotifier {
         });
       });
 
+  Future<OmniRemovalPlan> prepareRemoval(
+    OmniPoolProject project, {
+    String? platform,
+  }) async {
+    final data = await _db<Map<Object?, Object?>>('removalPlan', {
+      'service': project.id,
+      'platform': ?platform,
+    });
+    return OmniRemovalPlan._(project.id, platform, _poolObject(data));
+  }
+
+  Future<Directory?> remove(
+    OmniRemovalPlan plan, {
+    required bool keepAssets,
+    required WalletApproval? approval,
+    Directory? backupDirectory,
+    String? passphrase,
+  }) async {
+    final protection = _vault.protection;
+    protection?.consume(
+      approval,
+      WalletApprovalPurpose.configure,
+      plan.approvalIntent(keepAssets: keepAssets),
+    );
+    final resumeMaintenance = maintenance._timer != null;
+    final maintenanceWasActive = maintenance._active;
+    maintenance.stop();
+    try {
+      await maintenance._running?.catchError((Object _) {});
+      return await _vault._serialize(() async {
+        final scope = {'service': plan.service, 'platform': ?plan.platform};
+        final current = _poolObject(
+          await _db<Map<Object?, Object?>>('removalPlan', scope),
+        );
+        if (current['revision'] != plan.revision) {
+          throw const AddressPoolException('removal_changed');
+        }
+        Directory? saved;
+        final seeded = _poolRows(
+          current['platforms'],
+        ).where((row) => (row['seeds'] as int) > 0);
+        if (keepAssets && seeded.isNotEmpty) {
+          if (backupDirectory == null || passphrase == null) {
+            throw const AddressPoolException('backup');
+          }
+          final access = _poolObject(
+            await _db<Map<Object?, Object?>>('beginBackupAccess', {
+              'directory': backupDirectory.path,
+            }),
+          );
+          try {
+            saved = await Directory(
+              access['path'] as String,
+            ).createTemp('asterkeel-omni-backup-');
+            for (final row in seeded) {
+              protection?.checkSession(approval);
+              final platform = row['code'] as String;
+              final fileName = platform.replaceAll(
+                RegExp(r'[^A-Za-z0-9_-]'),
+                '_',
+              );
+              final file = File(
+                '${saved.path}/${fileName.substring(0, min(48, fileName.length))}'
+                '-${_poolID().substring(0, 12)}.akpool',
+              );
+              final data = _poolObject(
+                await _db<Map<Object?, Object?>>('backup', {
+                  'service': plan.service,
+                  'platform': platform,
+                }),
+              );
+              await _writeVerifiedPoolBackup(
+                plan.service,
+                platform,
+                file,
+                passphrase,
+                data,
+              );
+            }
+          } on FileSystemException {
+            throw const AddressPoolException('backup');
+          } finally {
+            await _db<void>('endBackupAccess', {'token': access['token']});
+          }
+        }
+        protection?.checkSession(approval);
+        await _db<void>('removeScope', {...scope, 'revision': plan.revision});
+        return saved;
+      });
+    } finally {
+      if (protection?.unlocked ?? true) {
+        if (resumeMaintenance) {
+          maintenance.start();
+        } else {
+          maintenance._active = maintenanceWasActive;
+        }
+      }
+    }
+  }
+
+  Future<OmniPoolProject> recoverRemovedPlatform(
+    OmniPoolProject project,
+    String platform, {
+    File? file,
+    String? passphrase,
+  }) async {
+    if (!project.removedPlatforms.contains(platform)) {
+      throw const AddressPoolException('removal_changed');
+    }
+    if (file != null) {
+      if (passphrase == null) throw const AddressPoolException('passphrase');
+      await restore(project.connection, platform, file, passphrase);
+    }
+    final updated = await _updateProject(
+      project.id,
+      (current) => current.withSettings(
+        removedPlatforms: {...current.removedPlatforms}..remove(platform),
+      ),
+    );
+    return refreshProject(updated);
+  }
+
   Future<void> backup(
     OmniPoolConnection c,
     String platform,
@@ -1532,22 +1718,13 @@ class OmniAddressPools extends ChangeNotifier {
   ) => _vault._serialize(() async {
     final scope = _scope(c, platform);
     final data = _poolObject(await _db<Map<Object?, Object?>>('backup', scope));
-    if (_poolRows(data['seeds']).isEmpty) {
-      throw const AddressPoolException('input');
-    }
-    final content = {'service': c.service, 'platform': platform, ...data};
-    final encrypted = await _encryptPoolInBackground(content, passphrase);
-    await file.create(exclusive: true);
-    await file.writeAsBytes(encrypted, flush: true);
-    final reopened = await _readPoolBackup(
-      file,
-      passphrase,
+    final reopened = await _writeVerifiedPoolBackup(
       c.service,
       platform,
+      file,
+      passphrase,
+      data,
     );
-    if (jsonEncode(reopened) != jsonEncode(content)) {
-      throw const AddressPoolException('backup');
-    }
     await _db<void>('markBackedUp', {
       ...scope,
       'ids': [
@@ -1572,6 +1749,36 @@ class OmniAddressPools extends ChangeNotifier {
     });
     await maintenance._afterRestore(c, platform);
   });
+}
+
+Future<Map<String, Object?>> _writeVerifiedPoolBackup(
+  String service,
+  String platform,
+  File file,
+  String passphrase,
+  Map<String, Object?> data,
+) async {
+  if (_poolRows(data['seeds']).isEmpty) {
+    throw const AddressPoolException('input');
+  }
+  final content = {'service': service, 'platform': platform, ...data};
+  final encrypted = await _encryptPoolInBackground(content, passphrase);
+  await file.create(exclusive: true);
+  try {
+    await file.writeAsBytes(encrypted, flush: true);
+    final reopened = await _readPoolBackup(file, passphrase, service, platform);
+    if (jsonEncode(reopened) != jsonEncode(content)) {
+      throw const AddressPoolException('backup');
+    }
+    return reopened;
+  } catch (_) {
+    try {
+      await file.delete();
+    } on FileSystemException {
+      // A failed export must never make the removal proceed.
+    }
+    rethrow;
+  }
 }
 
 Future<List<String>> _derivePoolInBackground(

@@ -9,6 +9,480 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get securityVerify => 'Verify';
+
+  @override
+  String get walletAddressChecked => 'Balance checked';
+
+  @override
+  String get walletRevealPrivateKey => 'View private key';
+
+  @override
+  String get walletSecretHidden => 'Secret hidden';
+
+  @override
+  String get walletShowSecret => 'Show';
+
+  @override
+  String get walletHideSecret => 'Hide';
+
+  @override
+  String get walletCopyPrivateKey => 'Copy private key';
+
+  @override
+  String get walletPrivateKeyCopied => 'Private key copied';
+
+  @override
+  String get walletSecretCopyFailed => 'Could not copy. Try again.';
+
+  @override
+  String get activityStatus => 'Status';
+
+  @override
+  String get securityLegacyCopies =>
+      'Some historical keychain items still exist. Unlocking the wallet will retry cleanup.';
+
+  @override
+  String get securityPassword => 'Wallet password';
+
+  @override
+  String get securityCreatePassword => 'Set wallet password';
+
+  @override
+  String get securityConfirmPassword => 'Repeat password';
+
+  @override
+  String get securityLocked => 'Wallet locked';
+
+  @override
+  String get securityUnlock => 'Unlock';
+
+  @override
+  String get securityUnlockHint =>
+      'Enter your wallet password to access your accounts.';
+
+  @override
+  String get securitySetupHint =>
+      'Use 12–256 characters. Keep your recovery phrases, keys and Omni backup credentials offline so you can restore access if you forget this password.';
+
+  @override
+  String get securityWrongPassword => 'Incorrect wallet password.';
+
+  @override
+  String get securityPasswordLength =>
+      'Use 12–256 characters for your wallet password.';
+
+  @override
+  String get securityPasswordMismatch => 'The passwords do not match.';
+
+  @override
+  String get securityInvalidCode => 'The verification code is invalid.';
+
+  @override
+  String get securityUsedCode => 'Wait for a fresh code in your authenticator.';
+
+  @override
+  String get securityRetry => 'Too many attempts. Wait a moment and try again.';
+
+  @override
+  String get securityStorageError =>
+      'Wallet protection could not be saved or read. Check secure storage and try again.';
+
+  @override
+  String get securityCode => 'Authenticator code';
+
+  @override
+  String get securityNewCode => 'Code from the new authenticator';
+
+  @override
+  String get securityScanFactor =>
+      'Scan with Google Authenticator or enter the setup key, then verify with its six-digit code.';
+
+  @override
+  String get securityBindFactor => 'Set up an authenticator';
+
+  @override
+  String get securityReplaceFactor => 'Replace authenticator';
+
+  @override
+  String get securityRecoveryCodes => 'Recovery codes';
+
+  @override
+  String get securitySaveCodes =>
+      'Keep these recovery codes offline. You can use a code with your wallet password to replace a lost authenticator.';
+
+  @override
+  String get securityCodesSaved => 'Codes saved';
+
+  @override
+  String get securityConfirmSensitive => 'Verify sensitive operation';
+
+  @override
+  String get securityConfirmTransfer => 'Authorize transfer';
+
+  @override
+  String get securityChangePassword => 'Change wallet password';
+
+  @override
+  String get securityAutoLock => 'Auto-lock';
+
+  @override
+  String get securityAutoLockHint =>
+      'After the selected period of inactivity, enter your wallet password to unlock.';
+
+  @override
+  String securityAutoLockMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get securityAutoLockOff => 'Off';
+
+  @override
+  String get securityNewPassword => 'New wallet password';
+
+  @override
+  String get securityFactorEnabled => 'Authenticator is enabled';
+
+  @override
+  String get securityFactorHint =>
+      'Required for key export and batch collection';
+
+  @override
+  String get securityRecoverFactor => 'Recover access to authenticator';
+
+  @override
+  String get securityRecoveryCode => 'Recovery code';
+
+  @override
+  String get securityShowPassword => 'Show password';
+
+  @override
+  String get securityHidePassword => 'Hide password';
+
+  @override
+  String get omniLockSettings => 'Omni on the lock screen';
+
+  @override
+  String get omniLockShowStatus => 'Show Omni status while locked';
+
+  @override
+  String get omniLockShowHint =>
+      'Shows only the status of each job type. The pause controls are always available.';
+
+  @override
+  String get omniLockStatusShown => 'Status shown';
+
+  @override
+  String get omniLockStatusHidden => 'Status hidden';
+
+  @override
+  String get omniLockControls => 'Omni status';
+
+  @override
+  String get omniGuideRefillNext =>
+      'Select a platform in Omni, then choose Background refill.';
+
+  @override
+  String get omniGuideSweepNext =>
+      'Choose an enabled rule and click its desktop icon.';
+
+  @override
+  String get omniGuideHidden =>
+      'To set up background work, unlock the wallet and choose the platform or collection rule.';
+
+  @override
+  String get omniGuideApproval => 'Needs macOS permission';
+
+  @override
+  String get omniGuideAllowInSettings =>
+      'Allow Asterkeel Wallet in Login Items & Extensions.';
+
+  @override
+  String get omniGuideOpenSettings => 'System Settings';
+
+  @override
+  String get omniGuideUnlockSetup => 'Unlock to set up';
+
+  @override
+  String get omniGuideUnlockResume => 'Unlock to resume';
+
+  @override
+  String get omniGuideResume => 'Paused. Verify your identity to resume.';
+
+  @override
+  String get omniGuideSettingsFailed => 'Could not open System Settings.';
+
+  @override
+  String get omniActivityConnection => 'Connection';
+
+  @override
+  String get omniActivityCurrentTask => 'Current task';
+
+  @override
+  String get omniActivityNoConnectionRecord => 'No connection check recorded';
+
+  @override
+  String get omniActivityNoConnections => 'No connection configured';
+
+  @override
+  String get omniActivityNotChecked => 'Waiting for the first check';
+
+  @override
+  String omniActivityConnected(int connected, int total) {
+    return '$connected/$total passed the connection check';
+  }
+
+  @override
+  String omniActivityLastChecked(String time) {
+    return 'Last checked at $time';
+  }
+
+  @override
+  String omniActivityStarted(String time) {
+    return 'Started at $time';
+  }
+
+  @override
+  String get omniActivityIdle => 'No job running';
+
+  @override
+  String get omniActivityUnknown => 'No live task status';
+
+  @override
+  String get omniActivityCheckingInventory => 'Checking inventory';
+
+  @override
+  String get omniActivitySyncingAddresses => 'Syncing addresses';
+
+  @override
+  String get omniActivityRefilling => 'Refilling addresses';
+
+  @override
+  String get omniActivityReconciling => 'Reconciling collection records';
+
+  @override
+  String get omniActivityCheckingCollection => 'Checking collection rules';
+
+  @override
+  String get omniActivityCollecting => 'Executing collection steps';
+
+  @override
+  String get omniLockPauseAction => 'Pause';
+
+  @override
+  String get omniLockRefill => 'Sync and refill';
+
+  @override
+  String get omniLockSweep => 'Automatic collection';
+
+  @override
+  String get omniLockOff => 'Off';
+
+  @override
+  String get omniLockOnline => 'Ready';
+
+  @override
+  String get omniLockWaiting => 'Background service is not responding yet';
+
+  @override
+  String get omniLockPaused => 'Paused';
+
+  @override
+  String get omniLockUnknown => 'Status unavailable';
+
+  @override
+  String get omniLockPauseRefill => 'Pause sync and refill';
+
+  @override
+  String get omniLockPauseSweep => 'Pause automatic collection';
+
+  @override
+  String get omniLockPauseHint =>
+      'Pauses new work. Submitted orders and transfers can still be checked. Unlock to resume in Settings.';
+
+  @override
+  String omniLockPauseDone(String job) {
+    return 'Paused $job.';
+  }
+
+  @override
+  String get omniLockPauseFailed => 'Could not pause the job. Try again.';
+
+  @override
+  String get omniLockResume => 'Resume all paused Omni jobs';
+
+  @override
+  String get omniLockNoPauses => 'No Omni jobs are paused.';
+
+  @override
+  String get securityLock => 'Lock wallet';
+
+  @override
+  String get activityTitle => 'Activity';
+
+  @override
+  String get walletAccountsTitle => 'Accounts';
+
+  @override
+  String get walletReceive => 'Receive funds';
+
+  @override
+  String get omniCollect => 'Collect funds';
+
+  @override
+  String get omniRemoveEnvironment => 'Delete environment';
+
+  @override
+  String get omniRemovePlatform => 'Delete platform';
+
+  @override
+  String get omniRemoveLocalOnly =>
+      'Delete this scope and its local address pool from this wallet. On-chain funds and Omni server records remain.';
+
+  @override
+  String omniRemovePlatformCount(int count) {
+    return 'Platforms affected: $count';
+  }
+
+  @override
+  String omniRemoveAssetCount(int addresses, int seeds) {
+    return 'This wallet generated $addresses addresses from $seeds recovery phrases.';
+  }
+
+  @override
+  String get omniRemoveKeepAssets => 'Keep assets with an encrypted backup';
+
+  @override
+  String get omniRemoveKeepAssetsHint =>
+      'Save a restorable .akpool file for each platform with recovery phrases.';
+
+  @override
+  String get omniRemoveNoBackupWarning =>
+      'Without a usable backup, deleting the local recovery phrases can make funds at these addresses inaccessible.';
+
+  @override
+  String get omniRemoveConfirm => 'Confirm deletion';
+
+  @override
+  String get omniRemoveWithBackup => 'Back up and delete';
+
+  @override
+  String get omniRemoveWithoutBackup => 'Delete without a backup';
+
+  @override
+  String get omniRemoveBackupDestination =>
+      'Choose where to save encrypted backups';
+
+  @override
+  String get omniRemoveComplete => 'Deleted from this wallet.';
+
+  @override
+  String omniRemoveBackupComplete(String path) {
+    return 'Deleted from this wallet. Verified backups are in $path';
+  }
+
+  @override
+  String get omniRemoveChanged =>
+      'The address pool or platform scope changed. Review the deletion again.';
+
+  @override
+  String get omniRemoveJobs =>
+      'Revoke background refill or collection authorization for this scope before deleting.';
+
+  @override
+  String get omniRemoveBusy =>
+      'These addresses have pending transfers or collection jobs. Delete after those jobs finish.';
+
+  @override
+  String get omniRemoveRecoverPlatform => 'Recover a deleted platform';
+
+  @override
+  String get omniRemoveRecoverHint =>
+      'If you have a .akpool backup for this platform, restore its recovery phrases and addresses before adding the platform again.';
+
+  @override
+  String get omniRemoveReaddPlatform => 'Only add platform';
+
+  @override
+  String get backgroundPresence => 'Stay online while locked';
+
+  @override
+  String get backgroundPresenceHint =>
+      'Allow this Mac to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.';
+
+  @override
+  String get backgroundPresenceSent => 'Heartbeat delivered';
+
+  @override
+  String get omniLockPresence => 'Keep connected';
+
+  @override
+  String get omniLockPausePresence => 'Pause connection heartbeats';
+
+  @override
+  String get omniGuidePresenceNext =>
+      'Open the Omni platform details and choose Stay online while locked.';
+
+  @override
+  String omniActivityLastHeartbeat(String time) {
+    return 'Last heartbeat at $time';
+  }
+
+  @override
+  String get backgroundRefill => 'Background refill';
+
+  @override
+  String get backgroundSweep => 'Background collection';
+
+  @override
+  String get backgroundRefillHint =>
+      'Allow this Mac to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.';
+
+  @override
+  String get backgroundSweepHint =>
+      'Allow this Mac to execute the approved collection rule while the interface is locked or closed. Only explicitly selected dedicated fee and resource keys may be used.';
+
+  @override
+  String get backgroundEnabled => 'macOS background item is enabled';
+
+  @override
+  String get backgroundApproval =>
+      'Allow the background item in macOS System Settings.';
+
+  @override
+  String get backgroundOff => 'Background item is off';
+
+  @override
+  String get backgroundUnavailable => 'Requires macOS 13 or later';
+
+  @override
+  String get backgroundMissing =>
+      'The bundled background item is missing. Reinstall the wallet.';
+
+  @override
+  String get backgroundInstallFailed =>
+      'macOS could not register the background service. Please retry.';
+
+  @override
+  String get backgroundInstallRetry => 'Retry registration';
+
+  @override
+  String get backgroundSettings => 'Open Login Items setting';
+
+  @override
+  String get backgroundRevoke => 'Revoke background grant';
+
+  @override
+  String get backgroundAuthorize => 'Authorize background job';
+
+  @override
   String get appName => 'Asterkeel Wallet';
 
   @override
@@ -53,6 +527,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageNewestSort => 'Newest first';
+
+  @override
+  String get manageMnemonicCategory => 'Recovery phrase wallets';
+
+  @override
+  String get managePrivateKeyCategory => 'Standalone private keys';
+
+  @override
+  String get manageRevealPhrase => 'View recovery phrase';
+
+  @override
+  String get manageGenerateAddress => 'Generate address';
+
+  @override
+  String get manageFilters => 'Filter and sort';
+
+  @override
+  String get manageFiltersActive => 'Filtered';
+
+  @override
+  String get manageBatchSelect => 'Select wallets';
+
+  @override
+  String get manageSelectionDone => 'Done selecting';
+
+  @override
+  String manageAddressMatches(int count) {
+    return '$count addresses';
+  }
 
   @override
   String manageMatches(int count) {
@@ -3047,6 +3550,27 @@ class AppLocalizationsEn extends AppLocalizations {
           'Record the provider result and a reason. This updates the task only. Continue the task separately to query the order or stop its dependent steps.',
       'manual_reason_required': 'Record the reason for the manual decision',
       'manual_failed': 'Order marked failed after manual verification',
+      'omni_source_required':
+          'Only verified native Omni address-pool records can be collected',
+      'autoEnable': 'Enable automatic collection',
+      'autoDisable': 'Disable automatic collection',
+      'autoEnabled': 'Automatic collection',
+      'autoAmountCap': 'Daily collection cap',
+      'autoFees': 'System GAS account',
+      'autoPause': 'Pause automatic collection',
+      'autoResume': 'Resume automatic collection',
+      'autoForeground':
+          'Requires a running unlocked wallet unless this rule has a macOS background grant',
+      'autoScopeHint':
+          'Use an enabled Omni user-deposit policy with a fixed platform, amount caps and the system GAS account. Preview is read-only.',
+      'automatic_rule_invalid':
+          'Check the scope, amount caps, system GAS account and rental reconciliation settings.',
+      'automatic_paused': 'Automatic collection paused',
+      'background_scope': 'Background authorization or source is unavailable',
+      'background_dedicated_sponsor':
+          'Configure a separately keyed, chain-specific fee or resource wallet',
+      'background_owned': 'The background service owns this job',
+      'background_paused': 'Background execution is paused',
       'other': '—',
     });
     return '$_temp0';

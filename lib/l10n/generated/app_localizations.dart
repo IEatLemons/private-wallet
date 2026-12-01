@@ -99,6 +99,846 @@ abstract class AppLocalizations {
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
   ];
 
+  /// No description provided for @securityVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get securityVerify;
+
+  /// No description provided for @walletAddressChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance checked'**
+  String get walletAddressChecked;
+
+  /// No description provided for @walletRevealPrivateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'View private key'**
+  String get walletRevealPrivateKey;
+
+  /// No description provided for @walletSecretHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret hidden'**
+  String get walletSecretHidden;
+
+  /// No description provided for @walletShowSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get walletShowSecret;
+
+  /// No description provided for @walletHideSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get walletHideSecret;
+
+  /// No description provided for @walletCopyPrivateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy private key'**
+  String get walletCopyPrivateKey;
+
+  /// No description provided for @walletPrivateKeyCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key copied'**
+  String get walletPrivateKeyCopied;
+
+  /// No description provided for @walletSecretCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy. Try again.'**
+  String get walletSecretCopyFailed;
+
+  /// No description provided for @activityStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get activityStatus;
+
+  /// No description provided for @securityLegacyCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'Some historical keychain items still exist. Unlocking the wallet will retry cleanup.'**
+  String get securityLegacyCopies;
+
+  /// No description provided for @securityPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet password'**
+  String get securityPassword;
+
+  /// No description provided for @securityCreatePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Set wallet password'**
+  String get securityCreatePassword;
+
+  /// No description provided for @securityConfirmPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat password'**
+  String get securityConfirmPassword;
+
+  /// No description provided for @securityLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet locked'**
+  String get securityLocked;
+
+  /// No description provided for @securityUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get securityUnlock;
+
+  /// No description provided for @securityUnlockHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your wallet password to access your accounts.'**
+  String get securityUnlockHint;
+
+  /// No description provided for @securitySetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 12–256 characters. Keep your recovery phrases, keys and Omni backup credentials offline so you can restore access if you forget this password.'**
+  String get securitySetupHint;
+
+  /// No description provided for @securityWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect wallet password.'**
+  String get securityWrongPassword;
+
+  /// No description provided for @securityPasswordLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 12–256 characters for your wallet password.'**
+  String get securityPasswordLength;
+
+  /// No description provided for @securityPasswordMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The passwords do not match.'**
+  String get securityPasswordMismatch;
+
+  /// No description provided for @securityInvalidCode.
+  ///
+  /// In en, this message translates to:
+  /// **'The verification code is invalid.'**
+  String get securityInvalidCode;
+
+  /// No description provided for @securityUsedCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for a fresh code in your authenticator.'**
+  String get securityUsedCode;
+
+  /// No description provided for @securityRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Wait a moment and try again.'**
+  String get securityRetry;
+
+  /// No description provided for @securityStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet protection could not be saved or read. Check secure storage and try again.'**
+  String get securityStorageError;
+
+  /// No description provided for @securityCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator code'**
+  String get securityCode;
+
+  /// No description provided for @securityNewCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Code from the new authenticator'**
+  String get securityNewCode;
+
+  /// No description provided for @securityScanFactor.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan with Google Authenticator or enter the setup key, then verify with its six-digit code.'**
+  String get securityScanFactor;
+
+  /// No description provided for @securityBindFactor.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up an authenticator'**
+  String get securityBindFactor;
+
+  /// No description provided for @securityReplaceFactor.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace authenticator'**
+  String get securityReplaceFactor;
+
+  /// No description provided for @securityRecoveryCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery codes'**
+  String get securityRecoveryCodes;
+
+  /// No description provided for @securitySaveCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep these recovery codes offline. You can use a code with your wallet password to replace a lost authenticator.'**
+  String get securitySaveCodes;
+
+  /// No description provided for @securityCodesSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes saved'**
+  String get securityCodesSaved;
+
+  /// No description provided for @securityConfirmSensitive.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify sensitive operation'**
+  String get securityConfirmSensitive;
+
+  /// No description provided for @securityConfirmTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize transfer'**
+  String get securityConfirmTransfer;
+
+  /// No description provided for @securityChangePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change wallet password'**
+  String get securityChangePassword;
+
+  /// No description provided for @securityAutoLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-lock'**
+  String get securityAutoLock;
+
+  /// No description provided for @securityAutoLockHint.
+  ///
+  /// In en, this message translates to:
+  /// **'After the selected period of inactivity, enter your wallet password to unlock.'**
+  String get securityAutoLockHint;
+
+  /// No description provided for @securityAutoLockMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, one{1 minute} other{{minutes} minutes}}'**
+  String securityAutoLockMinutes(int minutes);
+
+  /// No description provided for @securityAutoLockOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get securityAutoLockOff;
+
+  /// No description provided for @securityNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New wallet password'**
+  String get securityNewPassword;
+
+  /// No description provided for @securityFactorEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator is enabled'**
+  String get securityFactorEnabled;
+
+  /// No description provided for @securityFactorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Required for key export and batch collection'**
+  String get securityFactorHint;
+
+  /// No description provided for @securityRecoverFactor.
+  ///
+  /// In en, this message translates to:
+  /// **'Recover access to authenticator'**
+  String get securityRecoverFactor;
+
+  /// No description provided for @securityRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code'**
+  String get securityRecoveryCode;
+
+  /// No description provided for @securityShowPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get securityShowPassword;
+
+  /// No description provided for @securityHidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get securityHidePassword;
+
+  /// No description provided for @omniLockSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Omni on the lock screen'**
+  String get omniLockSettings;
+
+  /// No description provided for @omniLockShowStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Omni status while locked'**
+  String get omniLockShowStatus;
+
+  /// No description provided for @omniLockShowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows only the status of each job type. The pause controls are always available.'**
+  String get omniLockShowHint;
+
+  /// No description provided for @omniLockStatusShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Status shown'**
+  String get omniLockStatusShown;
+
+  /// No description provided for @omniLockStatusHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Status hidden'**
+  String get omniLockStatusHidden;
+
+  /// No description provided for @omniLockControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Omni status'**
+  String get omniLockControls;
+
+  /// No description provided for @omniGuideRefillNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a platform in Omni, then choose Background refill.'**
+  String get omniGuideRefillNext;
+
+  /// No description provided for @omniGuideSweepNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an enabled rule and click its desktop icon.'**
+  String get omniGuideSweepNext;
+
+  /// No description provided for @omniGuideHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'To set up background work, unlock the wallet and choose the platform or collection rule.'**
+  String get omniGuideHidden;
+
+  /// No description provided for @omniGuideApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs macOS permission'**
+  String get omniGuideApproval;
+
+  /// No description provided for @omniGuideAllowInSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Asterkeel Wallet in Login Items & Extensions.'**
+  String get omniGuideAllowInSettings;
+
+  /// No description provided for @omniGuideOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'System Settings'**
+  String get omniGuideOpenSettings;
+
+  /// No description provided for @omniGuideUnlockSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock to set up'**
+  String get omniGuideUnlockSetup;
+
+  /// No description provided for @omniGuideUnlockResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock to resume'**
+  String get omniGuideUnlockResume;
+
+  /// No description provided for @omniGuideResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused. Verify your identity to resume.'**
+  String get omniGuideResume;
+
+  /// No description provided for @omniGuideSettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open System Settings.'**
+  String get omniGuideSettingsFailed;
+
+  /// No description provided for @omniActivityConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get omniActivityConnection;
+
+  /// No description provided for @omniActivityCurrentTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Current task'**
+  String get omniActivityCurrentTask;
+
+  /// No description provided for @omniActivityNoConnectionRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection check recorded'**
+  String get omniActivityNoConnectionRecord;
+
+  /// No description provided for @omniActivityNoConnections.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection configured'**
+  String get omniActivityNoConnections;
+
+  /// No description provided for @omniActivityNotChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the first check'**
+  String get omniActivityNotChecked;
+
+  /// No description provided for @omniActivityConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'{connected}/{total} passed the connection check'**
+  String omniActivityConnected(int connected, int total);
+
+  /// No description provided for @omniActivityLastChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Last checked at {time}'**
+  String omniActivityLastChecked(String time);
+
+  /// No description provided for @omniActivityStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started at {time}'**
+  String omniActivityStarted(String time);
+
+  /// No description provided for @omniActivityIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'No job running'**
+  String get omniActivityIdle;
+
+  /// No description provided for @omniActivityUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'No live task status'**
+  String get omniActivityUnknown;
+
+  /// No description provided for @omniActivityCheckingInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking inventory'**
+  String get omniActivityCheckingInventory;
+
+  /// No description provided for @omniActivitySyncingAddresses.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing addresses'**
+  String get omniActivitySyncingAddresses;
+
+  /// No description provided for @omniActivityRefilling.
+  ///
+  /// In en, this message translates to:
+  /// **'Refilling addresses'**
+  String get omniActivityRefilling;
+
+  /// No description provided for @omniActivityReconciling.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconciling collection records'**
+  String get omniActivityReconciling;
+
+  /// No description provided for @omniActivityCheckingCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking collection rules'**
+  String get omniActivityCheckingCollection;
+
+  /// No description provided for @omniActivityCollecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Executing collection steps'**
+  String get omniActivityCollecting;
+
+  /// No description provided for @omniLockPauseAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get omniLockPauseAction;
+
+  /// No description provided for @omniLockRefill.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync and refill'**
+  String get omniLockRefill;
+
+  /// No description provided for @omniLockSweep.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic collection'**
+  String get omniLockSweep;
+
+  /// No description provided for @omniLockOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get omniLockOff;
+
+  /// No description provided for @omniLockOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get omniLockOnline;
+
+  /// No description provided for @omniLockWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Background service is not responding yet'**
+  String get omniLockWaiting;
+
+  /// No description provided for @omniLockPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get omniLockPaused;
+
+  /// No description provided for @omniLockUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Status unavailable'**
+  String get omniLockUnknown;
+
+  /// No description provided for @omniLockPauseRefill.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause sync and refill'**
+  String get omniLockPauseRefill;
+
+  /// No description provided for @omniLockPauseSweep.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause automatic collection'**
+  String get omniLockPauseSweep;
+
+  /// No description provided for @omniLockPauseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pauses new work. Submitted orders and transfers can still be checked. Unlock to resume in Settings.'**
+  String get omniLockPauseHint;
+
+  /// No description provided for @omniLockPauseDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused {job}.'**
+  String omniLockPauseDone(String job);
+
+  /// No description provided for @omniLockPauseFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not pause the job. Try again.'**
+  String get omniLockPauseFailed;
+
+  /// No description provided for @omniLockResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume all paused Omni jobs'**
+  String get omniLockResume;
+
+  /// No description provided for @omniLockNoPauses.
+  ///
+  /// In en, this message translates to:
+  /// **'No Omni jobs are paused.'**
+  String get omniLockNoPauses;
+
+  /// No description provided for @securityLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock wallet'**
+  String get securityLock;
+
+  /// No description provided for @activityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get activityTitle;
+
+  /// No description provided for @walletAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts'**
+  String get walletAccountsTitle;
+
+  /// No description provided for @walletReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive funds'**
+  String get walletReceive;
+
+  /// No description provided for @omniCollect.
+  ///
+  /// In en, this message translates to:
+  /// **'Collect funds'**
+  String get omniCollect;
+
+  /// No description provided for @omniRemoveEnvironment.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete environment'**
+  String get omniRemoveEnvironment;
+
+  /// No description provided for @omniRemovePlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete platform'**
+  String get omniRemovePlatform;
+
+  /// No description provided for @omniRemoveLocalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this scope and its local address pool from this wallet. On-chain funds and Omni server records remain.'**
+  String get omniRemoveLocalOnly;
+
+  /// No description provided for @omniRemovePlatformCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Platforms affected: {count}'**
+  String omniRemovePlatformCount(int count);
+
+  /// No description provided for @omniRemoveAssetCount.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet generated {addresses} addresses from {seeds} recovery phrases.'**
+  String omniRemoveAssetCount(int addresses, int seeds);
+
+  /// No description provided for @omniRemoveKeepAssets.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep assets with an encrypted backup'**
+  String get omniRemoveKeepAssets;
+
+  /// No description provided for @omniRemoveKeepAssetsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a restorable .akpool file for each platform with recovery phrases.'**
+  String get omniRemoveKeepAssetsHint;
+
+  /// No description provided for @omniRemoveNoBackupWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Without a usable backup, deleting the local recovery phrases can make funds at these addresses inaccessible.'**
+  String get omniRemoveNoBackupWarning;
+
+  /// No description provided for @omniRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm deletion'**
+  String get omniRemoveConfirm;
+
+  /// No description provided for @omniRemoveWithBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up and delete'**
+  String get omniRemoveWithBackup;
+
+  /// No description provided for @omniRemoveWithoutBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete without a backup'**
+  String get omniRemoveWithoutBackup;
+
+  /// No description provided for @omniRemoveBackupDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where to save encrypted backups'**
+  String get omniRemoveBackupDestination;
+
+  /// No description provided for @omniRemoveComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted from this wallet.'**
+  String get omniRemoveComplete;
+
+  /// No description provided for @omniRemoveBackupComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted from this wallet. Verified backups are in {path}'**
+  String omniRemoveBackupComplete(String path);
+
+  /// No description provided for @omniRemoveChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The address pool or platform scope changed. Review the deletion again.'**
+  String get omniRemoveChanged;
+
+  /// No description provided for @omniRemoveJobs.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke background refill or collection authorization for this scope before deleting.'**
+  String get omniRemoveJobs;
+
+  /// No description provided for @omniRemoveBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'These addresses have pending transfers or collection jobs. Delete after those jobs finish.'**
+  String get omniRemoveBusy;
+
+  /// No description provided for @omniRemoveRecoverPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Recover a deleted platform'**
+  String get omniRemoveRecoverPlatform;
+
+  /// No description provided for @omniRemoveRecoverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have a .akpool backup for this platform, restore its recovery phrases and addresses before adding the platform again.'**
+  String get omniRemoveRecoverHint;
+
+  /// No description provided for @omniRemoveReaddPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Only add platform'**
+  String get omniRemoveReaddPlatform;
+
+  /// No description provided for @backgroundPresence.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay online while locked'**
+  String get backgroundPresence;
+
+  /// No description provided for @backgroundPresenceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow this Mac to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.'**
+  String get backgroundPresenceHint;
+
+  /// No description provided for @backgroundPresenceSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Heartbeat delivered'**
+  String get backgroundPresenceSent;
+
+  /// No description provided for @omniLockPresence.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep connected'**
+  String get omniLockPresence;
+
+  /// No description provided for @omniLockPausePresence.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause connection heartbeats'**
+  String get omniLockPausePresence;
+
+  /// No description provided for @omniGuidePresenceNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Omni platform details and choose Stay online while locked.'**
+  String get omniGuidePresenceNext;
+
+  /// No description provided for @omniActivityLastHeartbeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Last heartbeat at {time}'**
+  String omniActivityLastHeartbeat(String time);
+
+  /// No description provided for @backgroundRefill.
+  ///
+  /// In en, this message translates to:
+  /// **'Background refill'**
+  String get backgroundRefill;
+
+  /// No description provided for @backgroundSweep.
+  ///
+  /// In en, this message translates to:
+  /// **'Background collection'**
+  String get backgroundSweep;
+
+  /// No description provided for @backgroundRefillHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow this Mac to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.'**
+  String get backgroundRefillHint;
+
+  /// No description provided for @backgroundSweepHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow this Mac to execute the approved collection rule while the interface is locked or closed. Only explicitly selected dedicated fee and resource keys may be used.'**
+  String get backgroundSweepHint;
+
+  /// No description provided for @backgroundEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS background item is enabled'**
+  String get backgroundEnabled;
+
+  /// No description provided for @backgroundApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow the background item in macOS System Settings.'**
+  String get backgroundApproval;
+
+  /// No description provided for @backgroundOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Background item is off'**
+  String get backgroundOff;
+
+  /// No description provided for @backgroundUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires macOS 13 or later'**
+  String get backgroundUnavailable;
+
+  /// No description provided for @backgroundMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The bundled background item is missing. Reinstall the wallet.'**
+  String get backgroundMissing;
+
+  /// No description provided for @backgroundInstallFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS could not register the background service. Please retry.'**
+  String get backgroundInstallFailed;
+
+  /// No description provided for @backgroundInstallRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry registration'**
+  String get backgroundInstallRetry;
+
+  /// No description provided for @backgroundSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Login Items setting'**
+  String get backgroundSettings;
+
+  /// No description provided for @backgroundRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke background grant'**
+  String get backgroundRevoke;
+
+  /// No description provided for @backgroundAuthorize.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize background job'**
+  String get backgroundAuthorize;
+
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
@@ -188,6 +1028,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Newest first'**
   String get manageNewestSort;
+
+  /// No description provided for @manageMnemonicCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase wallets'**
+  String get manageMnemonicCategory;
+
+  /// No description provided for @managePrivateKeyCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Standalone private keys'**
+  String get managePrivateKeyCategory;
+
+  /// No description provided for @manageRevealPhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'View recovery phrase'**
+  String get manageRevealPhrase;
+
+  /// No description provided for @manageGenerateAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate address'**
+  String get manageGenerateAddress;
+
+  /// No description provided for @manageFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter and sort'**
+  String get manageFilters;
+
+  /// No description provided for @manageFiltersActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Filtered'**
+  String get manageFiltersActive;
+
+  /// No description provided for @manageBatchSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select wallets'**
+  String get manageBatchSelect;
+
+  /// No description provided for @manageSelectionDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done selecting'**
+  String get manageSelectionDone;
+
+  /// No description provided for @manageAddressMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} addresses'**
+  String manageAddressMatches(int count);
 
   /// No description provided for @manageMatches.
   ///
@@ -4868,7 +5762,7 @@ abstract class AppLocalizations {
   /// Labels and states for fund supervision and manual sweeps.
   ///
   /// In en, this message translates to:
-  /// **'{key, select, title {Fund supervision} funds {Funds} policies {Sweep policies} tasks {Sweep tasks} resources {Fees and resources} refresh {Refresh sources} scan {Scan balances} selectPage {Select page} selectAll {Select filtered results} clear {Clear selection} classify {Classify and reserve} preview {Preview sweep} project {Project} platform {Platform} purpose {Address purpose} chain {Chain} asset {Asset} all {All} search {Search address, name, ownership} unknown {Not queried} stale {Stale or failed query} signable {Local signing available} watchOnly {Monitoring only} conflict {Conflicting ownership} empty {No records} save {Save} cancel {Cancel} close {Close} add {Add} edit {Edit} enabled {Enabled} disabled {Disabled} name {Name} priority {Priority (higher wins)} recipient {Sweep destination} minimum {Minimum amount} retain {Retained amount} maximum {Per-transfer cap (0 for no cap)} feeCap {Operation cost cap (native coin)} topUpCap {Top-up cap per address (native coin)} dailyCap {Daily top-up and rental cap (native coin)} delegationCap {Delegated stake cap (TRX)} feeAccount {Fee wallet} resourceAccount {Resource wallet} provider {Rental provider} resourceOrder {Resource preference} any {Any} frozen {Frozen, outgoing transfers blocked} reserved {Reserved amount} updateReserve {Update reserves for selected assets} newProject {New local project} monitor {Enable scanning while app is running} interval {Scan interval (seconds, minimum 30)} monitorNote {Monitoring stops when the app exits. Balance changes are not a full transaction ledger.} release {Release order and exceptional addresses for this batch} releaseReason {Release reason} confirm {Confirm and execute} skipped {Skipped reason} amount {Amount} fee {Estimated fee cap} continue {Continue remaining steps} pause {Pause subsequent steps} cancelTask {Cancel unstarted steps} hash {Transaction hash} providerConfig {HTTP/JSON configuration} apiKey {API key (blank keeps existing)} providerNote {Configure quote, create and query mappings. Keys stay in local secure storage. Special signing protocols require a dedicated adapter.} resourceNote {Resource wallets need an existing Stake 2.0 stake. Reclamation is tracked as a separate step.} previewNote {Approval covers top-ups, resources, sweeps and reclamation. Steps pause if approved caps are exceeded.} noSteps {No executable steps. Review the skipped reasons.} saved {Saved} error {Operation failed. Check configuration or RPC and retry.} purpose_unclassified {Unclassified} purpose_wallet {Personal wallet} purpose_userDeposit {User deposit} purpose_orderDeposit {Order deposit} purpose_treasury {Treasury} purpose_fee {Fee wallet} purpose_resource {Resource wallet} state_preview {Preview} state_approved {Approved} state_ready {Ready} state_running {Running} state_waiting {Waiting for confirmation} state_paused {Paused} state_signed {Signed} state_pending {Pending confirmation} state_uncertain {Outcome uncertain} state_confirmed {Confirmed} state_completed {Completed} state_failed {Failed} state_cancelled {Cancelled} kind_transfer {Sweep transfer} kind_topup {Fee top-up} kind_delegate {Delegate resources} kind_reclaim {Reclaim resources} kind_rentOrder {Create rental order} kind_rentalPayment {Pay rental order} kind_rentWait {Wait for resources} unclassified {Set project, platform and purpose first} binding_conflict {Resolve ownership first} policy_conflict {Matching policies have equal priority} no_policy {No enabled matching policy} cannot_sign {No local signing key available} key_mismatch {Key does not match address} release_required {Manual release and reason required} below_minimum {Available amount is below threshold} source_busy {Address has a pending transaction or batch} invalid_sponsor {Fee or resource wallet is unavailable} sponsor_insufficient {Sponsor balance is insufficient} resource_insufficient {Insufficient resources} resource_unavailable {Resource parameters unavailable} fee_wallet_required {Configure a fee wallet} fee_cap {Cost cap exceeded} topup_cap {Top-up cap exceeded} daily_cap {Daily spending cap exceeded} fee_changed {Fee exceeds approved cap} balance_changed {Balance or reserves changed} binding_changed {Ownership, freeze or source changed} policy_changed {Policy changed. Create a new preview} preview_expired {Preview expired. Create it again} provider_unconfigured {Rental provider is not configured} provider_unavailable {Rental API unavailable; verify the outcome} provider_response {Invalid rental response} provider_quote {Quote or payment address validation failed} provider_order_uncertain {Order uncertain. Verify the original order} provider_order_changed {Order price or payment address changed} quote_expired {Rental quote expired} resource_not_received {Resources not yet available on chain} delegation_changed {Delegation changed} receipt_mismatch {On-chain transfer does not match the plan; review required} self_transfer {Destination equals source} project_required {Project name is required} invalid_policy {Check policy amounts and configuration} invalid_provider {Check provider configuration and mappings} daily_cap_required {Set a daily spending cap} activation_required {Activate the TRON account first} invalid_interval {Interval must be 30–86400 seconds} query_failed {Balance or fee query failed} operation_failed {Operation failed. Check RPC and task} source_missing {Source account no longer exists} busy {Another operation is in progress} batch_state {This task cannot execute in its current state} journal_corrupt {Task journal is incomplete. Preserve data and investigate} key_header_only {API key must be configured in request headers} provider_template {Unsupported API template parameter} invalid_resource {Invalid resource type or stake amount} unsupported_chain {This release supports BSC and TRON} estimatedFee {Estimated consumption} actualFee {Confirmed fee} totalFee {Total cost cap} tronBudgetNote {TRON Energy limits include delegated resources and possible TRX burn. Cost caps cover the worst case if resources become unavailable.} singleTransfer {Single transfer} rebroadcast {Rebroadcast original transaction} order_own_rental_burn {Own resources → rental → TRX} order_rental_own_burn {Rental → own resources → TRX} order_own_burn {Own resources → TRX} order_rental_burn {Rental → TRX} order_own_rental {Own resources → rental} order_own {Use own resources} order_rental {Use rented resources} order_burn {Use TRX} order_ {Do not acquire resources} rentalOrderId {Provider order ID} rentalRequestId {Rental request ID} resolveRental {Resolve rental order} knownOrder {Use a verified order ID} verifiedFailure {Verified that the order failed} resolveRentalNote {Record the provider result and a reason. This updates the task only. Continue the task separately to query the order or stop its dependent steps.} manual_reason_required {Record the reason for the manual decision} manual_failed {Order marked failed after manual verification} other {—}}'**
+  /// **'{key, select, title {Fund supervision} funds {Funds} policies {Sweep policies} tasks {Sweep tasks} resources {Fees and resources} refresh {Refresh sources} scan {Scan balances} selectPage {Select page} selectAll {Select filtered results} clear {Clear selection} classify {Classify and reserve} preview {Preview sweep} project {Project} platform {Platform} purpose {Address purpose} chain {Chain} asset {Asset} all {All} search {Search address, name, ownership} unknown {Not queried} stale {Stale or failed query} signable {Local signing available} watchOnly {Monitoring only} conflict {Conflicting ownership} empty {No records} save {Save} cancel {Cancel} close {Close} add {Add} edit {Edit} enabled {Enabled} disabled {Disabled} name {Name} priority {Priority (higher wins)} recipient {Sweep destination} minimum {Minimum amount} retain {Retained amount} maximum {Per-transfer cap (0 for no cap)} feeCap {Operation cost cap (native coin)} topUpCap {Top-up cap per address (native coin)} dailyCap {Daily top-up and rental cap (native coin)} delegationCap {Delegated stake cap (TRX)} feeAccount {Fee wallet} resourceAccount {Resource wallet} provider {Rental provider} resourceOrder {Resource preference} any {Any} frozen {Frozen, outgoing transfers blocked} reserved {Reserved amount} updateReserve {Update reserves for selected assets} newProject {New local project} monitor {Enable scanning while app is running} interval {Scan interval (seconds, minimum 30)} monitorNote {Monitoring stops when the app exits. Balance changes are not a full transaction ledger.} release {Release order and exceptional addresses for this batch} releaseReason {Release reason} confirm {Confirm and execute} skipped {Skipped reason} amount {Amount} fee {Estimated fee cap} continue {Continue remaining steps} pause {Pause subsequent steps} cancelTask {Cancel unstarted steps} hash {Transaction hash} providerConfig {HTTP/JSON configuration} apiKey {API key (blank keeps existing)} providerNote {Configure quote, create and query mappings. Keys stay in local secure storage. Special signing protocols require a dedicated adapter.} resourceNote {Resource wallets need an existing Stake 2.0 stake. Reclamation is tracked as a separate step.} previewNote {Approval covers top-ups, resources, sweeps and reclamation. Steps pause if approved caps are exceeded.} noSteps {No executable steps. Review the skipped reasons.} saved {Saved} error {Operation failed. Check configuration or RPC and retry.} purpose_unclassified {Unclassified} purpose_wallet {Personal wallet} purpose_userDeposit {User deposit} purpose_orderDeposit {Order deposit} purpose_treasury {Treasury} purpose_fee {Fee wallet} purpose_resource {Resource wallet} state_preview {Preview} state_approved {Approved} state_ready {Ready} state_running {Running} state_waiting {Waiting for confirmation} state_paused {Paused} state_signed {Signed} state_pending {Pending confirmation} state_uncertain {Outcome uncertain} state_confirmed {Confirmed} state_completed {Completed} state_failed {Failed} state_cancelled {Cancelled} kind_transfer {Sweep transfer} kind_topup {Fee top-up} kind_delegate {Delegate resources} kind_reclaim {Reclaim resources} kind_rentOrder {Create rental order} kind_rentalPayment {Pay rental order} kind_rentWait {Wait for resources} unclassified {Set project, platform and purpose first} binding_conflict {Resolve ownership first} policy_conflict {Matching policies have equal priority} no_policy {No enabled matching policy} cannot_sign {No local signing key available} key_mismatch {Key does not match address} release_required {Manual release and reason required} below_minimum {Available amount is below threshold} source_busy {Address has a pending transaction or batch} invalid_sponsor {Fee or resource wallet is unavailable} sponsor_insufficient {Sponsor balance is insufficient} resource_insufficient {Insufficient resources} resource_unavailable {Resource parameters unavailable} fee_wallet_required {Configure a fee wallet} fee_cap {Cost cap exceeded} topup_cap {Top-up cap exceeded} daily_cap {Daily spending cap exceeded} fee_changed {Fee exceeds approved cap} balance_changed {Balance or reserves changed} binding_changed {Ownership, freeze or source changed} policy_changed {Policy changed. Create a new preview} preview_expired {Preview expired. Create it again} provider_unconfigured {Rental provider is not configured} provider_unavailable {Rental API unavailable; verify the outcome} provider_response {Invalid rental response} provider_quote {Quote or payment address validation failed} provider_order_uncertain {Order uncertain. Verify the original order} provider_order_changed {Order price or payment address changed} quote_expired {Rental quote expired} resource_not_received {Resources not yet available on chain} delegation_changed {Delegation changed} receipt_mismatch {On-chain transfer does not match the plan; review required} self_transfer {Destination equals source} project_required {Project name is required} invalid_policy {Check policy amounts and configuration} invalid_provider {Check provider configuration and mappings} daily_cap_required {Set a daily spending cap} activation_required {Activate the TRON account first} invalid_interval {Interval must be 30–86400 seconds} query_failed {Balance or fee query failed} operation_failed {Operation failed. Check RPC and task} source_missing {Source account no longer exists} busy {Another operation is in progress} batch_state {This task cannot execute in its current state} journal_corrupt {Task journal is incomplete. Preserve data and investigate} key_header_only {API key must be configured in request headers} provider_template {Unsupported API template parameter} invalid_resource {Invalid resource type or stake amount} unsupported_chain {This release supports BSC and TRON} estimatedFee {Estimated consumption} actualFee {Confirmed fee} totalFee {Total cost cap} tronBudgetNote {TRON Energy limits include delegated resources and possible TRX burn. Cost caps cover the worst case if resources become unavailable.} singleTransfer {Single transfer} rebroadcast {Rebroadcast original transaction} order_own_rental_burn {Own resources → rental → TRX} order_rental_own_burn {Rental → own resources → TRX} order_own_burn {Own resources → TRX} order_rental_burn {Rental → TRX} order_own_rental {Own resources → rental} order_own {Use own resources} order_rental {Use rented resources} order_burn {Use TRX} order_ {Do not acquire resources} rentalOrderId {Provider order ID} rentalRequestId {Rental request ID} resolveRental {Resolve rental order} knownOrder {Use a verified order ID} verifiedFailure {Verified that the order failed} resolveRentalNote {Record the provider result and a reason. This updates the task only. Continue the task separately to query the order or stop its dependent steps.} manual_reason_required {Record the reason for the manual decision} manual_failed {Order marked failed after manual verification} omni_source_required {Only verified native Omni address-pool records can be collected} autoEnable {Enable automatic collection} autoDisable {Disable automatic collection} autoEnabled {Automatic collection} autoAmountCap {Daily collection cap} autoFees {System GAS account} autoPause {Pause automatic collection} autoResume {Resume automatic collection} autoForeground {Requires a running unlocked wallet unless this rule has a macOS background grant} autoScopeHint {Use an enabled Omni user-deposit policy with a fixed platform, amount caps and the system GAS account. Preview is read-only.} automatic_rule_invalid {Check the scope, amount caps, system GAS account and rental reconciliation settings.} automatic_paused {Automatic collection paused} background_scope {Background authorization or source is unavailable} background_dedicated_sponsor {Configure a separately keyed, chain-specific fee or resource wallet} background_owned {The background service owns this job} background_paused {Background execution is paused} other {—}}'**
   String fundsText(String key);
 
   /// No description provided for @omniS3Center.

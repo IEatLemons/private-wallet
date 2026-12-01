@@ -229,6 +229,102 @@ void main() {
     },
   );
 
+  testWidgets(
+    'account categories isolate private keys and derive from the chosen phrase',
+    (tester) async {
+      final vault = WalletVault(store: MapSecretStore({}));
+      final first = (await vault.addMnemonicWallet(
+        phraseA,
+        name: 'Savings',
+      )).groups.single;
+      final second = (await vault.addMnemonicWallet(
+        phraseB,
+        name: 'Spending',
+      )).groups.last;
+      await vault.importPrivateKeyWallet(
+        privateKey: '1'.padLeft(64, '0'),
+        networkId: 137,
+      );
+      final standalone = (await vault.loadPortfolio()).groups.singleWhere(
+        (group) => group.kind == WalletKind.privateKey,
+      );
+      expect(standalone.kind, WalletKind.privateKey);
+
+      await start(tester, vault, RpcFixture(), size: const Size(1200, 800));
+      await tap(tester, find.byKey(const ValueKey('wallet-nav-wallets')));
+      Finder row(WalletGroup group) =>
+          find.byKey(ValueKey('manage-wallet-${group.id}'));
+
+      expect(row(first), findsOneWidget);
+      expect(row(second), findsOneWidget);
+      expect(row(standalone), findsNothing);
+      await tap(
+        tester,
+        find.byKey(const ValueKey('manage-category-privateKey')),
+      );
+      expect(row(standalone), findsOneWidget);
+      expect(row(first), findsNothing);
+      expect(
+        find.byKey(ValueKey('manage-derive-${standalone.id}')),
+        findsNothing,
+      );
+
+      await tap(tester, find.byKey(const ValueKey('manage-category-mnemonic')));
+      final search = find.byKey(const ValueKey('manage-search'));
+      await tester.enterText(search, 'Savings');
+      await tester.pumpAndSettle();
+      await tap(tester, row(first));
+      expect(
+        find.byKey(const ValueKey('manage-mnemonic-detail-page')),
+        findsOneWidget,
+      );
+      expect(search, findsNothing);
+      final account = first.accounts.single;
+      final expand = find.byKey(
+        ValueKey('manage-address-details-${account.id}'),
+      );
+      final addresses = find.descendant(
+        of: expand,
+        matching: find.byType(SelectableText),
+      );
+      expect(addresses, findsNothing);
+      await tap(
+        tester,
+        find.descendant(of: expand, matching: find.byIcon(Icons.expand_more)),
+      );
+      expect(addresses, findsWidgets);
+      expect(
+        tester.widgetList<SelectableText>(addresses).map((text) => text.data),
+        everyElement(
+          isIn([
+            account.addressFor(ethereumMainnetNetwork),
+            account.addressFor(tronMainnetNetwork),
+          ]),
+        ),
+      );
+      await tap(tester, find.byKey(const ValueKey('manage-back-to-list')));
+      expect(tester.widget<TextField>(search).controller!.text, 'Savings');
+      expect(row(second), findsNothing);
+      await tester.enterText(search, '');
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(ValueKey('manage-derive-${second.id}')));
+      expect(find.byType(DerivedAccountPanel), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('derived-account-name')),
+        'New address',
+      );
+      await tap(tester, find.byKey(const ValueKey('confirm-derived-account')));
+      expect(find.text('New address'), findsOneWidget);
+      expect((await vault.managementGroup(first.id)).accounts, hasLength(1));
+      expect((await vault.managementGroup(second.id)).accounts, hasLength(2));
+      expect(
+        (await vault.managementGroup(standalone.id)).accounts,
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final size in [const Size(1200, 800), const Size(390, 844)]) {
     testWidgets(
       'manage derive rename switch and continue import at ${size.width}',
@@ -246,7 +342,10 @@ void main() {
           tester,
           find.byKey(ValueKey('manage-wallet-${initial.groups.first.id}')),
         );
-        await tap(tester, find.text('添加账户'));
+        await tap(
+          tester,
+          find.byKey(ValueKey('derive-account-${initial.groups.first.id}')),
+        );
         expect(find.byType(DerivedAccountPanel), findsOneWidget);
         expect(find.byKey(const ValueKey('derived-evm-path')), findsOneWidget);
         expect(find.byKey(const ValueKey('derived-tron-path')), findsOneWidget);

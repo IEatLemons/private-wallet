@@ -26,6 +26,41 @@ class LocalizedCreationVault extends WalletVault {
   );
 }
 
+class _GuideTestProtection implements WalletProtection {
+  @override
+  bool get configured => true;
+
+  @override
+  bool unlocked = false;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> unlock(String password) async {
+    if (password != 'synthetic test password') {
+      throw const WalletProtectedException(WalletProtectionError.password);
+    }
+    unlocked = true;
+  }
+
+  @override
+  Future<void> lock() async => unlocked = false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _GuideTestVault extends WalletVault {
+  _GuideTestVault()
+    : super(store: const MacWalletSecretStore(), useMacWalletDatabase: true);
+
+  final _guideProtection = _GuideTestProtection();
+
+  @override
+  WalletProtection get protection => _guideProtection;
+}
+
 const preview = bool.fromEnvironment('RENDER_LOCALES');
 final previewKey = GlobalKey();
 PreferencesController prefs(WidgetTester tester) => AppSettingsScope.of(
@@ -125,6 +160,366 @@ void main() {
       ]);
     },
   );
+
+  test('auto-lock is backward compatible and independently persisted', () {
+    final legacy = AppPreferences.fromRecord('{"version":1,"language":"en"}');
+    expect(legacy.autoLock, WalletAutoLock.fiveMinutes);
+    expect(
+      AppPreferences.fromRecord(
+        '{"language":"en","autoLock":"unknown"}',
+      ).autoLock,
+      WalletAutoLock.fiveMinutes,
+    );
+    final updated = legacy.copyWith(autoLock: WalletAutoLock.disabled);
+    final restored = AppPreferences.fromRecord(jsonEncode(updated.toJson()));
+    expect(restored.autoLock, WalletAutoLock.disabled);
+    expect(restored.language, AppLanguage.en);
+  });
+
+  testWidgets('hidden Omni status preserves independent emergency pauses', (
+    tester,
+  ) async {
+    const channel = MethodChannel('asterkeel/wallet_database');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final states = {'presence': 'off', 'refill': 'online', 'sweep': 'waiting'};
+    final pauses = <String>[];
+    var show = false;
+    var language = AppLanguage.en;
+    var appearance = AppAppearance.light;
+    var statusReads = 0;
+    String? phase;
+    var idle = false;
+    int? heartbeat;
+    var systemSettingsOpened = 0;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'storage.status':
+          return {'pending': <String>[], 'can_authorize': true};
+        case 'storage.read':
+          final key = (call.arguments as Map)['key'];
+          if (key == WalletVault.appPreferencesKey) {
+            return jsonEncode(
+              AppPreferences(
+                language: language,
+                appearance: appearance,
+                showOmniOnLockScreen: show,
+              ).toJson(),
+            );
+          }
+          if ((key as String).endsWith('.envelope')) return 'configured';
+          return null;
+        case 'background.lockOverview':
+          statusReads++;
+          return {
+            'idle': idle,
+            'jobs': states,
+            'connections': {
+              'configured': 2,
+              'connected': 1,
+              'checked': 2,
+              'last_checked': '2026-11-28T09:23:00.000Z',
+            },
+            'phase': ?phase,
+            'last_heartbeat': ?heartbeat,
+            if (phase != null) 'started_at': 1795857780000,
+          };
+        case 'background.settings':
+          systemSettingsOpened++;
+          return null;
+        case 'background.pauseKind':
+          final kind = (call.arguments as Map)['kind'] as String;
+          pauses.add(kind);
+          states[kind] = 'paused';
+          return null;
+        default:
+          throw MissingPluginException(call.method);
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> showWallet() async {
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: previewKey,
+          child: StoneWalletApp(
+            vault: WalletVault(
+              store: const MacWalletSecretStore(),
+              useMacWalletDatabase: true,
+              requirePassword: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await showWallet();
+    expect(find.text('Wallet locked'), findsOneWidget);
+    final password = find.byKey(const ValueKey('wallet-password-field'));
+    expect(tester.widget<TextField>(password).obscureText, isTrue);
+    expect(
+      tester.widget<TextField>(password).decoration?.hintText,
+      'Wallet password',
+    );
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('wallet-verify-submit'))).dy,
+      closeTo(tester.getCenter(password).dy, 1),
+    );
+    await assetTap(tester, find.byTooltip('Show password'));
+    expect(tester.widget<TextField>(password).obscureText, isFalse);
+    expect(statusReads, 0);
+    final controls = find.byKey(const ValueKey('lock-omni-controls'));
+    final confirm = find.byKey(const ValueKey('lock-confirm-pause'));
+    final passwordPosition = tester.getTopLeft(password);
+    await assetTap(tester, controls);
+    expect(tester.getTopLeft(password), passwordPosition);
+    expect(find.textContaining('Pauses new work'), findsNothing);
+    await assetTap(tester, find.byKey(const ValueKey('lock-pause-refill')));
+    expect(find.textContaining('Pauses new work'), findsOneWidget);
+    await assetTap(tester, find.text('Cancel'));
+    expect(pauses, isEmpty);
+    await assetTap(tester, find.byKey(const ValueKey('lock-pause-refill')));
+    expect(pauses, isEmpty);
+    await assetTap(tester, confirm);
+    expect(pauses, ['refill']);
+    expect(states['sweep'], 'waiting');
+    expect(find.text('Ready'), findsNothing);
+    expect(find.text('Connection'), findsNothing);
+    expect(find.text('Keep connected'), findsOneWidget);
+    expect(find.text('Current task'), findsNothing);
+    expect(statusReads, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.physicalSize = const Size(360, 650);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    show = true;
+    states['sweep'] = 'approval';
+    await showWallet();
+    expect(find.text('System Settings'), findsNothing);
+    await assetTap(tester, controls);
+    expect(find.text('Unlock to resume'), findsOneWidget);
+    expect(find.text('1/2 passed the connection check'), findsOneWidget);
+    expect(find.textContaining('Last checked at'), findsOneWidget);
+    expect(find.text('No live task status'), findsOneWidget);
+    expect(
+      find.text('Allow Asterkeel Wallet in Login Items & Extensions.'),
+      findsOneWidget,
+    );
+    await assetTap(tester, find.byKey(const ValueKey('lock-guide-sweep')));
+    expect(systemSettingsOpened, 1);
+    states['sweep'] = 'waiting';
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Background service is not responding yet'),
+      findsOneWidget,
+    );
+    await assetTap(tester, find.byKey(const ValueKey('lock-pause-sweep')));
+    await assetTap(tester, confirm);
+    expect(pauses, ['refill', 'sweep']);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Unlock to resume'),
+      ),
+      findsNWidgets(2),
+    );
+    states['refill'] = 'online';
+    states['presence'] = 'online';
+    heartbeat = 1795857780000;
+    phase = 'syncingAddresses';
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Syncing addresses'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Last heartbeat at'), findsOneWidget);
+    phase = null;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('No live task status'), findsOneWidget);
+    idle = true;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('No job running'), findsOneWidget);
+    await assetTap(tester, find.byKey(const ValueKey('lock-omni-close')));
+    expect(find.text('Wallet locked'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    if (preview) {
+      tester.view.physicalSize = const Size(900, 650);
+      tester.platformDispatcher.textScaleFactorTestValue = 1;
+      language = AppLanguage.zhHans;
+      states['refill'] = states['sweep'] = 'online';
+      phase = 'syncingAddresses';
+      idle = false;
+      await showWallet();
+      await tester.runAsync(
+        () => precacheImage(
+          const AssetImage('assets/brand/asterkeel.png'),
+          tester.element(find.byType(BrandMark)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await captureLocale(tester, 'lock-screen-omni-overview');
+      await assetTap(tester, controls);
+      await captureLocale(tester, 'lock-screen-omni-overview-panel');
+      await tester.pumpWidget(const SizedBox.shrink());
+      appearance = AppAppearance.dark;
+      await showWallet();
+      await captureLocale(tester, 'lock-screen-omni-overview-dark');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('Omni setup guides the user to refill after a verified unlock', (
+    tester,
+  ) async {
+    const channel = MethodChannel('asterkeel/wallet_database');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final vault = _GuideTestVault();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final args = call.arguments as Map?;
+      switch (call.method) {
+        case 'storage.status':
+          return {'pending': <String>[], 'can_authorize': true};
+        case 'storage.read':
+          final key = args!['key'] as String;
+          if (key == WalletVault.appPreferencesKey) {
+            return jsonEncode(
+              const AppPreferences(
+                language: AppLanguage.en,
+                showOmniOnLockScreen: true,
+              ).toJson(),
+            );
+          }
+          return null;
+        case 'needsMigration':
+          return false;
+        case 'summary':
+          expect(vault.protection.unlocked, isTrue);
+          return {'groups_count': 0, 'accounts_count': 0};
+        case 'background.lockOverview':
+          return {
+            'jobs': {'presence': 'off', 'refill': 'off', 'sweep': 'off'},
+            'worker_online': false,
+          };
+        case 'background.status':
+          return {'service': 'off', 'grants': <Object>[]};
+        default:
+          return null;
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      StoneWalletApp(vault: vault, quoteService: TestQuoteService()),
+    );
+    await tester.pumpAndSettle();
+    await assetTap(tester, find.byKey(const ValueKey('lock-omni-controls')));
+    expect(find.text('No job running'), findsOneWidget);
+    expect(find.byKey(const ValueKey('lock-pause-refill')), findsNothing);
+    await assetTap(tester, find.byKey(const ValueKey('lock-guide-refill')));
+    final field = find.byKey(const ValueKey('wallet-password-field'));
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    expect(vault.protection.unlocked, isFalse);
+    expect(find.text('OmniVault address pools'), findsNothing);
+    final submit = find.byKey(const ValueKey('wallet-verify-submit'));
+    await tester.enterText(field, 'wrong password');
+    await assetTap(tester, submit);
+    expect(vault.protection.unlocked, isFalse);
+    expect(find.text('OmniVault address pools'), findsNothing);
+    await tester.enterText(field, 'synthetic test password');
+    await assetTap(tester, submit);
+    expect(vault.protection.unlocked, isTrue);
+    expect(find.text('Wallet locked'), findsNothing);
+    expect(find.text('OmniVault address pools'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('auto-lock settings persist and lock only after inactivity', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final store = MapSecretStore({
+      WalletVault.appPreferencesKey: '{"language":"en"}',
+      WalletVault.mnemonicKey: phrase,
+    });
+    const password = 'synthetic test password';
+    final firstVault = WalletVault(store: store, requirePassword: true);
+
+    Future<void> showWallet(WalletVault vault) async {
+      await tester.pumpWidget(
+        StoneWalletApp(vault: vault, quoteService: TestQuoteService()),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final lockButton = find.byKey(const ValueKey('lock-wallet'));
+    final settings = find.byKey(const ValueKey('settings-nav-security-backup'));
+    Future<void> openSecurity() async {
+      await assetTap(tester, find.byKey(const ValueKey('wallet-nav-settings')));
+      await assetTap(tester, settings);
+    }
+
+    await tester.runAsync(() => firstVault.setUpProtection(password));
+    await showWallet(firstVault);
+    expect(find.byTooltip('Lock wallet'), findsNothing);
+    expect(lockButton, findsNothing);
+    await openSecurity();
+    expect(find.widgetWithText(TextButton, 'Lock wallet'), findsOneWidget);
+    final autoLock = find.byKey(const ValueKey('settings-entry-auto-lock'));
+    expect(
+      find.descendant(of: autoLock, matching: find.text('5 minutes')),
+      findsOneWidget,
+    );
+    await settingsEntryTap(tester, 'auto-lock');
+    await assetTap(
+      tester,
+      find.byKey(const ValueKey('settings-auto-lock-disabled')),
+    );
+    await tester.pump(const Duration(minutes: 31));
+    expect(firstVault.protection!.unlocked, isTrue);
+
+    await assetTap(
+      tester,
+      find.byKey(const ValueKey('settings-auto-lock-oneMinute')),
+    );
+    await tester.pump(const Duration(seconds: 40));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump(const Duration(seconds: 40));
+    expect(firstVault.protection!.unlocked, isTrue);
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pumpAndSettle();
+    expect(firstVault.protection!.unlocked, isFalse);
+    expect(find.text('Wallet locked'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final restarted = WalletVault(store: store, requirePassword: true);
+    await tester.runAsync(() => restarted.protection!.unlock(password));
+    await showWallet(restarted);
+    expect(lockButton, findsNothing);
+    await openSecurity();
+    expect(
+      find.descendant(of: autoLock, matching: find.text('1 minute')),
+      findsOneWidget,
+    );
+    await assetTap(tester, lockButton);
+    expect(restarted.protection!.unlocked, isFalse);
+    expect(find.text('Wallet locked'), findsOneWidget);
+  });
 
   test(
     'preference writes merge and serialize; a failed save does not break later saves or wallet records',
@@ -228,14 +623,14 @@ void main() {
   });
 
   testWidgets(
-    'assets are the only home; settings return preserves category, search, scroll and account',
+    'mobile navigation keeps assets first; settings preserve category, search, scroll and account',
     (tester) async {
       final store = MapSecretStore({
         WalletVault.mnemonicKey: phrase,
         WalletVault.appPreferencesKey: 'broken preferences',
       });
       await launch(tester, store, size: const Size(390, 400));
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.byType(BottomNavigationBar), findsNothing);
       expect(find.byKey(const ValueKey('portfolio-total')), findsOneWidget);
       expect(find.text('首页'), findsNothing);
@@ -439,7 +834,8 @@ void main() {
         );
         book = await vault.loadPortfolio();
         expect(book.selected!.name, strings(tester).msgAccountMore('2'));
-        await tap(tester, find.byIcon(Icons.arrow_back));
+        await tap(tester, find.byKey(const ValueKey('manage-back-to-list')));
+        await tap(tester, find.byKey(const ValueKey('manage-back-to-assets')));
         expect(find.byType(AssetsPage), findsOneWidget);
         await tap(tester, find.byKey(const ValueKey('open-settings')));
         await settingsEntryTap(tester, 'wallets');
@@ -621,7 +1017,10 @@ void main() {
           }
           expect(find.byKey(const ValueKey('portfolio-total')), findsOneWidget);
           expect(find.byType(BottomNavigationBar), findsNothing);
-          expect(find.byType(NavigationBar), findsNothing);
+          expect(
+            find.byType(NavigationBar),
+            config.$1.width < 760 ? findsOneWidget : findsNothing,
+          );
           await captureLocale(
             tester,
             '${language.name}-${config.$1.width.toInt()}-assets',

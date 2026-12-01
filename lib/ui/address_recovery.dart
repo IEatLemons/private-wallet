@@ -473,9 +473,28 @@ class _AddressRecoveryPageState extends State<AddressRecoveryPage> {
     ],
   );
 
+  Future<bool> _authorizeRecoveryOutput(String intent) async {
+    final protection = controller.vault.protection;
+    if (protection == null) return true;
+    final approval = await _reviewWalletOperation(
+      context,
+      protection,
+      WalletApprovalPurpose.export,
+      intent,
+    );
+    if (!mounted || approval == null) return false;
+    protection.consume(approval, WalletApprovalPurpose.export, intent);
+    return true;
+  }
+
   Future<void> exportMatches() async {
     final task = controller.selected;
     if (task == null || task.matches.isEmpty || exporting) return;
+    if (!await _authorizeRecoveryOutput('recovery-export:${task.id}') ||
+        !mounted ||
+        controller.selected != task) {
+      return;
+    }
     setState(() => exporting = true);
     try {
       final path = await FilePicker.platform.saveFile(
@@ -484,7 +503,7 @@ class _AddressRecoveryPageState extends State<AddressRecoveryPage> {
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
-      if (path != null) {
+      if (path != null && mounted && controller.selected == task) {
         await controller.vault.exportRecoveryMatches(path, [
           for (final match in task.matches) Map<String, Object?>.from(match),
         ]);
@@ -554,9 +573,21 @@ class _AddressRecoveryPageState extends State<AddressRecoveryPage> {
               children: [
                 TextButton.icon(
                   key: ValueKey('recovery-reveal-$i'),
-                  onPressed: () => setState(() {
-                    if (!revealed.add(i)) revealed.remove(i);
-                  }),
+                  onPressed: () async {
+                    if (revealed.contains(i)) {
+                      setState(() => revealed.remove(i));
+                      return;
+                    }
+                    final task = controller.selected;
+                    if (task != null &&
+                        await _authorizeRecoveryOutput(
+                          'recovery-reveal:${task.id}:$i',
+                        ) &&
+                        mounted &&
+                        controller.selected == task) {
+                      setState(() => revealed.add(i));
+                    }
+                  },
                   icon: Icon(
                     revealed.contains(i)
                         ? Icons.visibility_off_outlined
@@ -568,11 +599,15 @@ class _AddressRecoveryPageState extends State<AddressRecoveryPage> {
                 ),
                 IconButton(
                   tooltip: s.recoveryCopyKey,
-                  onPressed: () => Clipboard.setData(
-                    ClipboardData(
-                      text: matches[i]['derived_private_key'] as String,
-                    ),
-                  ),
+                  onPressed:
+                      controller.vault.protection != null &&
+                          !revealed.contains(i)
+                      ? null
+                      : () => Clipboard.setData(
+                          ClipboardData(
+                            text: matches[i]['derived_private_key'] as String,
+                          ),
+                        ),
                   icon: const Icon(Icons.copy_outlined),
                 ),
               ],

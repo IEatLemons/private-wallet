@@ -103,7 +103,14 @@ void main() {
           find.byKey(const ValueKey('wallet-management-page')),
           findsOneWidget,
         );
-        expect(find.text('146 个钱包'), findsOneWidget);
+        expect(find.text('146 个地址'), findsOneWidget);
+        const walletList = ValueKey('manage-wallet-list');
+        final toolbar = find.byKey(const ValueKey('manage-wallet-toolbar'));
+        expect(
+          tester.getTopLeft(find.byKey(walletList)).dy -
+              tester.getBottomLeft(toolbar).dy,
+          greaterThanOrEqualTo(12),
+        );
         if (railElement != null) {
           expect(tester.element(rail), same(railElement));
         }
@@ -125,7 +132,11 @@ void main() {
           'Platform · 014',
         );
         await tester.pumpAndSettle();
-        expect(find.text('6 个钱包'), findsOneWidget);
+        expect(find.text('6 个地址'), findsOneWidget);
+        await assetTap(
+          tester,
+          find.byKey(const ValueKey('manage-selection-mode')),
+        );
         await assetTap(tester, find.byKey(const ValueKey('manage-select-all')));
         expect(find.text('已选 6 个'), findsOneWidget);
         await assetTap(
@@ -187,6 +198,10 @@ void main() {
       expect(
         (await vault.loadWalletSummary()).activeAccountId,
         'fixture-001:0',
+      );
+      await assetTap(
+        tester,
+        find.byKey(const ValueKey('manage-selection-mode')),
       );
       await assetTap(tester, find.byKey(const ValueKey('manage-select-all')));
       await assetTap(

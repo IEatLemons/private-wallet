@@ -287,7 +287,7 @@ extension WalletManagement on WalletVault {
   }
 
   Future<_WalletBook> _loadBook({bool persistMigration = true}) async {
-    final raw = await _store.read(WalletVault.walletBookKey);
+    final raw = await _readWalletSecret(WalletVault.walletBookKey);
     if (raw != null) {
       try {
         final json = jsonDecode(raw) as Map<String, dynamic>;
@@ -378,7 +378,7 @@ extension WalletManagement on WalletVault {
     // Migrate only after every old record is validated. Preserve the old keys as
     // a recovery copy, and write the entire new book atomically under one key.
     final groups = <_StoredGroup>[];
-    final mnemonic = await _store.read(WalletVault.mnemonicKey);
+    final mnemonic = await _readWalletSecret(WalletVault.mnemonicKey);
     if (mnemonic != null && mnemonic.trim().isNotEmpty) {
       final phrase = WalletVault._normalizeMnemonic(mnemonic);
       WalletAccount.fromMnemonic(phrase);
@@ -392,7 +392,9 @@ extension WalletManagement on WalletVault {
         ),
       );
     }
-    final privateKeys = await _store.read(WalletVault.privateKeyWalletsKey);
+    final privateKeys = await _readWalletSecret(
+      WalletVault.privateKeyWalletsKey,
+    );
     if (privateKeys != null && privateKeys.trim().isNotEmpty) {
       try {
         for (final item in jsonDecode(privateKeys) as List) {
@@ -428,7 +430,10 @@ extension WalletManagement on WalletVault {
       activeAccountId: selected?.entryId(0),
     );
     if (persistMigration && groups.isNotEmpty) {
-      await _store.write(WalletVault.walletBookKey, jsonEncode(book.toJson()));
+      await _writeWalletSecret(
+        WalletVault.walletBookKey,
+        jsonEncode(book.toJson()),
+      );
     }
     return book;
   }
@@ -439,7 +444,9 @@ extension WalletManagement on WalletVault {
       final before = jsonEncode(book.toJson());
       final result = await change(book);
       final after = jsonEncode(book.toJson());
-      if (after != before) await _store.write(WalletVault.walletBookKey, after);
+      if (after != before) {
+        await _writeWalletSecret(WalletVault.walletBookKey, after);
+      }
       return result;
     });
     _mutationTail = operation.then<void>(
@@ -475,7 +482,7 @@ extension WalletManagement on WalletVault {
           Map<String, Object?>.from(jsonDecode(raw as String) as Map),
       ];
     }
-    final raw = await _store.read('stone_wallet.recovery_tasks.v1');
+    final raw = await _readWalletSecret(WalletVault.recoveryTasksKey);
     if (raw == null) return [];
     return [
       for (final record in jsonDecode(raw) as List)
@@ -497,12 +504,62 @@ extension WalletManagement on WalletVault {
           final records = await loadRecoveryTasks();
           records.removeWhere((r) => r['id'] == id);
           records.insert(0, record);
-          await _store.write(
-            'stone_wallet.recovery_tasks.v1',
+          await _writeWalletSecret(
+            WalletVault.recoveryTasksKey,
             jsonEncode(records),
           );
         }
       });
+
+  Future<String> exportWalletSecret(
+    String groupId, {
+    required WalletApproval authorization,
+  }) async {
+    final protection = this.protection!;
+    protection.consume(authorization, WalletApprovalPurpose.export, groupId);
+    final String? secret;
+    if (_database != null) {
+      secret = await _macCall<String>('exportWalletSecret', {'id': groupId});
+    } else {
+      secret = (await _loadBook()).groups
+          .where((group) => group.id == groupId)
+          .firstOrNull
+          ?.secret;
+    }
+    protection.checkSession(authorization);
+    if (secret == null) {
+      throw const WalletInputException(MessageCode.msgWalletNotFound);
+    }
+    return secret;
+  }
+
+  Future<WalletAccount> signingWalletAccount(String entryId) async {
+    if (_database != null) {
+      final row = await _macCall<_DatabaseRow>('funds.walletAccount', {
+        'id': entryId,
+      });
+      if (row == null) {
+        throw const WalletInputException(MessageCode.msgAccountNotFound);
+      }
+      final secret = row['secret'] as String;
+      return row['kind'] == 'mnemonic'
+          ? WalletAccount.fromMnemonic(
+              secret,
+              accountIndex: row['account_index'] as int,
+              evmPath: row['evm_path'] as String?,
+              tronPath: row['tron_path'] as String?,
+              legacyAddressMode: row['legacy_address_mode'] == 1,
+            )
+          : WalletAccount.fromPrivateKey(secret);
+    }
+    final entry = (await loadPortfolio()).accounts
+        .where((entry) => entry.id == entryId)
+        .firstOrNull;
+    if (entry == null) {
+      throw const WalletInputException(MessageCode.msgAccountNotFound);
+    }
+    return entry.account;
+  }
 
   Future<WalletPortfolio> loadPortfolio() => _database != null
       ? _macFullPortfolio()

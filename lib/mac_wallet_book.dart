@@ -62,11 +62,23 @@ extension MacWalletBook on WalletVault {
     try {
       return await _database!.invokeMethod<T>(method, arguments);
     } on PlatformException catch (error) {
+      if (error.code.startsWith('background_')) {
+        throw FundsException(error.code);
+      }
       if (error.code == 'fund_source_busy') {
         throw const FundsException('source_busy');
       }
       if (method.startsWith('pool.') && error.code == 'backup_directory') {
         throw const AddressPoolException('backup_directory');
+      }
+      if (method == 'pool.removalPlan' || method == 'pool.removeScope') {
+        if (const {
+          'removal_changed',
+          'removal_jobs',
+          'removal_busy',
+        }.contains(error.code)) {
+          throw AddressPoolException(error.code);
+        }
       }
       if (method == 'pool.exportMnemonic' &&
           const {

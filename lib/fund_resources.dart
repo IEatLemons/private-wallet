@@ -62,6 +62,11 @@ class RentalProviderConfig {
   final Map<String, Object?> config;
   bool get enabled => config['enabled'] == true;
   bool get recoverable => config['queryByClientRequestId'] == true;
+  bool get canReconcileAutomaticOrder =>
+      recoverable &&
+      jsonEncode(
+        _fm(config['create'])['request'],
+      ).contains(r'${clientRequestId}');
   void validate() {
     try {
       _validate();

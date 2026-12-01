@@ -3,6 +3,7 @@ part of '../main.dart';
 String _ft(BuildContext context, String key) =>
     AppLocalizations.of(context).fundsText(key);
 String _fundError(BuildContext context, Object e) {
+  if (e is WalletProtectedException) return _protectionError(context, e);
   if (e is FundsException) return _ft(context, e.code);
   if (e is WalletInputException) return tr(context, e.code, e.arguments);
   return _ft(context, 'error');
@@ -181,12 +182,13 @@ class FundsPage extends StatefulWidget {
     this.initialTab = 0,
     this.restrictGroups = false,
     this.initialChain,
+    this.activityOnly = false,
   });
   final FundController controller;
   final QuoteService quoteService;
   final String project, platform;
   final int initialTab;
-  final bool restrictGroups;
+  final bool restrictGroups, activityOnly;
   final int? initialChain;
   final Set<String> groups;
   @override
@@ -227,11 +229,13 @@ class _FundsPageState extends State<FundsPage> {
   Future<void> _load() async {
     try {
       await c.initialize();
-      quotes = await widget.quoteService.getQuotes({
-        QuoteAsset.bnb,
-        QuoteAsset.trx,
-        QuoteAsset.usdc,
-      });
+      if (!widget.activityOnly) {
+        quotes = await widget.quoteService.getQuotes({
+          QuoteAsset.bnb,
+          QuoteAsset.trx,
+          QuoteAsset.usdc,
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => error = _fundError(context, e));
     } finally {
@@ -358,29 +362,37 @@ class _FundsPageState extends State<FundsPage> {
       );
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_ft(context, 'title'))),
+    appBar: AppBar(
+      automaticallyImplyLeading: !widget.activityOnly,
+      title: Text(
+        widget.activityOnly
+            ? AppLocalizations.of(context).activityTitle
+            : _ft(context, 'title'),
+      ),
+    ),
     body: Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, key) in [
-                'funds',
-                'policies',
-                'tasks',
-                'resources',
-              ].indexed)
-                ChoiceChip(
-                  label: Text(_ft(context, key)),
-                  selected: tab == i,
-                  onSelected: (_) => setState(() => tab = i),
-                ),
-            ],
+        if (!widget.activityOnly)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, key) in [
+                  'funds',
+                  'policies',
+                  'tasks',
+                  'resources',
+                ].indexed)
+                  ChoiceChip(
+                    label: Text(_ft(context, key)),
+                    selected: tab == i,
+                    onSelected: (_) => setState(() => tab = i),
+                  ),
+              ],
+            ),
           ),
-        ),
         if (error != null)
           MaterialBanner(
             content: Text(error!),
@@ -399,7 +411,7 @@ class _FundsPageState extends State<FundsPage> {
         if (loading) const LinearProgressIndicator(),
         if (!loading)
           Expanded(
-            child: switch (tab) {
+            child: switch (widget.activityOnly ? 2 : tab) {
               0 => _funds(),
               1 => _policies(),
               2 => _tasks(),
@@ -742,21 +754,166 @@ class _FundsPageState extends State<FundsPage> {
         alignment: Alignment.centerLeft,
         child: _button('add', () => _editPolicy(), icon: Icons.add),
       ),
-      for (final p in r.policies.values)
+      for (final p in r.policies.values.where(
+        (policy) =>
+            (widget.project.isEmpty || widget.project == policy.project) &&
+            (widget.platform.isEmpty || widget.platform == policy.platform),
+      ))
         Card(
           child: ListTile(
             title: Text(p.name),
             subtitle: Text(
-              '${fundNetwork(p.chain).name} · ${p.token?.symbol ?? fundNetwork(p.chain).nativeSymbol} · ${p.enabled ? _ft(context, 'enabled') : _ft(context, 'disabled')}\n${p.recipient}',
+              [
+                '${fundNetwork(p.chain).name} · ${p.token?.symbol ?? fundNetwork(p.chain).nativeSymbol}',
+                p.recipient,
+                if (c.automation.ruleFor(p.id) != null)
+                  '${_ft(context, 'autoEnabled')} · ${_fundReason(context, c.automation.statusFor(p.id) ?? (c.automation.paused ? 'automatic_paused' : 'enabled'))}',
+              ].join('\n'),
             ),
-            trailing: IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: c.busy ? null : () => _editPolicy(p),
+            trailing: Wrap(
+              spacing: 4,
+              children: [
+                if (c.automation.supported)
+                  IconButton(
+                    tooltip: _ft(
+                      context,
+                      c.automation.ruleFor(p.id) == null
+                          ? 'autoEnable'
+                          : 'autoDisable',
+                    ),
+                    icon: Icon(
+                      c.automation.ruleFor(p.id) == null
+                          ? Icons.schedule_outlined
+                          : Icons.pause_outlined,
+                    ),
+                    onPressed: c.busy
+                        ? null
+                        : () => _run(
+                            () => c.automation.ruleFor(p.id) == null
+                                ? _prepareAutomatic(p)
+                                : c.automation.disable(p.id),
+                          ),
+                  ),
+                if (c.automation.ruleFor(p.id) case final rule?
+                    when r.vault.background.available)
+                  IconButton(
+                    tooltip: AppLocalizations.of(context).backgroundSweep,
+                    icon: const Icon(Icons.desktop_mac_outlined),
+                    onPressed: () => _showOmniBackgroundControl(
+                      context,
+                      vault: r.vault,
+                      grantId: OmniBackground.sweepId(p.id),
+                      kind: OmniJobKind.sweep,
+                      enable: (approval) => r.vault.background.enableSweep(
+                        c,
+                        rule,
+                        approval: approval,
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: _ft(context, 'edit'),
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: c.busy ? null : () => _editPolicy(p),
+                ),
+              ],
             ),
           ),
         ),
     ],
   );
+
+  Future<void> _prepareAutomatic(SweepPolicy policy) async {
+    final network = fundNetwork(policy.chain);
+    AutomaticSweepRule? rule;
+    await _form(
+      _ft(context, 'autoEnable'),
+      [_FundField('cap', _ft(context, 'autoAmountCap'), value: '')],
+      (values) async {
+        rule = c.automation.prepareRule(
+          policy,
+          parseNativeAmount(
+            values['cap']!,
+            policy.token?.decimals ?? network.nativeDecimals,
+          ),
+        );
+      },
+      note: _ft(context, 'autoScopeHint'),
+    );
+    if (!mounted || rule == null) return;
+    final plan = await c.automation.preview(rule!);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _SweepReview(controller: c, plan: plan, automatic: rule),
+    );
+  }
+
+  Future<void> _editAutomaticFees(int chain) async {
+    final network = fundNetwork(chain);
+    final accounts = [
+      for (final a in r.accounts.values)
+        if (a.chain == chain &&
+            a.signable &&
+            !a.conflict &&
+            !a.binding.frozen &&
+            a.binding.purpose == FundPurpose.fee)
+          (a.key, '${a.primary.label} · ${a.address}'),
+    ];
+    if (accounts.isEmpty) throw const FundsException('fee_wallet_required');
+    final previous = c.automation.feesFor(chain);
+    await _form(
+      '${network.name} · ${_ft(context, 'autoFees')}',
+      [
+        _FundField(
+          'account',
+          _ft(context, 'feeAccount'),
+          value: previous?.account ?? accounts.first.$1,
+          options: accounts,
+        ),
+        _FundField(
+          'cap',
+          _ft(context, 'dailyCap'),
+          value: previous == null
+              ? ''
+              : _fundAmount(previous.dailyCap, network.nativeDecimals),
+        ),
+      ],
+      (values) async {
+        final settings = SweepFeeSettings(
+          chain,
+          values['account']!,
+          parseNativeAmount(values['cap']!, network.nativeDecimals),
+        );
+        final approval = await _reviewWalletOperation(
+          context,
+          r.vault.protection!,
+          WalletApprovalPurpose.configure,
+          settings.revision,
+        );
+        if (approval == null) throw const _CancelledWalletApproval();
+        await c.automation.setFees(settings, approval: approval);
+      },
+    );
+  }
+
+  Future<void> _toggleAutomation() async {
+    if (!c.automation.paused) {
+      await c.automation.setPaused(true);
+      return;
+    }
+    final authorization = await _reviewWalletOperation(
+      context,
+      r.vault.protection!,
+      WalletApprovalPurpose.configure,
+      'resume-automation',
+    );
+    if (mounted && authorization != null) {
+      await c.automation.setPaused(false, approval: authorization);
+    }
+  }
+
   Future<void> _editPolicy([SweepPolicy? p]) async {
     final catalog = {
       for (final t in [...builtinTokens, ...await r.vault.loadTokens()])
@@ -957,14 +1114,89 @@ class _FundsPageState extends State<FundsPage> {
     );
   }
 
+  String _activityQuery = '', _activityState = '';
+
+  bool _matchesActivity(String state, Iterable<String> fields) =>
+      (_activityState.isEmpty || state == _activityState) &&
+      fields.join(' ').toLowerCase().contains(_activityQuery);
+
   Widget _tasks() {
-    final plans = c.batches.values.toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final plans =
+        c.batches.values
+            .where(
+              (plan) =>
+                  !widget.activityOnly ||
+                  _matchesActivity(plan.state, [
+                    plan.id,
+                    ...plan.bindings.keys,
+                    ...plan.policies.values.map(
+                      (policy) =>
+                          '${policy['project']} ${policy['platform']} ${policy['name']}',
+                    ),
+                  ]),
+            )
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final transfers =
+        c.singleTransactions.values
+            .where(
+              (row) =>
+                  !widget.activityOnly ||
+                  _matchesActivity(row['state'] as String, [
+                    row['source'] as String,
+                    row['hash'] as String,
+                    row['recipient'] as String? ?? '',
+                  ]),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (b['createdAt'] as int? ?? 0).compareTo(
+              a['createdAt'] as int? ?? 0,
+            ),
+          );
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        for (final row in c.singleTransactions.values.toList().reversed)
-          _singleTransaction(row),
+        if (widget.activityOnly) ...[
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: 290,
+                child: TextField(
+                  onChanged: (value) => setState(
+                    () => _activityQuery = value.trim().toLowerCase(),
+                  ),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: _ft(context, 'search'),
+                  ),
+                ),
+              ),
+              _filter(
+                AppLocalizations.of(context).activityStatus,
+                _activityState,
+                [
+                  ('', _ft(context, 'all')),
+                  for (final state in [
+                    'pending',
+                    'uncertain',
+                    'confirmed',
+                    'failed',
+                    'paused',
+                    'completed',
+                  ])
+                    (state, _ft(context, 'state_$state')),
+                ],
+                (value) => _activityState = value,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (r.vault.supportsOmniVaultImport) _OmniActivity(pools: r.pools),
+        ],
+        for (final row in transfers) _singleTransaction(row),
         if (plans.isEmpty && c.singleTransactions.isEmpty)
           Text(_ft(context, 'empty')),
         for (final plan in plans)
@@ -990,7 +1222,25 @@ class _FundsPageState extends State<FundsPage> {
                                 'waiting',
                               ].contains(plan.state)
                           ? null
-                          : () => _run(() => c.execute(plan)),
+                          : () => _run(() async {
+                              final protection = r.vault.protection;
+                              final authorization = protection == null
+                                  ? null
+                                  : await _reviewWalletOperation(
+                                      context,
+                                      protection,
+                                      WalletApprovalPurpose.sweep,
+                                      plan.id,
+                                    );
+                              if (!mounted ||
+                                  protection != null && authorization == null) {
+                                return;
+                              }
+                              await c.execute(
+                                plan,
+                                authorization: authorization,
+                              );
+                            }),
                     ),
                     _button(
                       'pause',
@@ -1088,7 +1338,25 @@ class _FundsPageState extends State<FundsPage> {
                 'rebroadcast',
                 c.busy || network == null
                     ? null
-                    : () => _run(() => c.rebroadcastSingle(tx.hash)),
+                    : () => _run(() async {
+                        final protection = r.vault.protection;
+                        final authorization = protection == null
+                            ? null
+                            : await _reviewWalletOperation(
+                                context,
+                                protection,
+                                WalletApprovalPurpose.transfer,
+                                tx.hash,
+                              );
+                        if (!mounted ||
+                            protection != null && authorization == null) {
+                          return;
+                        }
+                        await c.rebroadcastSingle(
+                          tx.hash,
+                          authorization: authorization,
+                        );
+                      }),
               ),
           ],
         ),
@@ -1099,6 +1367,28 @@ class _FundsPageState extends State<FundsPage> {
   Widget _resources() => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      if (c.automation.supported) ...[
+        Text(_ft(context, 'autoForeground')),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _button(
+              c.automation.paused ? 'autoResume' : 'autoPause',
+              () => _run(_toggleAutomation),
+            ),
+            for (final chain in [56, tronMainnetNetwork.id])
+              OutlinedButton(
+                onPressed: () => _run(() => _editAutomaticFees(chain)),
+                child: Text(
+                  '${fundNetwork(chain).name} · ${_ft(context, 'autoFees')}',
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
       Text(_ft(context, 'monitorNote')),
       const SizedBox(height: 16),
       Wrap(
@@ -1269,9 +1559,14 @@ Widget _fundStepTile(
 }
 
 class _SweepReview extends StatefulWidget {
-  const _SweepReview({required this.controller, required this.plan});
+  const _SweepReview({
+    required this.controller,
+    required this.plan,
+    this.automatic,
+  });
   final FundController controller;
   final SweepPlan plan;
+  final AutomaticSweepRule? automatic;
   @override
   State<_SweepReview> createState() => _SweepReviewState();
 }
@@ -1287,7 +1582,30 @@ class _SweepReviewState extends State<_SweepReview> {
       height: 520,
       child: ListView(
         children: [
-          Text(_ft(context, 'previewNote')),
+          if (widget.automatic case final auto?) ...[
+            Text(_ft(context, 'autoForeground')),
+            Text(
+              '${fundNetwork(auto.policy.chain).name} · ${auto.policy.token?.symbol ?? fundNetwork(auto.policy.chain).nativeSymbol}',
+            ),
+            Text('${auto.policy.project} / ${auto.policy.platform}'),
+            SelectableText(auto.policy.recipient),
+            Text('${_ft(context, 'feeAccount')} · ${auto.feeWallet}'),
+            if (auto.policy.resourceAccount.isNotEmpty)
+              Text(
+                '${_ft(context, 'resourceAccount')} · ${auto.policy.resourceAccount}',
+              ),
+            if (auto.policy.rental.isNotEmpty)
+              Text(
+                '${_ft(context, 'provider')} · ${widget.controller.providers[auto.policy.rental]?.name ?? auto.policy.rental}',
+              ),
+            Text(
+              '${_ft(context, 'autoAmountCap')} · ${_fundAmount(auto.dailyAmount, auto.policy.token?.decimals ?? fundNetwork(auto.policy.chain).nativeDecimals)}',
+            ),
+            Text(
+              '${_ft(context, 'dailyCap')} · ${_fundAmount(auto.dailyFees, fundNetwork(auto.policy.chain).nativeDecimals)} ${fundNetwork(auto.policy.chain).nativeSymbol}',
+            ),
+          ] else
+            Text(_ft(context, 'previewNote')),
           if (widget.plan.steps.any(
             (s) => s.source.startsWith('${tronMainnetNetwork.id}:'),
           ))
@@ -1327,12 +1645,43 @@ class _SweepReviewState extends State<_SweepReview> {
       ),
       FilledButton(
         key: const ValueKey('fund-confirm-sweep'),
-        onPressed: busy || widget.plan.steps.isEmpty
+        onPressed: busy || widget.automatic == null && widget.plan.steps.isEmpty
             ? null
             : () async {
                 setState(() => busy = true);
                 try {
-                  await widget.controller.approve(widget.plan);
+                  final protection =
+                      widget.controller.repository.vault.protection;
+                  if (widget.automatic case final rule?) {
+                    final approval = await _reviewWalletOperation(
+                      context,
+                      protection!,
+                      WalletApprovalPurpose.configure,
+                      rule.revision,
+                    );
+                    if (approval == null || !mounted) return;
+                    await widget.controller.automation.enable(
+                      rule,
+                      approval: approval,
+                    );
+                    if (context.mounted) Navigator.pop(context);
+                    return;
+                  }
+                  final authorization = protection == null
+                      ? null
+                      : await _reviewWalletOperation(
+                          context,
+                          protection,
+                          WalletApprovalPurpose.sweep,
+                          widget.plan.id,
+                        );
+                  if (!mounted || protection != null && authorization == null) {
+                    return;
+                  }
+                  await widget.controller.approve(
+                    widget.plan,
+                    authorization: authorization,
+                  );
                   if (context.mounted) Navigator.pop(context);
                   unawaited(widget.controller.execute(widget.plan));
                 } catch (e) {
@@ -1341,7 +1690,9 @@ class _SweepReviewState extends State<_SweepReview> {
                   if (mounted) setState(() => busy = false);
                 }
               },
-        child: Text(_ft(context, 'confirm')),
+        child: Text(
+          _ft(context, widget.automatic == null ? 'confirm' : 'autoEnable'),
+        ),
       ),
     ],
   );

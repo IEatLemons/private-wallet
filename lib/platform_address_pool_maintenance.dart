@@ -402,6 +402,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     _OmniPoolLog? log,
   }) async {
     _check(epoch);
+    await pools._vault._checkWorker();
     final client = await pools._openClient(
       c,
       log: log,
@@ -444,17 +445,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           },
       },
     );
-    if (monitoringOnly &&
-        response['state'] == 'recorded' &&
-        !response.containsKey('server_time')) {
-      return;
-    }
-    final serverTime = response['server_time'];
-    if (response['state'] != state ||
-        serverTime is! String ||
-        DateTime.tryParse(serverTime) == null) {
-      throw const AddressPoolException('health_heartbeat');
-    }
+    _validateHealthHeartbeat(response, state, monitoringOnly: monitoringOnly);
   }, log: log);
 
   Future<({Map<String, Object?>? job, String reason})> _claim(
@@ -523,6 +514,7 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
     _check(epoch);
     final id = job['id'] as String, chain = job['chain'] as String;
     if (await pools._loadBatch(c, p, id) != null) return;
+    await pools._vault.background._activity(OmniBackgroundPhase.refilling);
     final scope = pools._scope(c, p);
     var seed = await pools._db<Map<Object?, Object?>>('active', scope);
     if (seed == null) {
@@ -913,6 +905,13 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
 
   Future<void> _run(bool force) async {
     final epoch = _epoch;
+    final vault = pools._vault;
+    final grant = vault._workerGrant;
+    final managedGrants = await vault.background._managed();
+    if (vault.background.available &&
+        await vault.background._paused(OmniJobKind.refill)) {
+      return;
+    }
     for (final project in await pools.projects()) {
       _check(epoch);
       if (project.archived) continue;
@@ -922,6 +921,8 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       final managed = management['enabled'] == true;
       final historyDue = _historyNext[c.service];
       final runHistory =
+          grant == null &&
+          managedGrants.isEmpty &&
           (management.isNotEmpty || profile?.key != null) &&
           (force || historyDue == null || !_clock().isBefore(historyDue));
       var scanned = <String>{};
@@ -937,7 +938,11 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           }
         }
         _historyNext[c.service] = _clock().add(const Duration(seconds: 60));
-        scanned = await _localPlatforms(project);
+        scanned = (await _localPlatforms(project))
+            .where(
+              (p) => !managedGrants.contains(OmniBackground.refillId(c, p)),
+            )
+            .toSet();
         history = await _scanHistory(project, scanned, epoch);
         _directoryErrors[c.service] = history.issues;
         for (final p in scanned) {
@@ -982,6 +987,11 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
       for (final platform in directory) {
         _check(epoch);
         final p = platform.code, scope = _scope(c, platform.code);
+        if (grant != null &&
+            (grant.service != c.service || grant.platform != p)) {
+          continue;
+        }
+        if (managedGrants.contains(OmniBackground.refillId(c, p))) continue;
         final next = _next[scope];
         if (!force && next != null && _clock().isBefore(next)) continue;
         _next[scope] = _clock().add(const Duration(seconds: 60));
@@ -1004,6 +1014,9 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
           if (managed && config['enabled'] == true) {
             await _withLocalBackupDirectory(config, epoch, (_) async {});
             if (!await pools.hasSeed(c, p)) {
+              if (grant != null) {
+                throw const AddressPoolException('background_scope');
+              }
               if (!refreshDirectory) {
                 final current = await pools.refreshProject(project);
                 _check(epoch);
@@ -1014,7 +1027,14 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
                 }
               }
               if (history == null || !scanned.contains(p)) {
-                scanned = {...scanned, ...codes};
+                scanned = {
+                  ...scanned,
+                  ...codes.where(
+                    (code) => !managedGrants.contains(
+                      OmniBackground.refillId(c, code),
+                    ),
+                  ),
+                };
                 history = await _scanHistory(project, scanned, epoch);
               }
               await _preparePlatform(
@@ -1026,11 +1046,14 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
                 log,
               );
               await _backupCurrent(c, p, epoch, log: log);
-            } else {
+            } else if (grant == null) {
               await _protectHistory(c, p, management, profile, epoch);
             }
             _historyErrors.remove(scope);
           }
+          await vault.background._activity(
+            OmniBackgroundPhase.checkingInventory,
+          );
           final health = await _remote(
             c,
             epoch,
@@ -1305,6 +1328,24 @@ class OmniPoolAutomaticMaintenance extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+}
+
+void _validateHealthHeartbeat(
+  Map<String, Object?> response,
+  String state, {
+  required bool monitoringOnly,
+}) {
+  if (monitoringOnly &&
+      response['state'] == 'recorded' &&
+      !response.containsKey('server_time')) {
+    return;
+  }
+  final serverTime = response['server_time'];
+  if (response['state'] != state ||
+      serverTime is! String ||
+      DateTime.tryParse(serverTime) == null) {
+    throw const AddressPoolException('health_heartbeat');
   }
 }
 

@@ -7,7 +7,18 @@ enum AppLanguage { system, zhHans, zhHant, en }
 
 enum AppAppearance { system, light, dark }
 
-enum WalletPage { assets, addressPool, recovery, settings, wallets, funds }
+enum WalletAutoLock {
+  oneMinute(1),
+  fiveMinutes(5),
+  fifteenMinutes(15),
+  thirtyMinutes(30),
+  disabled(null);
+
+  const WalletAutoLock(this.minutes);
+  final int? minutes;
+}
+
+enum WalletPage { assets, recovery, settings, wallets, activity }
 
 enum AssetCategory { stablecoins, tokens, nft, rwa }
 
@@ -31,6 +42,8 @@ class AppPreferences {
   const AppPreferences({
     this.language = AppLanguage.system,
     this.appearance = AppAppearance.system,
+    this.autoLock = WalletAutoLock.fiveMinutes,
+    this.showOmniOnLockScreen = false,
     this.category = AssetCategory.stablecoins,
     this.family = 'USDT',
     this.view = AssetView.overview,
@@ -46,6 +59,8 @@ class AppPreferences {
   });
   final AppLanguage language;
   final AppAppearance appearance;
+  final WalletAutoLock autoLock;
+  final bool showOmniOnLockScreen;
   final AssetCategory category;
   final String family;
   final AssetView view;
@@ -61,6 +76,8 @@ class AppPreferences {
   AppPreferences copyWith({
     AppLanguage? language,
     AppAppearance? appearance,
+    WalletAutoLock? autoLock,
+    bool? showOmniOnLockScreen,
     AssetCategory? category,
     String? family,
     AssetView? view,
@@ -76,6 +93,8 @@ class AppPreferences {
   }) => AppPreferences(
     language: language ?? this.language,
     appearance: appearance ?? this.appearance,
+    autoLock: autoLock ?? this.autoLock,
+    showOmniOnLockScreen: showOmniOnLockScreen ?? this.showOmniOnLockScreen,
     category: category ?? this.category,
     family: family ?? this.family,
     view: view ?? this.view,
@@ -93,6 +112,8 @@ class AppPreferences {
     'version': 1,
     'language': language.name,
     'appearance': appearance.name,
+    'autoLock': autoLock.name,
+    'showOmniOnLockScreen': showOmniOnLockScreen,
     'category': category.name,
     'family': family,
     'view': view.name,
@@ -121,6 +142,12 @@ class AppPreferences {
           AppAppearance.values,
           AppAppearance.system,
         ),
+        autoLock: pick(
+          'autoLock',
+          WalletAutoLock.values,
+          WalletAutoLock.fiveMinutes,
+        ),
+        showOmniOnLockScreen: json['showOmniOnLockScreen'] == true,
         category: pick(
           'category',
           availableAssetCategories,
@@ -178,6 +205,8 @@ class PreferencesController extends ChangeNotifier {
   void update({
     AppLanguage? language,
     AppAppearance? appearance,
+    WalletAutoLock? autoLock,
+    bool? showOmniOnLockScreen,
     AssetCategory? category,
     String? family,
     AssetView? view,
@@ -194,6 +223,8 @@ class PreferencesController extends ChangeNotifier {
     value = value.copyWith(
       language: language,
       appearance: appearance,
+      autoLock: autoLock,
+      showOmniOnLockScreen: showOmniOnLockScreen,
       category: category,
       family: family,
       view: view,

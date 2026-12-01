@@ -317,11 +317,20 @@ class _TronFixture {
     }
     return reply({'data': orders[request.url.queryParameters['client']]});
   });
-  late final controller = FundController(
+  late FundController controller = _newController();
+
+  FundController _newController() => FundController(
     repository: repository,
     makeService: (_) => rpc,
     providerClient: provider,
   );
+
+  Future<void> restart() async {
+    controller.dispose();
+    controller = _newController();
+    await controller.initialize();
+  }
+
   Future<void> init({bool rental = false, bool onchain = false}) async {
     onchainRental = onchain;
     await vault.importPrivateKeyWallet(
@@ -444,7 +453,7 @@ void main() {
     },
   );
   test(
-    'a rental debit timeout looks up the same client request instead of creating another order',
+    'a rental debit timeout followed by restart reconciles the original order',
     () async {
       final f = _TronFixture();
       addTearDown(f.close);
@@ -457,8 +466,12 @@ void main() {
       expect(p.steps.first.state, 'uncertain');
       expect(f.creates, 1);
       expect(f.transferCount, 0);
-      await f.controller.execute(p);
-      expect(p.state, 'completed');
+      await f.restart();
+      final restored = f.controller.batches[p.id]!;
+      expect(restored.steps.first.id, p.steps.first.id);
+      expect(restored.steps.first.requestStarted, isTrue);
+      await f.controller.execute(restored);
+      expect(restored.state, 'completed');
       expect(
         f.creates,
         2,

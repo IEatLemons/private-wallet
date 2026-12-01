@@ -73,6 +73,11 @@ Future<void> tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> openOmniAccounts(WidgetTester tester) async {
+  await tap(tester, find.byKey(const ValueKey('wallet-nav-wallets')));
+  await tap(tester, find.byKey(const ValueKey('manage-category-omni')));
+}
+
 Future<void> start(
   WidgetTester tester,
   WalletVault vault,
@@ -450,7 +455,10 @@ void main() {
       await tap(tester, find.byTooltip('关闭'));
       expect(find.byType(AssetsPage), findsOneWidget);
       expect(find.text('返回首页'), findsNothing);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(
+        find.byType(NavigationBar),
+        size.width < 760 ? findsOneWidget : findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
   }

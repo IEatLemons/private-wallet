@@ -907,6 +907,8 @@ class _SendSheetState extends State<SendSheet> {
         final tx = await widget.onSend!(recipient, amount);
         if (mounted) closeWalletPanel(context, tx);
       }
+    } on _CancelledWalletApproval {
+      if (mounted) setState(() => sending = false);
     } catch (e) {
       if (mounted) {
         setState(() {

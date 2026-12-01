@@ -11,7 +11,8 @@ import 'package:http/testing.dart';
 import 'package:stone_wallet/main.dart' show WalletTheme;
 import 'package:stone_wallet/wallet_core.dart';
 
-import 'network_management_test.dart' show RpcFixture, start, tap;
+import 'network_management_test.dart'
+    show openOmniAccounts, RpcFixture, start, tap;
 import 'widget_test.dart' show MapSecretStore;
 
 const _phrase =
@@ -653,7 +654,7 @@ void main() {
       clientFactory: () => _legacyPoolServer((_) => reply.future),
     );
     await start(tester, vault, RpcFixture(), omniAddressPools: pools);
-    await tap(tester, find.byKey(const ValueKey('wallet-nav-addressPool')));
+    await openOmniAccounts(tester);
     const palette = WalletTheme.light;
     expectConnectionStatus(tester, connection, '尚未检查', palette.muted);
 
@@ -799,14 +800,7 @@ void main() {
           omniAddressPools: pools,
         );
         pools.maintenance.stop();
-        await tap(
-          tester,
-          find.byKey(
-            ValueKey(
-              width >= 760 ? 'wallet-nav-addressPool' : 'open-address-pool',
-            ),
-          ),
-        );
+        await openOmniAccounts(tester);
         expect(requestCount, 2);
         await tap(
           tester,
@@ -1072,7 +1066,7 @@ void main() {
       store.values[receipt] = jsonEncode({
         'confirmed': {'time': time},
       });
-      await tap(tester, find.byKey(const ValueKey('wallet-nav-addressPool')));
+      await openOmniAccounts(tester);
       final entry = find.byKey(
         ValueKey(('omni-platform-entry', connection.service, 'uepay')),
       );
@@ -1564,6 +1558,31 @@ void main() {
     },
   );
 
+  test('directory refresh keeps locally removed platforms hidden', () async {
+    final connection = _connection();
+    final store = MapSecretStore({
+      'stone_wallet.v1.omni_projects': jsonEncode({
+        'version': 1,
+        'projects': [
+          OmniPoolProject(
+            connection: connection,
+            name: 'Test',
+            removedPlatforms: const {'shop'},
+          ),
+        ],
+      }),
+    });
+    _mockPoolNative((_) => null);
+    final pools = OmniAddressPools(
+      WalletVault(store: store, useMacWalletDatabase: true),
+      clientFactory: () =>
+          _legacyPoolServer((_) async => _platformReply(['shop', 'retained'])),
+    );
+    final updated = await pools.refreshProject((await pools.projects()).single);
+    expect(updated.platforms.map((entry) => entry.code), ['retained']);
+    expect((await pools.projects()).single.removedPlatforms, {'shop'});
+  });
+
   test('signed response binds request, exact path, status and body', () async {
     final connection = _connection();
     const id = 'aabb';
@@ -1657,6 +1676,64 @@ void main() {
       ),
     );
   });
+
+  test(
+    'presence sends only a monitoring heartbeat and checks the reply',
+    () async {
+      const body = '{"state":"monitoring","error_code":""}';
+      var reply = '{"state":"monitoring","server_time":"2026-12-01T00:00:00Z"}';
+      var signed = true;
+      final client = OmniPoolClient(
+        _connection(),
+        deviceKey: 'device-key',
+        sign: (message) async {
+          final fields = utf8.decode(message).split('\n');
+          expect(fields[4], 'POST');
+          expect(fields[5], '/internal/v2/vault/health?platform=shop+%2B');
+          expect(fields[6], sha256.convert(utf8.encode(body)).toString());
+          return Uint8List(1);
+        },
+        verify: (_, _, _) async => signed,
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/internal/v2/vault/health');
+          expect(request.url.queryParameters, {'platform': 'shop +'});
+          expect(request.body, body);
+          return http.Response(
+            reply,
+            200,
+            headers: {'x-vault-signature': 'AA=='},
+          );
+        }),
+      );
+      addTearDown(client.close);
+      await client.monitorPresence('shop +');
+      reply = '{"state":"recorded"}';
+      await client.monitorPresence('shop +');
+      reply = '{"state":"ready","server_time":"2026-12-01T00:00:00Z"}';
+      await expectLater(
+        client.monitorPresence('shop +'),
+        throwsA(
+          isA<AddressPoolException>().having(
+            (error) => error.code,
+            'code',
+            'health_heartbeat',
+          ),
+        ),
+      );
+      signed = false;
+      await expectLater(
+        client.monitorPresence('shop +'),
+        throwsA(
+          isA<AddressPoolException>().having(
+            (error) => error.code,
+            'code',
+            'signature',
+          ),
+        ),
+      );
+    },
+  );
 
   test('temporary read failures retry with a fresh request ID', () async {
     final ids = <String>[];
@@ -1884,6 +1961,28 @@ void main() {
             final next = '${args['chain']}_next';
             seeds.single[next] =
                 (seeds.single[next] as int) + (args['count'] as int);
+          case 'pool.removalPlan':
+            return {
+              'revision': 'unchanged',
+              'platforms': [
+                {'code': 'shop', 'seeds': 1, 'addresses': 2},
+              ],
+            };
+          case 'pool.beginBackupAccess':
+            return {'path': directory.path, 'token': 'test-directory'};
+          case 'pool.removeScope':
+            expect(args, {
+              'service': connection.service,
+              'platform': 'shop',
+              'revision': 'unchanged',
+            });
+            expect(
+              directory
+                  .listSync(recursive: true)
+                  .whereType<File>()
+                  .where((file) => file.path.endsWith('.akpool')),
+              hasLength(2),
+            );
           case 'pool.backup':
             return {'seeds': seeds, 'batches': generated};
           case 'pool.markBackedUp':
@@ -1918,6 +2017,40 @@ void main() {
       expect(restored!['batches'], hasLength(2));
       expect((restored!['active'] as Map)['mnemonic'], isNot(_phrase));
       expect(calls.where((call) => call == 'pool.markBackedUp'), hasLength(1));
+      final plan = await pools.prepareRemoval(
+        OmniPoolProject(
+          connection: connection,
+          name: 'Test',
+          platforms: const [OmniPoolPlatform('shop', 'Shop')],
+        ),
+        platform: 'shop',
+      );
+      expect(plan.addressCount, 2);
+      await expectLater(
+        pools.remove(
+          plan,
+          keepAssets: true,
+          approval: null,
+          backupDirectory: directory,
+          passphrase: 'too short',
+        ),
+        throwsA(isA<AddressPoolException>()),
+      );
+      expect(calls, isNot(contains('pool.removeScope')));
+      final saved = await pools.remove(
+        plan,
+        keepAssets: true,
+        approval: null,
+        backupDirectory: directory,
+        passphrase: _password,
+      );
+      final protectedCopy = saved!.listSync().whereType<File>().single;
+      expect(
+        latin1.decode(await protectedCopy.readAsBytes()),
+        isNot(contains(_phrase)),
+      );
+      await pools.restore(connection, 'shop', protectedCopy, _password);
+      expect(restored!['batches'], hasLength(2));
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );

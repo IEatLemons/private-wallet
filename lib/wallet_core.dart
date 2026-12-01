@@ -34,6 +34,7 @@ import 'package:web3dart/crypto.dart' as ec;
 import 'package:web3dart/json_rpc.dart' show RPCError;
 import 'package:xml/xml.dart' as xml;
 
+part 'wallet_protection.dart';
 part 'wallet_book.dart';
 part 'legacy_mnemonic.dart';
 part 'mac_wallet_book.dart';
@@ -50,6 +51,8 @@ part 'transfers.dart';
 part 'funds.dart';
 part 'fund_resources.dart';
 part 'fund_execution.dart';
+part 'fund_automation.dart';
+part 'omni_background.dart';
 
 const evmDerivationPath = "m/44'/60'/0'/0/0";
 
@@ -425,11 +428,52 @@ class _PluginSecretStore implements FlutterSecretStore {
 }
 
 class WalletVault {
-  WalletVault({SecretStore? store, bool? useMacWalletDatabase})
-    : _store = store ?? FlutterSecretStore(),
-      _database = (useMacWalletDatabase ?? (store == null && Platform.isMacOS))
-          ? const MethodChannel('asterkeel/wallet_database')
-          : null;
+  WalletVault({
+    SecretStore? store,
+    bool? useMacWalletDatabase,
+    bool? requirePassword,
+    bool backgroundWorker = false,
+  }) : _store = store ?? FlutterSecretStore(),
+       _database = (useMacWalletDatabase ?? (store == null && Platform.isMacOS))
+           ? const MethodChannel('asterkeel/wallet_database')
+           : null,
+       _requirePassword = requirePassword ?? store == null,
+       _workerMode = backgroundWorker;
+
+  final bool _workerMode;
+  _OmniWorkerGrant? _workerGrant;
+  late final background = OmniBackground(this);
+
+  Future<void> _checkWorker() async {
+    if (_workerMode) await _rawMacCall<void>('background.check');
+  }
+
+  final bool _requirePassword;
+
+  Future<void> setUpProtection(String password) async {
+    final protection = this.protection;
+    if (protection == null) throw StateError('Wallet protection is disabled');
+    if (_database != null) await _prepareDatabase();
+    await protection.enroll(password);
+  }
+
+  late final WalletProtection? protection = _requirePassword
+      ? WalletProtection._(_store, _database)
+      : null;
+
+  Future<String?> _readWalletSecret(String key) =>
+      protection?.readRecord(key) ?? _store.read(key);
+
+  Future<void> _writeWalletSecret(String key, String value) =>
+      protection?.writeRecord(key, value) ?? _store.write(key, value);
+
+  static const _automaticPaused = 'stone_wallet.automation.paused';
+
+  Future<bool> automationPaused() async =>
+      await _store.read(_automaticPaused) == 'true';
+
+  Future<void> setAutomationPaused(bool paused) =>
+      _store.write(_automaticPaused, paused.toString());
 
   static const walletBookKey = 'stone_wallet.v2.wallet_book';
   static const assetIndexerConfigsKey = 'stone_wallet.v1.asset_indexer_configs';
@@ -442,6 +486,7 @@ class WalletVault {
   Future<void> writeAppPreferences(String value) =>
       _store.write(appPreferencesKey, value);
   static const mnemonicKey = 'stone_wallet.v1.mnemonic';
+  static const recoveryTasksKey = 'stone_wallet.recovery_tasks.v1';
   static const selectedNetworkKey = 'stone_wallet.v1.selected_network';
   static const selectedNetworksKey = 'stone_wallet.v1.selected_networks';
   static const privateKeyWalletsKey = 'stone_wallet.v1.private_key_wallets';

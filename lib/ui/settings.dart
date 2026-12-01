@@ -15,6 +15,8 @@ enum SettingsDestination {
   indexer,
   securityBackup,
   security,
+  autoLock,
+  lockScreenOmni,
   backup,
   general,
   language,
@@ -278,6 +280,20 @@ final settingsEntries = <SettingsEntry>[
     Icons.shield_outlined,
     category: SettingsDestination.securityBackup,
     aliases: 'address derivation storage 地址 派生 本地存储 本機儲存',
+  ),
+  SettingsEntry(
+    'auto-lock',
+    SettingsDestination.autoLock,
+    (s) => s.securityAutoLock,
+    Icons.timer_outlined,
+    category: SettingsDestination.securityBackup,
+  ),
+  SettingsEntry(
+    'lock-screen-omni',
+    SettingsDestination.lockScreenOmni,
+    (s) => s.omniLockSettings,
+    Icons.inventory_2_outlined,
+    category: SettingsDestination.securityBackup,
   ),
   SettingsEntry(
     'backup',
@@ -597,6 +613,8 @@ SettingsDestination? _category(SettingsDestination destination) =>
       SettingsDestination.indexer => SettingsDestination.data,
       SettingsDestination.securityBackup ||
       SettingsDestination.security ||
+      SettingsDestination.autoLock ||
+      SettingsDestination.lockScreenOmni ||
       SettingsDestination.backup => SettingsDestination.securityBackup,
       SettingsDestination.general ||
       SettingsDestination.language ||
@@ -831,11 +849,20 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     return label == page ? '${s.msgSettings} › $label' : '$label › $page';
   }
 
+  String autoLockLabel(AppLocalizations s, WalletAutoLock option) =>
+      switch (option.minutes) {
+        final minutes? => s.securityAutoLockMinutes(minutes),
+        null => s.securityAutoLockOff,
+      };
+
   String? currentValue(SettingsEntry e, AppLocalizations s) {
     final p = AppSettingsScope.of(context).value;
     return switch (e.id) {
       'language' => languageLabel(context, p.language),
       'appearance' => appearanceLabel(s, p.appearance),
+      'auto-lock' => autoLockLabel(s, p.autoLock),
+      'lock-screen-omni' =>
+        p.showOmniOnLockScreen ? s.omniLockStatusShown : s.omniLockStatusHidden,
       'display-mode' || 'display' =>
         p.display == AssetDisplay.simple
             ? s.portfolioSimple
@@ -913,6 +940,14 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         ];
       case SettingsDestination.search:
         final results = searchSettings(query.text)
+            .where(
+              (item) => switch (item.destination) {
+                SettingsDestination.autoLock => shell.widget.onLock != null,
+                SettingsDestination.lockScreenOmni =>
+                  shell.vault.background.available,
+                _ => true,
+              },
+            )
             .where(
               (item) =>
                   ![
@@ -1175,9 +1210,76 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           ],
         ];
       case SettingsDestination.securityBackup:
-        return [entry('security'), entry('backup')];
+        return [
+          entry('security'),
+          if (shell.widget.onLock != null) entry('auto-lock'),
+          if (shell.vault.background.available) entry('lock-screen-omni'),
+          entry('backup'),
+          if (shell.widget.onLock case final lock?)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const ValueKey('lock-wallet'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(
+                      context,
+                    ).colorScheme.onSurfaceVariant,
+                  ),
+                  onPressed: lock,
+                  child: Text(s.securityLock),
+                ),
+              ),
+            ),
+        ];
+      case SettingsDestination.autoLock:
+        final preferences = AppSettingsScope.of(context);
+        return [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(s.securityAutoLockHint),
+          ),
+          for (final option in WalletAutoLock.values)
+            _SettingsRow(
+              key: ValueKey('settings-auto-lock-${option.name}'),
+              title: autoLockLabel(s, option),
+              selection: true,
+              selected: preferences.value.autoLock == option,
+              onTap: () => preferences.update(autoLock: option),
+            ),
+          if (preferences.saveFailed)
+            Text(s.msgPreferencesCouldNotBeSavedPreviousSettingsMay),
+        ];
+      case SettingsDestination.lockScreenOmni:
+        final preferences = AppSettingsScope.of(context);
+        return [
+          SwitchListTile(
+            key: const ValueKey('settings-show-omni-on-lock'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.omniLockShowStatus),
+            subtitle: Text(s.omniLockShowHint),
+            value: preferences.value.showOmniOnLockScreen,
+            onChanged: (show) => preferences.update(showOmniOnLockScreen: show),
+          ),
+          if (preferences.saveFailed)
+            Text(s.msgPreferencesCouldNotBeSavedPreviousSettingsMay),
+          const Divider(height: 32),
+          _OmniResumeSettings(
+            vault: shell.vault,
+            onResumed: () => shell._fundController?.automation.refreshPause(),
+          ),
+        ];
       case SettingsDestination.security:
         return [
+          if (shell.vault.protection case final protection?)
+            _WalletSecuritySettings(protection: protection),
+          TextButton.icon(
+            key: const ValueKey('open-recovery'),
+            onPressed: shell._openRecovery,
+            icon: const Icon(Icons.manage_search_outlined),
+            label: Text(s.recoveryTitle),
+          ),
           heading(s.msgWalletAddress),
           SelectableText(
             shell.account?.addressFor(shell.selectedNetwork) ?? '',

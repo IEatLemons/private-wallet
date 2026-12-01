@@ -14,7 +14,7 @@ BigInt _fb(Object? value) => BigInt.parse((value ?? '0').toString());
 int _fi(Object? value, [int fallback = 0]) => value is int ? value : fallback;
 String _fs(Object? value) => value is String ? value : '';
 String fundAddress(int chain, String address) =>
-    chain == 56 ? address.toLowerCase() : address;
+    chain == tronMainnetNetwork.id ? address : address.toLowerCase();
 String fundAccountKey(int chain, String address) =>
     '$chain:${fundAddress(chain, address)}';
 EvmNetwork fundNetwork(int id) => id == 56
@@ -135,6 +135,36 @@ class FundAccount {
   int get chain => primary.chain;
   String get address => primary.address;
   bool get signable => sources.any((s) => s.signable && !s.archived);
+
+  FundSource? get collectionSource {
+    if (conflict || binding.frozen || !binding.classified) return null;
+    final native = sources
+        .where(
+          (s) =>
+              s.id.startsWith('pool:') &&
+              s.kind == 'pool' &&
+              s.signable &&
+              !s.archived &&
+              s.reference['seed'] is String &&
+              s.project == binding.project &&
+              s.platform == binding.platform &&
+              (s.state == 'allocated' || s.state == 'available'),
+        )
+        .toList();
+    // A local label or manual binding must never resolve conflicting Omni ownership.
+    if (native.length != 1 ||
+        sources.any(
+          (s) =>
+              s.kind == 'pool' &&
+              !s.archived &&
+              (s.project != native.single.project ||
+                  s.platform != native.single.platform),
+        )) {
+      return null;
+    }
+    return native.single;
+  }
+
   bool get needsRelease =>
       sources.any(
         (s) =>
@@ -450,6 +480,36 @@ class FundStore {
       }
     }
   });
+  Future<bool> claimRental(SweepStep step, int time) {
+    if (vault._database != null) {
+      return vault._serialize(
+        () async =>
+            await vault._macCall<bool>('funds.claimRental', {
+              'id': step.id,
+              'time': time,
+            }) ==
+            true,
+      );
+    }
+    return vault._serialize(() async {
+      final row = await get('step', step.id);
+      if (row == null || row['kind'] != 'rentOrder') {
+        throw const FundsException('journal_corrupt');
+      }
+      if (row['requestStarted'] == true) return false;
+      await vault._store.write(
+        'stone_wallet.funds.step.${step.id}',
+        jsonEncode({
+          ...row,
+          'requestStarted': true,
+          'startedAt': time,
+          'state': 'uncertain',
+        }),
+      );
+      return true;
+    });
+  }
+
   Future<void> remove(String kind, String id) => vault._serialize(() async {
     if (vault._database != null) {
       await vault._macCall<void>('funds.delete', {'kind': kind, 'id': id});
@@ -550,43 +610,47 @@ class FundRepository {
     }
 
     final groupPlatforms = <String, Set<String>>{};
-    await for (final entry in vault.walletBalanceEntries()) {
-      if (!groupPlatforms.containsKey(entry.groupId)) {
-        final names = <String>{};
-        if (vault._database != null) {
-          var after = 0;
-          while (true) {
-            final page = await vault.loadWalletAliases(
-              entry.groupId,
-              after: after,
-            );
-            for (final a in page.take(50)) {
-              names.add(a.platform);
-              after = a.id;
+    if (vault._workerGrant case final grant?) {
+      grant.sponsors.forEach(add);
+    } else {
+      await for (final entry in vault.walletBalanceEntries()) {
+        if (!groupPlatforms.containsKey(entry.groupId)) {
+          final names = <String>{};
+          if (vault._database != null) {
+            var after = 0;
+            while (true) {
+              final page = await vault.loadWalletAliases(
+                entry.groupId,
+                after: after,
+              );
+              for (final a in page.take(50)) {
+                names.add(a.platform);
+                after = a.id;
+              }
+              if (page.length <= 50) break;
             }
-            if (page.length <= 50) break;
           }
+          groupPlatforms[entry.groupId] = names;
         }
-        groupPlatforms[entry.groupId] = names;
-      }
-      for (final chain in [56, tronMainnetNetwork.id]) {
-        if (entry.preferredNetworkId != null &&
-            entry.preferredNetworkId != chain) {
-          continue;
+        for (final chain in [56, tronMainnetNetwork.id]) {
+          if (entry.preferredNetworkId != null &&
+              entry.preferredNetworkId != chain) {
+            continue;
+          }
+          final aliases = groupPlatforms[entry.groupId]!;
+          add(
+            FundSource(
+              id: 'wallet:${entry.id}',
+              kind: 'wallet',
+              label: entry.displayName,
+              chain: chain,
+              address: entry.addressFor(fundNetwork(chain)),
+              platform: aliases.length == 1 ? aliases.single : '',
+              signable: !entry.legacyAddressMode,
+              reference: {'entry': entry.id, 'group': entry.groupId},
+            ),
+          );
         }
-        final aliases = groupPlatforms[entry.groupId]!;
-        add(
-          FundSource(
-            id: 'wallet:${entry.id}',
-            kind: 'wallet',
-            label: entry.displayName,
-            chain: chain,
-            address: entry.addressFor(fundNetwork(chain)),
-            platform: aliases.length == 1 ? aliases.single : '',
-            signable: !entry.legacyAddressMode,
-            reference: {'entry': entry.id, 'group': entry.groupId},
-          ),
-        );
       }
     }
     if (vault._database != null) {
@@ -724,6 +788,21 @@ class FundRepository {
       ..addAll(freshAccounts);
   }
 
+  Future<void> refreshCollectionScope(String project, String platform) async {
+    final connection = (await pools.projects())
+        .where((entry) => entry.id == project && !entry.archived)
+        .firstOrNull;
+    if (connection == null ||
+        !connection.platforms.any((entry) => entry.code == platform)) {
+      throw const FundsException('binding_changed');
+    }
+    try {
+      await pools.sync(connection.connection, platform);
+    } on AddressPoolException {
+      throw const FundsException('binding_changed');
+    }
+  }
+
   Future<void> validateCurrent(FundAccount a) async {
     final raw = await store.get('binding', a.key);
     final inferred =
@@ -753,10 +832,13 @@ class FundRepository {
       if (project == null || project.archived) {
         throw const FundsException('binding_changed');
       }
-      final snapshot = await pools.snapshot(
-        project.connection,
-        source.platform,
-      );
+      var snapshot = await pools.snapshot(project.connection, source.platform);
+      final syncedAt = DateTime.tryParse(_fs(snapshot['synced_at']));
+      final age = syncedAt == null ? null : DateTime.now().difference(syncedAt);
+      if (age == null || age.isNegative || age > const Duration(minutes: 2)) {
+        await refreshCollectionScope(source.project, source.platform);
+        snapshot = await pools.snapshot(project.connection, source.platform);
+      }
       final row = (snapshot['addresses'] as List? ?? [])
           .map(_fm)
           .where(
@@ -779,33 +861,18 @@ class FundRepository {
     }
   }
 
-  Future<WalletAccount> signingAccount(FundAccount account) async {
+  Future<WalletAccount> signingAccount(
+    FundAccount account, {
+    bool nativePoolOnly = false,
+  }) async {
     if (!account.signable) throw const FundsException('cannot_sign');
-    for (final s in account.sources.where((s) => s.signable && !s.archived)) {
+    final sources = nativePoolOnly
+        ? [?account.collectionSource]
+        : account.sources.where((s) => s.signable && !s.archived);
+    for (final s in sources) {
       WalletAccount? key;
       if (s.kind == 'wallet') {
-        if (vault._database != null) {
-          final r = await vault._macCall<Map<Object?, Object?>>(
-            'funds.walletAccount',
-            {'id': s.reference['entry']},
-          );
-          if (r != null) {
-            key = r['kind'] == 'mnemonic'
-                ? WalletAccount.fromMnemonic(
-                    r['secret'] as String,
-                    accountIndex: r['account_index'] as int,
-                    evmPath: r['evm_path'] as String?,
-                    tronPath: r['tron_path'] as String?,
-                    legacyAddressMode: r['legacy_address_mode'] == 1,
-                  )
-                : WalletAccount.fromPrivateKey(r['secret'] as String);
-          }
-        } else {
-          key = (await vault.loadPortfolio()).accounts
-              .where((a) => a.id == s.reference['entry'])
-              .firstOrNull
-              ?.account;
-        }
+        key = await vault.signingWalletAccount(s.reference['entry'] as String);
       } else {
         final phrase = await vault._macCall<String>('funds.poolSeed', {
           'id': s.reference['seed'],

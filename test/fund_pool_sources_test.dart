@@ -110,12 +110,48 @@ void main() {
       expect(local.binding.project, c.service);
       expect(local.binding.platform, 'CARDPIE');
       expect(local.binding.purpose, FundPurpose.userDeposit);
+      expect(local.collectionSource?.id, startsWith('pool:'));
+      final csv = FundSource(
+        id: 'wallet:imported',
+        kind: 'wallet',
+        label: 'CSV',
+        chain: 56,
+        address: local.address,
+        reference: const {'entry': 'imported'},
+      );
       expect(
-        (await repo.signingAccount(local)).checksumAddress,
+        FundAccount(local.key, [csv], local.binding).collectionSource,
+        isNull,
+      );
+      expect(
+        FundAccount(local.key, [
+          csv,
+          ...local.sources,
+        ], local.binding).collectionSource?.id,
+        startsWith('pool:'),
+      );
+      expect(
+        FundAccount(
+          local.key,
+          local.sources,
+          FundBinding(
+            project: local.binding.project,
+            platform: 'another-platform',
+            purpose: FundPurpose.userDeposit,
+          ),
+        ).collectionSource,
+        isNull,
+      );
+      expect(
+        (await repo.signingAccount(
+          local,
+          nativePoolOnly: true,
+        )).checksumAddress,
         old.checksumAddress,
       );
       final remote = repo.accounts[fundAccountKey(56, other.checksumAddress)]!;
       expect(remote.signable, false);
+      expect(remote.collectionSource, isNull);
       expect(remote.needsRelease, true);
       await expectLater(
         repo.signingAccount(remote),

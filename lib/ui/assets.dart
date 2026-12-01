@@ -11,6 +11,7 @@ class AssetsPage extends StatefulWidget {
     required this.onRefresh,
     required this.onHoldingTap,
     required this.onSend,
+    this.onReceive,
     required this.onWalletBalances,
     required this.onManageNetworks,
     required this.onManageTokens,
@@ -30,6 +31,7 @@ class AssetsPage extends StatefulWidget {
   final Map<int, DiscoverySnapshot> discovery;
   final Future<void> Function() onRefresh, onContinueDiscovery;
   final ValueChanged<PortfolioHolding> onHoldingTap;
+  final VoidCallback? onReceive;
   final VoidCallback onSend,
       onWalletBalances,
       onManageNetworks,
@@ -449,6 +451,13 @@ class _AssetsPageState extends State<AssetsPage> {
                 icon: const Icon(Icons.north_east, size: 18),
                 label: Text(tr(context, MessageCode.msgSend)),
               ),
+              if (widget.onReceive != null)
+                OutlinedButton.icon(
+                  key: const ValueKey('portfolio-receive'),
+                  onPressed: widget.onReceive,
+                  icon: const Icon(Icons.qr_code, size: 18),
+                  label: Text(AppLocalizations.of(context).walletReceive),
+                ),
               OutlinedButton.icon(
                 key: const ValueKey('portfolio-wallet-balances'),
                 onPressed: widget.onWalletBalances,

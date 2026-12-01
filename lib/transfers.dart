@@ -32,12 +32,20 @@ class PreparedWalletTransfer {
   final Future<SignedChainTransaction> Function() _sign;
   final Future<String> Function(SignedChainTransaction) _broadcast;
   bool _used = false;
+  void Function()? _authorizeSigning;
+
+  void requireSigningAuthorization(void Function() check) {
+    _authorizeSigning = check;
+  }
+
+  void checkSigningAuthorization() => _authorizeSigning?.call();
 
   Future<SignedChainTransaction> sign() async {
     if (_used ||
         DateTime.now().difference(_preparedAt) > const Duration(minutes: 2)) {
       throw const WalletInputException(MessageCode.transferReviewExpired);
     }
+    checkSigningAuthorization();
     _used = true;
     return _sign();
   }

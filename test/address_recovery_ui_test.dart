@@ -28,6 +28,25 @@ Future<void> pumpRecovery(WidgetTester tester, bool Function() done) async {
   await tester.pump();
 }
 
+Future<void> openRecoverySettings(WidgetTester tester) async {
+  if (find.byKey(const ValueKey('settings-hub')).evaluate().isEmpty) {
+    await tap(tester, find.byKey(const ValueKey('open-settings')));
+  }
+  final category = find.byKey(const ValueKey('settings-entry-security-backup'));
+  if (category.evaluate().isNotEmpty) {
+    await tap(tester, category);
+  } else {
+    await tap(
+      tester,
+      find.byKey(const ValueKey('settings-nav-security-backup')),
+    );
+  }
+  await tap(tester, find.byKey(const ValueKey('settings-entry-security')));
+  await tester.ensureVisible(find.byKey(const ValueKey('open-recovery')));
+  await tester.tap(find.byKey(const ValueKey('open-recovery')));
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   for (final size in [const Size(1200, 900), const Size(390, 844)]) {
     testWidgets(
@@ -45,10 +64,7 @@ void main() {
           await tester.pumpWidget(RepaintBoundary(key: preview, child: app));
           await tester.pumpAndSettle();
         }
-        final entry = size.width > 800
-            ? find.byKey(const ValueKey('wallet-nav-recovery'))
-            : find.byKey(const ValueKey('open-recovery'));
-        await tap(tester, entry);
+        await openRecoverySettings(tester);
         expect(find.byType(AddressRecoveryPage), findsOneWidget);
         final page = tester.widget<AddressRecoveryPage>(
           find.byType(AddressRecoveryPage),
@@ -124,7 +140,7 @@ void main() {
         store: MapSecretStore({WalletVault.mnemonicKey: phraseA}),
       );
       await start(tester, vault, RpcFixture(), size: const Size(1200, 900));
-      await tap(tester, find.byKey(const ValueKey('wallet-nav-recovery')));
+      await openRecoverySettings(tester);
       final controller = tester
           .widget<AddressRecoveryPage>(find.byType(AddressRecoveryPage))
           .controller;
@@ -162,7 +178,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('wallet-nav-settings')));
       await tester.pump();
       expect(find.byType(AddressRecoveryPage), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('wallet-nav-recovery')));
+      await openRecoverySettings(tester);
       await tester.pump();
       await tester.ensureVisible(find.byKey(const ValueKey('recovery-pause')));
       await tester.tap(find.byKey(const ValueKey('recovery-pause')));

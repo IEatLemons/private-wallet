@@ -9,6 +9,450 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get securityVerify => '验证';
+
+  @override
+  String get walletAddressChecked => '余额查询时间';
+
+  @override
+  String get walletRevealPrivateKey => '查看私钥';
+
+  @override
+  String get walletSecretHidden => '内容已隐藏';
+
+  @override
+  String get walletShowSecret => '显示';
+
+  @override
+  String get walletHideSecret => '隐藏';
+
+  @override
+  String get walletCopyPrivateKey => '复制私钥';
+
+  @override
+  String get walletPrivateKeyCopied => '私钥已复制';
+
+  @override
+  String get walletSecretCopyFailed => '复制失败，请重试。';
+
+  @override
+  String get activityStatus => '状态';
+
+  @override
+  String get securityLegacyCopies => '部分旧版钥匙串条目仍存在。下次解锁钱包时会重试清理。';
+
+  @override
+  String get securityPassword => '钱包密码';
+
+  @override
+  String get securityCreatePassword => '设置钱包密码';
+
+  @override
+  String get securityConfirmPassword => '再次输入密码';
+
+  @override
+  String get securityLocked => '钱包已锁定';
+
+  @override
+  String get securityUnlock => '解锁';
+
+  @override
+  String get securityUnlockHint => '输入钱包密码访问你的账户。';
+
+  @override
+  String get securitySetupHint =>
+      '请使用 12–256 个字符。离线保管助记词、私钥和 Omni 备份凭证，忘记密码时可用来恢复钱包。';
+
+  @override
+  String get securityWrongPassword => '钱包密码不正确。';
+
+  @override
+  String get securityPasswordLength => '钱包密码需要 12–256 个字符。';
+
+  @override
+  String get securityPasswordMismatch => '两次输入的密码不一致。';
+
+  @override
+  String get securityInvalidCode => '验证码无效。';
+
+  @override
+  String get securityUsedCode => '请等待验证器生成新的动态码。';
+
+  @override
+  String get securityRetry => '尝试次数过多，请稍后重试。';
+
+  @override
+  String get securityStorageError => '无法读取或保存钱包保护数据，请检查安全存储后重试。';
+
+  @override
+  String get securityCode => '动态验证码';
+
+  @override
+  String get securityNewCode => '新验证器的动态码';
+
+  @override
+  String get securityScanFactor =>
+      '使用 Google Authenticator 扫码或输入配置密钥，再用生成的 6 位动态码验证。';
+
+  @override
+  String get securityBindFactor => '绑定验证器';
+
+  @override
+  String get securityReplaceFactor => '更换验证器';
+
+  @override
+  String get securityRecoveryCodes => '恢复码';
+
+  @override
+  String get securitySaveCodes => '请离线保管恢复码。验证器丢失时，可用钱包密码和其中一枚恢复码重新绑定。';
+
+  @override
+  String get securityCodesSaved => '已保存恢复码';
+
+  @override
+  String get securityConfirmSensitive => '验证敏感操作';
+
+  @override
+  String get securityConfirmTransfer => '授权转账';
+
+  @override
+  String get securityChangePassword => '修改钱包密码';
+
+  @override
+  String get securityAutoLock => '自动锁定';
+
+  @override
+  String get securityAutoLockHint => '闲置达到所选时长后，需输入钱包密码解锁。';
+
+  @override
+  String securityAutoLockMinutes(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String get securityAutoLockOff => '关闭';
+
+  @override
+  String get securityNewPassword => '新钱包密码';
+
+  @override
+  String get securityFactorEnabled => '已启用动态验证';
+
+  @override
+  String get securityFactorHint => '用于密钥导出和批量归集';
+
+  @override
+  String get securityRecoverFactor => '恢复验证器访问';
+
+  @override
+  String get securityRecoveryCode => '恢复码';
+
+  @override
+  String get securityShowPassword => '显示密码';
+
+  @override
+  String get securityHidePassword => '隐藏密码';
+
+  @override
+  String get omniLockSettings => '锁定页 Omni';
+
+  @override
+  String get omniLockShowStatus => '锁定页显示 Omni 状态';
+
+  @override
+  String get omniLockShowHint => '只显示各类作业状态。暂停入口始终可用。';
+
+  @override
+  String get omniLockStatusShown => '显示状态';
+
+  @override
+  String get omniLockStatusHidden => '隐藏状态';
+
+  @override
+  String get omniLockControls => 'Omni 状态';
+
+  @override
+  String get omniGuideRefillNext => '在 Omni 选择平台，再点「后台补库」。';
+
+  @override
+  String get omniGuideSweepNext => '选择已启用的归集规则，再点电脑图标。';
+
+  @override
+  String get omniGuideHidden => '要开启后台作业，请先解锁，再选择平台或归集规则。';
+
+  @override
+  String get omniGuideApproval => '等待 macOS 许可';
+
+  @override
+  String get omniGuideAllowInSettings => '在「登录项与扩展」允许星舟钱包在后台运行。';
+
+  @override
+  String get omniGuideOpenSettings => '系统设置';
+
+  @override
+  String get omniGuideUnlockSetup => '解锁后设置';
+
+  @override
+  String get omniGuideUnlockResume => '解锁后恢复';
+
+  @override
+  String get omniGuideResume => '已暂停，验证身份后可恢复。';
+
+  @override
+  String get omniGuideSettingsFailed => '无法打开系统设置。';
+
+  @override
+  String get omniActivityConnection => '连接状态';
+
+  @override
+  String get omniActivityCurrentTask => '当前任务';
+
+  @override
+  String get omniActivityNoConnectionRecord => '暂无连接检查记录';
+
+  @override
+  String get omniActivityNoConnections => '未配置连接';
+
+  @override
+  String get omniActivityNotChecked => '尚未检查连接';
+
+  @override
+  String omniActivityConnected(int connected, int total) {
+    return '$connected/$total 个连接正常';
+  }
+
+  @override
+  String omniActivityLastChecked(String time) {
+    return '最近检查 $time';
+  }
+
+  @override
+  String omniActivityStarted(String time) {
+    return '开始于 $time';
+  }
+
+  @override
+  String get omniActivityIdle => '当前无任务';
+
+  @override
+  String get omniActivityUnknown => '暂无法确认运行状态';
+
+  @override
+  String get omniActivityCheckingInventory => '正在检查库存';
+
+  @override
+  String get omniActivitySyncingAddresses => '正在同步地址';
+
+  @override
+  String get omniActivityRefilling => '正在补库';
+
+  @override
+  String get omniActivityReconciling => '正在核对归集记录';
+
+  @override
+  String get omniActivityCheckingCollection => '正在检查归集规则';
+
+  @override
+  String get omniActivityCollecting => '正在执行归集步骤';
+
+  @override
+  String get omniLockPauseAction => '暂停';
+
+  @override
+  String get omniLockRefill => '同步与补库';
+
+  @override
+  String get omniLockSweep => '自动归集';
+
+  @override
+  String get omniLockOff => '未开启';
+
+  @override
+  String get omniLockOnline => '可运行';
+
+  @override
+  String get omniLockWaiting => '后台服务暂未响应';
+
+  @override
+  String get omniLockPaused => '已暂停';
+
+  @override
+  String get omniLockUnknown => '暂无法读取状态';
+
+  @override
+  String get omniLockPauseRefill => '暂停同步与补库';
+
+  @override
+  String get omniLockPauseSweep => '暂停自动归集';
+
+  @override
+  String get omniLockPauseHint => '暂停后续作业。已提交的订单和转账仍可核对。恢复请先解锁并进入设置。';
+
+  @override
+  String omniLockPauseDone(String job) {
+    return '已暂停$job。';
+  }
+
+  @override
+  String get omniLockPauseFailed => '暂停失败，请重试。';
+
+  @override
+  String get omniLockResume => '恢复全部已暂停的 Omni 作业';
+
+  @override
+  String get omniLockNoPauses => '当前没有已暂停的 Omni 作业。';
+
+  @override
+  String get securityLock => '锁定钱包';
+
+  @override
+  String get activityTitle => '动态';
+
+  @override
+  String get walletAccountsTitle => '账户';
+
+  @override
+  String get walletReceive => '收款';
+
+  @override
+  String get omniCollect => '归集';
+
+  @override
+  String get omniRemoveEnvironment => '删除环境';
+
+  @override
+  String get omniRemovePlatform => '删除平台';
+
+  @override
+  String get omniRemoveLocalOnly => '从本机钱包删除此范围及本地地址库。链上资金和 Omni 服务端记录仍保留。';
+
+  @override
+  String omniRemovePlatformCount(int count) {
+    return '涉及 $count 个平台';
+  }
+
+  @override
+  String omniRemoveAssetCount(int addresses, int seeds) {
+    return '本机已生成 $addresses 个地址，涉及 $seeds 组助记词。';
+  }
+
+  @override
+  String get omniRemoveKeepAssets => '保留资产（加密备份）';
+
+  @override
+  String get omniRemoveKeepAssetsHint => '为每个含助记词的平台保存可恢复的 .akpool 文件。';
+
+  @override
+  String get omniRemoveNoBackupWarning => '没有可用备份时，删除本机助记词后可能无法动用相关地址上的资金。';
+
+  @override
+  String get omniRemoveConfirm => '确认删除';
+
+  @override
+  String get omniRemoveWithBackup => '备份后删除';
+
+  @override
+  String get omniRemoveWithoutBackup => '删除且不备份';
+
+  @override
+  String get omniRemoveBackupDestination => '选择加密备份保存位置';
+
+  @override
+  String get omniRemoveComplete => '已从本机删除。';
+
+  @override
+  String omniRemoveBackupComplete(String path) {
+    return '已从本机删除。已校验的备份保存在 $path';
+  }
+
+  @override
+  String get omniRemoveChanged => '地址库或平台范围已经变化，请重新查看删除清单。';
+
+  @override
+  String get omniRemoveJobs => '此范围仍有后台补库或归集授权。请先撤销相应授权，再删除。';
+
+  @override
+  String get omniRemoveBusy => '这些地址还有正在处理的交易或归集。请在作业处理完后再删除。';
+
+  @override
+  String get omniRemoveRecoverPlatform => '恢复已删除的平台';
+
+  @override
+  String get omniRemoveRecoverHint =>
+      '如果你有此平台的 .akpool 备份，可以先恢复助记词和地址，再重新添加平台。';
+
+  @override
+  String get omniRemoveReaddPlatform => '仅重新添加';
+
+  @override
+  String get backgroundPresence => '锁定后保持在线';
+
+  @override
+  String get backgroundPresenceHint =>
+      '允许这台 Mac 在钱包锁定或退出后向此平台发送在线心跳。补库和归集需要各自授权。';
+
+  @override
+  String get backgroundPresenceSent => '心跳已送达';
+
+  @override
+  String get omniLockPresence => '保持连接';
+
+  @override
+  String get omniLockPausePresence => '暂停保持连接';
+
+  @override
+  String get omniGuidePresenceNext => '打开 Omni 平台详情，选择「锁定后保持在线」。';
+
+  @override
+  String omniActivityLastHeartbeat(String time) {
+    return '最近心跳 $time';
+  }
+
+  @override
+  String get backgroundRefill => '后台补库';
+
+  @override
+  String get backgroundSweep => '后台归集';
+
+  @override
+  String get backgroundRefillHint =>
+      '允许这台 Mac 在界面锁定或退出时，从本平台现有 Omni 钱包派生地址、验证备份并补库。';
+
+  @override
+  String get backgroundSweepHint =>
+      '允许这台 Mac 在界面锁定或退出时执行已批准的归集规则。手续费和资源仅使用明确选定的独立专用账户。';
+
+  @override
+  String get backgroundEnabled => 'macOS 后台项目已启用';
+
+  @override
+  String get backgroundApproval => '请在 macOS 系统设置中允许后台项目。';
+
+  @override
+  String get backgroundOff => '后台项目未启用';
+
+  @override
+  String get backgroundUnavailable => '需要 macOS 13 或更新版本';
+
+  @override
+  String get backgroundMissing => '找不到钱包内置的后台项目，请重新安装应用。';
+
+  @override
+  String get backgroundInstallFailed => 'macOS 暂时无法注册后台服务。请重试。';
+
+  @override
+  String get backgroundInstallRetry => '重试注册';
+
+  @override
+  String get backgroundSettings => '打开登录项设置';
+
+  @override
+  String get backgroundRevoke => '撤销后台授权';
+
+  @override
+  String get backgroundAuthorize => '授权后台作业';
+
+  @override
   String get appName => '星舟钱包';
 
   @override
@@ -52,6 +496,35 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get manageNewestSort => '最新添加';
+
+  @override
+  String get manageMnemonicCategory => '助记词钱包';
+
+  @override
+  String get managePrivateKeyCategory => '独立私钥地址';
+
+  @override
+  String get manageRevealPhrase => '查看助记词';
+
+  @override
+  String get manageGenerateAddress => '生成地址';
+
+  @override
+  String get manageFilters => '筛选与排序';
+
+  @override
+  String get manageFiltersActive => '已筛选';
+
+  @override
+  String get manageBatchSelect => '批量选择';
+
+  @override
+  String get manageSelectionDone => '结束选择';
+
+  @override
+  String manageAddressMatches(int count) {
+    return '$count 个地址';
+  }
 
   @override
   String manageMatches(int count) {
@@ -2770,6 +3243,22 @@ class AppLocalizationsZh extends AppLocalizations {
       'resolveRentalNote': '填写服务商核实结果及原因。这只更新任务记录；继续任务时再查询原订单或停止后续步骤。',
       'manual_reason_required': '请填写人工核实原因',
       'manual_failed': '经人工核实，该订单失败',
+      'omni_source_required': '仅可归集已核验的 Omni 原生地址库地址',
+      'autoEnable': '启用自动归集',
+      'autoDisable': '停用自动归集',
+      'autoEnabled': '自动归集',
+      'autoAmountCap': '每日归集额度',
+      'autoFees': '系统 GAS 账户',
+      'autoPause': '暂停自动归集',
+      'autoResume': '恢复自动归集',
+      'autoForeground': '未授予 macOS 后台权限时，需保持钱包打开并解锁',
+      'autoScopeHint': '使用指定 Omni 平台、用户入账用途、金额上限和系统 GAS 账户的已启用策略。试算只查询余额和费用。',
+      'automatic_rule_invalid': '请检查范围、金额上限、系统 GAS 账户和租赁对账配置。',
+      'automatic_paused': '自动归集已暂停',
+      'background_scope': '后台授权或来源不可用',
+      'background_dedicated_sponsor': '请用独立私钥导入该链的专用手续费或资源账户',
+      'background_owned': '此任务由后台服务执行',
+      'background_paused': '后台执行已暂停',
       'other': '—',
     });
     return '$_temp0';
@@ -3076,6 +3565,450 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   AppLocalizationsZhHant() : super('zh_Hant');
 
   @override
+  String get securityVerify => '驗證';
+
+  @override
+  String get walletAddressChecked => '餘額查詢時間';
+
+  @override
+  String get walletRevealPrivateKey => '查看私鑰';
+
+  @override
+  String get walletSecretHidden => '內容已隱藏';
+
+  @override
+  String get walletShowSecret => '顯示';
+
+  @override
+  String get walletHideSecret => '隱藏';
+
+  @override
+  String get walletCopyPrivateKey => '複製私鑰';
+
+  @override
+  String get walletPrivateKeyCopied => '私鑰已複製';
+
+  @override
+  String get walletSecretCopyFailed => '複製失敗，請重試。';
+
+  @override
+  String get activityStatus => '狀態';
+
+  @override
+  String get securityLegacyCopies => '部分舊版鑰匙圈項目仍存在。下次解鎖錢包時會重試清理。';
+
+  @override
+  String get securityPassword => '錢包密碼';
+
+  @override
+  String get securityCreatePassword => '設定錢包密碼';
+
+  @override
+  String get securityConfirmPassword => '再次輸入密碼';
+
+  @override
+  String get securityLocked => '錢包已鎖定';
+
+  @override
+  String get securityUnlock => '解鎖';
+
+  @override
+  String get securityUnlockHint => '輸入錢包密碼以存取你的帳戶。';
+
+  @override
+  String get securitySetupHint =>
+      '請使用 12–256 個字元。離線保管助記詞、私鑰和 Omni 備份憑證，忘記密碼時可用來復原錢包。';
+
+  @override
+  String get securityWrongPassword => '錢包密碼不正確。';
+
+  @override
+  String get securityPasswordLength => '錢包密碼需要 12–256 個字元。';
+
+  @override
+  String get securityPasswordMismatch => '兩次輸入的密碼不一致。';
+
+  @override
+  String get securityInvalidCode => '驗證碼無效。';
+
+  @override
+  String get securityUsedCode => '請等待驗證器產生新的動態碼。';
+
+  @override
+  String get securityRetry => '嘗試次數過多，請稍後重試。';
+
+  @override
+  String get securityStorageError => '無法讀取或儲存錢包保護資料，請檢查安全儲存空間後重試。';
+
+  @override
+  String get securityCode => '動態驗證碼';
+
+  @override
+  String get securityNewCode => '新驗證器的動態碼';
+
+  @override
+  String get securityScanFactor =>
+      '使用 Google Authenticator 掃碼或輸入設定金鑰，再用產生的 6 位動態碼驗證。';
+
+  @override
+  String get securityBindFactor => '綁定驗證器';
+
+  @override
+  String get securityReplaceFactor => '更換驗證器';
+
+  @override
+  String get securityRecoveryCodes => '復原碼';
+
+  @override
+  String get securitySaveCodes => '請離線保管復原碼。驗證器遺失時，可用錢包密碼和其中一組復原碼重新綁定。';
+
+  @override
+  String get securityCodesSaved => '已儲存復原碼';
+
+  @override
+  String get securityConfirmSensitive => '驗證敏感操作';
+
+  @override
+  String get securityConfirmTransfer => '授權轉帳';
+
+  @override
+  String get securityChangePassword => '修改錢包密碼';
+
+  @override
+  String get securityAutoLock => '自動鎖定';
+
+  @override
+  String get securityAutoLockHint => '閒置達到所選時間後，需輸入錢包密碼解鎖。';
+
+  @override
+  String securityAutoLockMinutes(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String get securityAutoLockOff => '關閉';
+
+  @override
+  String get securityNewPassword => '新錢包密碼';
+
+  @override
+  String get securityFactorEnabled => '已啟用動態驗證';
+
+  @override
+  String get securityFactorHint => '用於金鑰匯出和批次歸集';
+
+  @override
+  String get securityRecoverFactor => '復原驗證器存取';
+
+  @override
+  String get securityRecoveryCode => '復原碼';
+
+  @override
+  String get securityShowPassword => '顯示密碼';
+
+  @override
+  String get securityHidePassword => '隱藏密碼';
+
+  @override
+  String get omniLockSettings => '鎖定頁 Omni';
+
+  @override
+  String get omniLockShowStatus => '鎖定頁顯示 Omni 狀態';
+
+  @override
+  String get omniLockShowHint => '只顯示各類作業狀態。暫停入口始終可用。';
+
+  @override
+  String get omniLockStatusShown => '顯示狀態';
+
+  @override
+  String get omniLockStatusHidden => '隱藏狀態';
+
+  @override
+  String get omniLockControls => 'Omni 狀態';
+
+  @override
+  String get omniGuideRefillNext => '在 Omni 選擇平台，再點「背景補庫」。';
+
+  @override
+  String get omniGuideSweepNext => '選擇已啟用的歸集規則，再點電腦圖示。';
+
+  @override
+  String get omniGuideHidden => '要開啟背景作業，請先解鎖，再選擇平台或歸集規則。';
+
+  @override
+  String get omniGuideApproval => '等待 macOS 許可';
+
+  @override
+  String get omniGuideAllowInSettings => '在「登入項目與延伸功能」允許星舟錢包在背景執行。';
+
+  @override
+  String get omniGuideOpenSettings => '系統設定';
+
+  @override
+  String get omniGuideUnlockSetup => '解鎖後設定';
+
+  @override
+  String get omniGuideUnlockResume => '解鎖後恢復';
+
+  @override
+  String get omniGuideResume => '已暫停，驗證身分後可恢復。';
+
+  @override
+  String get omniGuideSettingsFailed => '無法開啟系統設定。';
+
+  @override
+  String get omniActivityConnection => '連線狀態';
+
+  @override
+  String get omniActivityCurrentTask => '目前作業';
+
+  @override
+  String get omniActivityNoConnectionRecord => '暫無連線檢查記錄';
+
+  @override
+  String get omniActivityNoConnections => '未設定連線';
+
+  @override
+  String get omniActivityNotChecked => '尚未檢查連線';
+
+  @override
+  String omniActivityConnected(int connected, int total) {
+    return '$connected/$total 個連線正常';
+  }
+
+  @override
+  String omniActivityLastChecked(String time) {
+    return '最近檢查 $time';
+  }
+
+  @override
+  String omniActivityStarted(String time) {
+    return '開始於 $time';
+  }
+
+  @override
+  String get omniActivityIdle => '目前沒有作業';
+
+  @override
+  String get omniActivityUnknown => '暫無法確認執行狀態';
+
+  @override
+  String get omniActivityCheckingInventory => '正在檢查庫存';
+
+  @override
+  String get omniActivitySyncingAddresses => '正在同步地址';
+
+  @override
+  String get omniActivityRefilling => '正在補庫';
+
+  @override
+  String get omniActivityReconciling => '正在核對歸集記錄';
+
+  @override
+  String get omniActivityCheckingCollection => '正在檢查歸集規則';
+
+  @override
+  String get omniActivityCollecting => '正在執行歸集步驟';
+
+  @override
+  String get omniLockPauseAction => '暫停';
+
+  @override
+  String get omniLockRefill => '同步與補庫';
+
+  @override
+  String get omniLockSweep => '自動歸集';
+
+  @override
+  String get omniLockOff => '未開啟';
+
+  @override
+  String get omniLockOnline => '可執行';
+
+  @override
+  String get omniLockWaiting => '背景服務暫未回應';
+
+  @override
+  String get omniLockPaused => '已暫停';
+
+  @override
+  String get omniLockUnknown => '暫無法讀取狀態';
+
+  @override
+  String get omniLockPauseRefill => '暫停同步與補庫';
+
+  @override
+  String get omniLockPauseSweep => '暫停自動歸集';
+
+  @override
+  String get omniLockPauseHint => '暫停後續作業。已提交的訂單和轉帳仍可核對。請先解鎖並進入設定以恢復。';
+
+  @override
+  String omniLockPauseDone(String job) {
+    return '已暫停$job。';
+  }
+
+  @override
+  String get omniLockPauseFailed => '暫停失敗，請重試。';
+
+  @override
+  String get omniLockResume => '恢復所有已暫停的 Omni 作業';
+
+  @override
+  String get omniLockNoPauses => '目前沒有已暫停的 Omni 作業。';
+
+  @override
+  String get securityLock => '鎖定錢包';
+
+  @override
+  String get activityTitle => '動態';
+
+  @override
+  String get walletAccountsTitle => '帳戶';
+
+  @override
+  String get walletReceive => '收款';
+
+  @override
+  String get omniCollect => '歸集';
+
+  @override
+  String get omniRemoveEnvironment => '刪除環境';
+
+  @override
+  String get omniRemovePlatform => '刪除平台';
+
+  @override
+  String get omniRemoveLocalOnly => '從本機錢包刪除此範圍及本機地址庫。鏈上資金和 Omni 伺服器記錄仍保留。';
+
+  @override
+  String omniRemovePlatformCount(int count) {
+    return '涉及 $count 個平台';
+  }
+
+  @override
+  String omniRemoveAssetCount(int addresses, int seeds) {
+    return '本機已產生 $addresses 個地址，涉及 $seeds 組助記詞。';
+  }
+
+  @override
+  String get omniRemoveKeepAssets => '保留資產（加密備份）';
+
+  @override
+  String get omniRemoveKeepAssetsHint => '為每個含助記詞的平台儲存可復原的 .akpool 檔案。';
+
+  @override
+  String get omniRemoveNoBackupWarning => '沒有可用備份時，刪除本機助記詞後可能無法動用相關地址上的資金。';
+
+  @override
+  String get omniRemoveConfirm => '確認刪除';
+
+  @override
+  String get omniRemoveWithBackup => '備份後刪除';
+
+  @override
+  String get omniRemoveWithoutBackup => '刪除且不備份';
+
+  @override
+  String get omniRemoveBackupDestination => '選擇加密備份儲存位置';
+
+  @override
+  String get omniRemoveComplete => '已從本機刪除。';
+
+  @override
+  String omniRemoveBackupComplete(String path) {
+    return '已從本機刪除。已驗證的備份儲存在 $path';
+  }
+
+  @override
+  String get omniRemoveChanged => '地址庫或平台範圍已變更，請重新查看刪除清單。';
+
+  @override
+  String get omniRemoveJobs => '此範圍仍有背景補庫或歸集授權。請先撤銷相應授權，再刪除。';
+
+  @override
+  String get omniRemoveBusy => '這些地址仍有處理中的交易或歸集。請在作業完成後再刪除。';
+
+  @override
+  String get omniRemoveRecoverPlatform => '復原已刪除的平台';
+
+  @override
+  String get omniRemoveRecoverHint =>
+      '如果你有此平台的 .akpool 備份，可以先復原助記詞和地址，再重新加入平台。';
+
+  @override
+  String get omniRemoveReaddPlatform => '僅重新加入';
+
+  @override
+  String get backgroundPresence => '鎖定後保持在線';
+
+  @override
+  String get backgroundPresenceHint =>
+      '允許這台 Mac 在錢包鎖定或退出後向此平台傳送在線心跳。補庫和歸集需要各自授權。';
+
+  @override
+  String get backgroundPresenceSent => '心跳已送達';
+
+  @override
+  String get omniLockPresence => '保持連線';
+
+  @override
+  String get omniLockPausePresence => '暫停保持連線';
+
+  @override
+  String get omniGuidePresenceNext => '開啟 Omni 平台詳情，選擇「鎖定後保持在線」。';
+
+  @override
+  String omniActivityLastHeartbeat(String time) {
+    return '最近心跳 $time';
+  }
+
+  @override
+  String get backgroundRefill => '背景補庫';
+
+  @override
+  String get backgroundSweep => '背景歸集';
+
+  @override
+  String get backgroundRefillHint =>
+      '允許這台 Mac 在介面鎖定或退出時，從本平台現有 Omni 錢包衍生地址、驗證備份並補庫。';
+
+  @override
+  String get backgroundSweepHint =>
+      '允許這台 Mac 在介面鎖定或退出時執行已核准的歸集規則。手續費和資源僅使用明確選定的獨立專用帳戶。';
+
+  @override
+  String get backgroundEnabled => 'macOS 背景項目已啟用';
+
+  @override
+  String get backgroundApproval => '請在 macOS 系統設定中允許背景項目。';
+
+  @override
+  String get backgroundOff => '背景項目未啟用';
+
+  @override
+  String get backgroundUnavailable => '需要 macOS 13 或更新版本';
+
+  @override
+  String get backgroundMissing => '找不到錢包內建的背景項目，請重新安裝應用程式。';
+
+  @override
+  String get backgroundInstallFailed => 'macOS 暫時無法註冊背景服務。請重試。';
+
+  @override
+  String get backgroundInstallRetry => '重試註冊';
+
+  @override
+  String get backgroundSettings => '開啟登入項目設定';
+
+  @override
+  String get backgroundRevoke => '撤銷背景授權';
+
+  @override
+  String get backgroundAuthorize => '授權背景作業';
+
+  @override
   String get appName => '星舟錢包';
 
   @override
@@ -3119,6 +4052,35 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get manageNewestSort => '最新加入';
+
+  @override
+  String get manageMnemonicCategory => '助記詞錢包';
+
+  @override
+  String get managePrivateKeyCategory => '獨立私鑰地址';
+
+  @override
+  String get manageRevealPhrase => '查看助記詞';
+
+  @override
+  String get manageGenerateAddress => '產生地址';
+
+  @override
+  String get manageFilters => '篩選與排序';
+
+  @override
+  String get manageFiltersActive => '已篩選';
+
+  @override
+  String get manageBatchSelect => '批次選取';
+
+  @override
+  String get manageSelectionDone => '結束選取';
+
+  @override
+  String manageAddressMatches(int count) {
+    return '$count 個地址';
+  }
 
   @override
   String manageMatches(int count) {
@@ -5837,6 +6799,22 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       'resolveRentalNote': '填寫服務商核實結果及原因。這僅更新任務記錄；繼續任務時再查詢原訂單或停止後續步驟。',
       'manual_reason_required': '請填寫人工核實原因',
       'manual_failed': '經人工核實，此訂單失敗',
+      'omni_source_required': '僅可歸集已驗證的 Omni 原生地址庫地址',
+      'autoEnable': '啟用自動歸集',
+      'autoDisable': '停用自動歸集',
+      'autoEnabled': '自動歸集',
+      'autoAmountCap': '每日歸集額度',
+      'autoFees': '系統 GAS 帳戶',
+      'autoPause': '暫停自動歸集',
+      'autoResume': '恢復自動歸集',
+      'autoForeground': '未授予 macOS 背景權限時，需保持錢包開啟並解鎖',
+      'autoScopeHint': '使用指定 Omni 平台、使用者入帳用途、金額上限和系統 GAS 帳戶的已啟用策略。試算只查詢餘額和費用。',
+      'automatic_rule_invalid': '請檢查範圍、金額上限、系統 GAS 帳戶和租賃對帳設定。',
+      'automatic_paused': '自動歸集已暫停',
+      'background_scope': '背景授權或來源無法使用',
+      'background_dedicated_sponsor': '請用獨立私鑰匯入該鏈的專用手續費或資源帳戶',
+      'background_owned': '此任務由背景服務執行',
+      'background_paused': '背景執行已暫停',
       'other': '—',
     });
     return '$_temp0';

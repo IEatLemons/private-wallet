@@ -4,14 +4,21 @@ class _OmniPoolPage extends StatefulWidget {
   const _OmniPoolPage({
     required this.pools,
     this.active = true,
-    this.onBack,
     this.onFunds,
+    this.onAddress,
     super.key,
   });
   final OmniAddressPools pools;
   final bool active;
-  final VoidCallback? onBack;
-  final void Function(String, String)? onFunds;
+  final void Function(String, String, int)? onFunds;
+  final Future<void> Function(
+    String project,
+    String platform,
+    EvmNetwork network,
+    String address,
+    List<String> metadata,
+  )?
+  onAddress;
 
   @override
   State<_OmniPoolPage> createState() => _OmniPoolPageState();
@@ -569,6 +576,217 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             : null;
       });
 
+  Future<void> removeScope(
+    OmniPoolProject item, {
+    String? platform,
+    String? platformName,
+  }) => run(() async {
+    final plan = await pools.prepareRemoval(item, platform: platform);
+    if (!mounted) return;
+    final label = platformName == null
+        ? item.name
+        : '${item.name} / $platformName';
+    var keepAssets = plan.seedCount > 0;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            title: Text(
+              platform == null
+                  ? strings.omniRemoveEnvironment
+                  : strings.omniRemovePlatform,
+            ),
+            scrollable: true,
+            content: SizedBox(
+              width: 440,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Text(strings.omniRemoveLocalOnly),
+                  if (platform == null)
+                    Text(strings.omniRemovePlatformCount(plan.platformCount)),
+                  if (plan.seedCount > 0) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      strings.omniRemoveAssetCount(
+                        plan.addressCount,
+                        plan.seedCount,
+                      ),
+                    ),
+                    SwitchListTile(
+                      key: const ValueKey('omni-remove-keep-assets'),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(strings.omniRemoveKeepAssets),
+                      subtitle: Text(strings.omniRemoveKeepAssetsHint),
+                      value: keepAssets,
+                      onChanged: (value) =>
+                          setDialogState(() => keepAssets = value),
+                    ),
+                    if (!keepAssets)
+                      Text(
+                        strings.omniRemoveNoBackupWarning,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(strings.manageCancel),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
+                ),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(
+                  keepAssets
+                      ? strings.omniRemoveWithBackup
+                      : plan.seedCount == 0
+                      ? strings.omniRemoveConfirm
+                      : strings.omniRemoveWithoutBackup,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (accepted != true || !mounted) return;
+
+    Directory? destination;
+    String? passphrase;
+    if (keepAssets) {
+      final path = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: strings.omniRemoveBackupDestination,
+      );
+      if (path == null || !mounted) return;
+      destination = Directory(path);
+      passphrase = await showDialog<String>(
+        context: context,
+        builder: (_) => _OmniPoolSecretDialog(
+          restore: false,
+          title: strings.omniRemoveKeepAssets,
+        ),
+      );
+      if (passphrase == null || !mounted) return;
+    }
+
+    final protection = pools.walletProtection;
+    final approval = protection == null
+        ? null
+        : await _reviewWalletOperation(
+            context,
+            protection,
+            WalletApprovalPurpose.configure,
+            plan.approvalIntent(keepAssets: keepAssets),
+          );
+    if (!mounted || protection != null && approval == null) return;
+    final saved = await pools.remove(
+      plan,
+      keepAssets: keepAssets,
+      approval: approval,
+      backupDirectory: destination,
+      passphrase: passphrase,
+    );
+    if (!mounted) return;
+    projects = await pools.projects();
+    if (!mounted) return;
+    if (projectId == item.id &&
+        (platform == null || platform == this.platform)) {
+      projectId = null;
+      selectPlatform(null);
+    }
+    unawaited(_loadDirectoryInventory());
+    notice = saved == null
+        ? strings.omniRemoveComplete
+        : strings.omniRemoveBackupComplete(saved.path);
+  });
+
+  Future<void> recoverRemovedPlatform(OmniPoolProject item) => run(() async {
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(strings.omniRemoveRecoverPlatform),
+        children: [
+          for (final code in item.removedPlatforms)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, code),
+              child: Text(code),
+            ),
+        ],
+      ),
+    );
+    if (code == null || !mounted) return;
+    final restore = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(code),
+        content: Text(strings.omniRemoveRecoverHint),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.omniRemoveReaddPlatform),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.omniPoolRestore),
+          ),
+        ],
+      ),
+    );
+    if (restore == null || !mounted) return;
+    File? backup;
+    String? password;
+    if (restore) {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['akpool'],
+      );
+      final path = result?.files.single.path;
+      if (path == null || !mounted) return;
+      backup = File(path);
+      password = await showDialog<String>(
+        context: context,
+        builder: (_) => const _OmniPoolSecretDialog(restore: true),
+      );
+      if (password == null || !mounted) return;
+    }
+    final updated = await pools.recoverRemovedPlatform(
+      item,
+      code,
+      file: backup,
+      passphrase: password,
+    );
+    if (!mounted) return;
+    updateProject(updated);
+    unawaited(_loadDirectoryInventory());
+    if (restore) _reportOperation(strings.omniPoolBackupRestored);
+  });
+
+  Widget _platformRemovalMenu(
+    OmniPoolProject item,
+    String code,
+    String label,
+  ) => PopupMenuButton<String>(
+    key: ValueKey(('omni-platform-menu', item.id, code)),
+    enabled: !busy,
+    onSelected: (_) =>
+        unawaited(removeScope(item, platform: code, platformName: label)),
+    itemBuilder: (_) => [
+      PopupMenuItem(value: 'delete', child: Text(strings.omniRemovePlatform)),
+    ],
+  );
+
   Future<void> initialize({required bool create}) => run(() async {
     final c = connection!, p = platform!;
     final mnemonic = create ? pools.newMnemonic() : null;
@@ -600,15 +818,30 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     final authenticationReason = strings.omniPoolExportAuthReason;
     await showDialog<void>(
       context: context,
-      builder: (_) => _OmniPoolExportDialog(
+      builder: (dialog) => _OmniPoolExportDialog(
         platformLabel: '${current.name} / ${platformName ?? p}',
         seeds: seeds,
-        loadMnemonic: (id) => pools.exportMnemonic(
-          current.connection,
-          p,
-          id,
-          authenticationReason: authenticationReason,
-        ),
+        loadMnemonic: (id) async {
+          final protection = pools.walletProtection;
+          final approval = protection == null
+              ? null
+              : await _reviewWalletOperation(
+                  dialog,
+                  protection,
+                  WalletApprovalPurpose.export,
+                  jsonEncode([current.connection.service, p, id]),
+                );
+          if (!dialog.mounted || protection != null && approval == null) {
+            throw const AddressPoolException('seed_auth_cancelled');
+          }
+          return pools.exportMnemonic(
+            current.connection,
+            p,
+            id,
+            authenticationReason: authenticationReason,
+            authorization: approval,
+          );
+        },
       ),
     );
   }
@@ -653,6 +886,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         'connection' => strings.omniPoolConnectionError,
         'backup_required' => strings.omniPoolNeedsBackup,
         'backup' || 'passphrase' => strings.omniPoolBackupError,
+        'backup_directory' => strings.omniAutoDirectoryUnavailable,
         'seed_export' => strings.omniPoolExportError,
         'network' => strings.omniPoolNetworkError,
         'timeout' => strings.omniPoolRequestTimeout,
@@ -661,6 +895,9 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         'response' => strings.omniPoolVerificationError,
         'range' || 'input' => strings.omniPoolInputError,
         'project_name' => strings.omniProjectNameError,
+        'removal_changed' => strings.omniRemoveChanged,
+        'removal_jobs' => strings.omniRemoveJobs,
+        'removal_busy' => strings.omniRemoveBusy,
         _ => strings.omniPoolError,
       };
 
@@ -1009,7 +1246,13 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
           ],
         ],
       ),
-      trailing: item.archived ? null : const Icon(Icons.chevron_right),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _platformRemovalMenu(item, target.code, target.name),
+          if (!item.archived) const Icon(Icons.chevron_right),
+        ],
+      ),
       onTap: busy || item.archived ? null : () => openPlatform(item, target),
     );
   }
@@ -1163,6 +1406,10 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                           unawaited(configure(item, archived: true));
                         case 'restore':
                           unawaited(configure(item, archived: false));
+                        case 'recover':
+                          unawaited(recoverRemovedPlatform(item));
+                        case 'delete':
+                          unawaited(removeScope(item));
                       }
                     },
                     itemBuilder: (_) => [
@@ -1182,6 +1429,15 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                               ? strings.omniProjectRestore
                               : strings.omniProjectArchive,
                         ),
+                      ),
+                      if (item.removedPlatforms.isNotEmpty)
+                        PopupMenuItem(
+                          value: 'recover',
+                          child: Text(strings.omniRemoveRecoverPlatform),
+                        ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text(strings.omniRemoveEnvironment),
                       ),
                     ],
                   ),
@@ -1288,7 +1544,13 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
                       subtitle: Text(
                         '${grant.code} · ${strings.omniDeviceBusiness}',
                       ),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _platformRemovalMenu(item, grant.code, grant.name),
+                          if (!item.archived) const Icon(Icons.chevron_right),
+                        ],
+                      ),
                       onTap: busy || item.archived
                           ? null
                           : () => _manageDevice(item, grant.code),
@@ -1548,12 +1810,58 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
     );
     final logs = Wrap(
       spacing: 8,
+      runSpacing: 6,
       children: [
-        if (widget.onFunds != null)
+        if (widget.onFunds case final open?) ...[
           OutlinedButton.icon(
-            onPressed: () => widget.onFunds!(c.service, p),
+            onPressed: () => open(c.service, p, 0),
             icon: const Icon(Icons.account_balance_outlined, size: 18),
-            label: Text(_ft(context, 'title')),
+            label: Text(strings.omniCollect),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => open(c.service, p, 1),
+            icon: const Icon(Icons.rule_outlined, size: 18),
+            label: Text(_ft(context, 'policies')),
+          ),
+        ],
+        if (project?.archived == false &&
+            pools.nativeBackground.available &&
+            pools.walletProtection != null)
+          OutlinedButton.icon(
+            onPressed: busy
+                ? null
+                : () => _showOmniBackgroundControl(
+                    context,
+                    vault: pools.backgroundVault,
+                    grantId: OmniBackground.presenceId(c, p),
+                    kind: OmniJobKind.presence,
+                    enable: (approval) => pools.nativeBackground.enablePresence(
+                      c,
+                      p,
+                      approval: approval,
+                    ),
+                  ),
+            icon: const Icon(Icons.link_rounded, size: 18),
+            label: Text(strings.backgroundPresence),
+          ),
+        if (pools.nativeBackground.available && pools.walletProtection != null)
+          OutlinedButton.icon(
+            onPressed: busy
+                ? null
+                : () => _showOmniBackgroundControl(
+                    context,
+                    vault: pools.backgroundVault,
+                    grantId: OmniBackground.refillId(c, p),
+                    kind: OmniJobKind.refill,
+                    enable: (approval) => pools.nativeBackground.enableRefill(
+                      pools,
+                      project!,
+                      p,
+                      approval: approval,
+                    ),
+                  ),
+            icon: const Icon(Icons.schedule_outlined, size: 18),
+            label: Text(strings.backgroundRefill),
           ),
         OutlinedButton.icon(
           onPressed: () => showWalletPanel<void>(
@@ -1575,7 +1883,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
             children: [
               Expanded(child: details),
               const SizedBox(width: 16),
-              logs,
+              Flexible(child: logs),
             ],
           );
         }
@@ -2701,8 +3009,22 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
   Future<void> _showAddress(Map row) async {
     final theme = _omniDashboardTheme(context);
     final address = row['address'] as String;
+    final open = widget.onAddress;
     final batch = row['batch_id'] as String?;
     final owner = _ownerLabel(row);
+    if (open != null && connection != null && platform != null) {
+      return open(
+        connection!.service,
+        platform!,
+        row['chain'] == 'tron' ? tronMainnetNetwork : bnbSmartChainNetwork,
+        address,
+        [
+          _addressStateLabel(row['state']),
+          if (owner != '—') owner,
+          if (batch != null && batch.isNotEmpty) strings.omniPoolBatchId(batch),
+        ],
+      );
+    }
     await showWalletPanel<void>(
       context: context,
       width: 520,
@@ -2735,7 +3057,7 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
 
   @override
   Widget build(BuildContext context) {
-    final gutter = WalletLayout.of(context).gutter;
+    const gutter = 0.0;
     final current = project;
     final p = platform;
     final platformOpen = !setup && current != null && p != null;
@@ -2753,15 +3075,10 @@ class _OmniPoolPageState extends State<_OmniPoolPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(gutter, gutter, gutter, 8),
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Row(
               children: [
-                if (widget.onBack != null || setup || projectId != null)
-                  BackButton(
-                    onPressed: () {
-                      if (!back()) widget.onBack?.call();
-                    },
-                  ),
+                if (setup || projectId != null) BackButton(onPressed: back),
                 Flexible(
                   child: Text(
                     title,

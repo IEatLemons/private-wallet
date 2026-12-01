@@ -5,12 +5,10 @@ class WalletRail extends StatelessWidget {
     required this.theme,
     required this.selected,
     required this.onSelect,
-    this.supportsAddressPool = false,
     super.key,
   });
   final WalletTheme theme;
   final WalletPage selected;
-  final bool supportsAddressPool;
   final ValueChanged<WalletPage> onSelect;
 
   @override
@@ -55,27 +53,15 @@ class WalletRail extends StatelessWidget {
               tr(context, MessageCode.msgAssets),
               WalletPage.assets,
             ),
-            if (supportsAddressPool)
-              (
-                Icons.inventory_2_outlined,
-                AppLocalizations.of(context).omniPoolTitle,
-                WalletPage.addressPool,
-              ),
-            if (supportsAddressPool)
-              (
-                Icons.account_balance_outlined,
-                AppLocalizations.of(context).fundsText('title'),
-                WalletPage.funds,
-              ),
-            (
-              Icons.manage_search_outlined,
-              AppLocalizations.of(context).recoveryTitle,
-              WalletPage.recovery,
-            ),
             (
               Icons.folder_open_outlined,
-              AppLocalizations.of(context).manageWalletsTitle,
+              AppLocalizations.of(context).walletAccountsTitle,
               WalletPage.wallets,
+            ),
+            (
+              Icons.receipt_long_outlined,
+              AppLocalizations.of(context).activityTitle,
+              WalletPage.activity,
             ),
             (
               Icons.settings_outlined,
@@ -179,14 +165,13 @@ class WalletHeader extends StatelessWidget {
     required this.networkLabel,
     this.linkedAddresses,
     this.onNetworkTap,
-    this.onAddressPool,
     this.onRecovery,
     super.key,
   });
   final WalletTheme theme;
   final String walletName, address, pageTitle, networkLabel;
   final VoidCallback onWalletTap, onSettings;
-  final VoidCallback? onNetworkTap, onAddressPool, onRecovery;
+  final VoidCallback? onNetworkTap, onRecovery;
   final List<String>? linkedAddresses;
 
   @override
@@ -262,13 +247,6 @@ class WalletHeader extends StatelessWidget {
                   tooltip: AppLocalizations.of(context).recoveryTitle,
                   onPressed: onRecovery,
                   icon: Icon(Icons.manage_search_outlined, color: theme.muted),
-                ),
-              if (onAddressPool != null)
-                IconButton(
-                  key: const ValueKey('open-address-pool'),
-                  tooltip: AppLocalizations.of(context).omniPoolTitle,
-                  onPressed: onAddressPool,
-                  icon: Icon(Icons.inventory_2_outlined, color: theme.muted),
                 ),
               IconButton(
                 key: const ValueKey('open-settings'),

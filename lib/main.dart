@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -22,6 +23,8 @@ import 'l10n/generated/app_localizations.dart';
 part 'ui/layout.dart';
 part 'ui/dashboard.dart';
 part 'ui/navigation.dart';
+part 'ui/wallet_security.dart';
+part 'ui/wallet_address.dart';
 part 'ui/pages.dart';
 part 'ui/panels.dart';
 part 'ui/network_editor.dart';
@@ -35,6 +38,8 @@ part 'ui/omnivault_import.dart';
 part 'ui/platform_address_pool.dart';
 part 'ui/omni_pool_dashboard.dart';
 part 'ui/omni_pool_sync_log.dart';
+part 'ui/omni_activity.dart';
+part 'ui/omni_background.dart';
 part 'ui/omni_pool_maintenance.dart';
 part 'ui/omni_device_management.dart';
 part 'ui/omni_pool_s3.dart';
@@ -54,6 +59,12 @@ String shortAddress(String address) {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const StoneWalletApp());
+}
+
+@pragma('vm:entry-point')
+void omniBackgroundMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  unawaited(OmniBackgroundWorker().runForever());
 }
 
 enum WalletAction { send, receive, swap }
@@ -145,6 +156,102 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
   bool showMigration = false;
   WalletStorageStatus? storage;
   WalletMessage? storageError;
+  final _navigator = GlobalKey<NavigatorState>();
+  final _unlockedWallet = GlobalKey<_WalletShellState>();
+  _OmniUnlockTarget? _afterUnlock;
+  Timer? _idleTimer;
+  DateTime? _idleDeadline;
+  WalletAutoLock _autoLock = WalletAutoLock.fiveMinutes;
+  late final AppLifecycleListener _securityLifecycle;
+
+  void _autoLockPreferenceChanged() {
+    if (_autoLock == preferences.value.autoLock) return;
+    _autoLock = preferences.value.autoLock;
+    _walletActivity();
+  }
+
+  bool _lockIfIdle() {
+    final deadline = _idleDeadline;
+    if (deadline == null || DateTime.now().isBefore(deadline)) return false;
+    _lockWallet();
+    return true;
+  }
+
+  void _walletActivity() {
+    if (vault.protection?.unlocked != true || _lockIfIdle()) return;
+    _idleTimer?.cancel();
+    _idleDeadline = null;
+    final minutes = _autoLock.minutes;
+    if (minutes == null) return;
+    final timeout = Duration(minutes: minutes);
+    _idleDeadline = DateTime.now().add(timeout);
+    _idleTimer = Timer(timeout, _lockWallet);
+  }
+
+  bool _securityKeyEvent(KeyEvent event) {
+    _walletActivity();
+    return false;
+  }
+
+  void _lockWallet() {
+    final protection = vault.protection;
+    if (protection?.unlocked != true || !mounted) return;
+    _idleTimer?.cancel();
+    _idleDeadline = null;
+    final locked = protection!.lock();
+    FocusManager.instance.primaryFocus?.unfocus();
+    _navigator.currentState?.popUntil((route) => route.isFirst);
+    setState(() {});
+    unawaited(locked.catchError((Object _) {}));
+  }
+
+  Future<void> _openProtectedWallet(String password) async {
+    final protection = vault.protection!;
+    if (protection.configured) {
+      await protection.unlock(password);
+    } else {
+      await vault.setUpProtection(password);
+    }
+    if (!mounted) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if ((Platform.isIOS || Platform.isAndroid) &&
+        (lifecycle == AppLifecycleState.hidden ||
+            lifecycle == AppLifecycleState.paused)) {
+      await protection.lock();
+      return;
+    }
+    unawaited(vault.background.captureConnections());
+    _navigator.currentState?.popUntil((route) => route.isFirst);
+    final target = _afterUnlock;
+    _afterUnlock = null;
+    _walletActivity();
+    setState(() {});
+    if (target != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final wallet = _unlockedWallet.currentState;
+        if (!mounted || !protection.unlocked || wallet == null) return;
+        switch (target) {
+          case _OmniUnlockTarget.presence:
+          case _OmniUnlockTarget.refill:
+            wallet._openOmniPools();
+            final s = AppLocalizations.of(wallet.context);
+            ScaffoldMessenger.of(wallet.context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  target == _OmniUnlockTarget.presence
+                      ? s.omniGuidePresenceNext
+                      : s.omniGuideRefillNext,
+                ),
+              ),
+            );
+          case _OmniUnlockTarget.sweep:
+            unawaited(wallet._openFunds(tab: 1));
+          case _OmniUnlockTarget.resume:
+            wallet._openSettings(initial: SettingsDestination.lockScreenOmni);
+        }
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -153,6 +260,13 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
     preferences = PreferencesController(
       read: vault.readAppPreferences,
       write: vault.writeAppPreferences,
+    )..addListener(_autoLockPreferenceChanged);
+    HardwareKeyboard.instance.addHandler(_securityKeyEvent);
+    _securityLifecycle = AppLifecycleListener(
+      onResume: _lockIfIdle,
+      onHide: () {
+        if (Platform.isIOS || Platform.isAndroid) _lockWallet();
+      },
     );
     unawaited(_prepareStorage(_StorageAction.startup));
   }
@@ -170,7 +284,10 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
         _StorageAction.recheck => vault.prepareLocalStorage(retry: true),
         _StorageAction.authorize => vault.authorizeLocalStorage(),
       };
-      if (mounted && result.walletAvailable) await preferences.load();
+      if (mounted && result.walletAvailable) {
+        await preferences.load();
+        await vault.protection?.load();
+      }
     } catch (error) {
       failure = walletMessage(error);
     }
@@ -268,6 +385,14 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_securityKeyEvent);
+    _securityLifecycle.dispose();
+    final protection = vault.protection;
+    if (protection?.unlocked == true) {
+      unawaited(protection!.lock().catchError((Object _) {}));
+    }
+    preferences.removeListener(_autoLockPreferenceChanged);
     preferences.dispose();
     super.dispose();
   }
@@ -318,6 +443,7 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
       builder: (context, _) => AppSettingsScope(
         controller: preferences,
         child: MaterialApp(
+          navigatorKey: _navigator,
           onGenerateTitle: (context) => AppLocalizations.of(context).appName,
           locale: selectedLocale(preferences.value.language),
           supportedLocales: AppLocalizations.supportedLocales,
@@ -364,7 +490,12 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                 ),
                 textButtonTheme: TextButtonThemeData(style: style),
               ),
-              child: child!,
+              child: Listener(
+                onPointerDown: (_) => _walletActivity(),
+                onPointerMove: (_) => _walletActivity(),
+                onPointerSignal: (_) => _walletActivity(),
+                child: child!,
+              ),
             );
           },
           home: Builder(
@@ -381,9 +512,25 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                   body: Center(child: CircularProgressIndicator()),
                 );
               }
+              final protection = vault.protection;
+              if (protection != null && !protection.unlocked) {
+                if (!protection.configured && current.pending.isNotEmpty) {
+                  return _storageRecovery(context);
+                }
+                return _WalletLockPage(
+                  configured: protection.configured,
+                  onSubmit: _openProtectedWallet,
+                  omni: protection.configured && vault.background.available
+                      ? vault.background
+                      : null,
+                  showOmniStatus: preferences.value.showOmniOnLockScreen,
+                  onOmniUnlock: (target) => _afterUnlock = target,
+                );
+              }
               final dark = Theme.of(context).brightness == Brightness.dark;
               final partial = current.pending.isNotEmpty;
               final wallet = WalletShell(
+                key: _unlockedWallet,
                 walletTheme: dark ? WalletTheme.dark : WalletTheme.light,
                 style: dark
                     ? WalletStyle.darkCommand
@@ -396,6 +543,7 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
                 omniAddressPools: widget.omniAddressPools,
                 migrationPending: partial,
                 omniAvailable: current.omniAvailable,
+                onLock: protection == null ? null : _lockWallet,
               );
               if (!partial) return wallet;
               final strings = AppLocalizations.of(context);
@@ -459,6 +607,7 @@ class WalletShell extends StatefulWidget {
     this.omniAddressPools,
     this.migrationPending = false,
     this.omniAvailable = true,
+    this.onLock,
     super.key,
   });
 
@@ -471,6 +620,7 @@ class WalletShell extends StatefulWidget {
   final AssetDiscoveryService Function(IndexerConfig)? discoveryServiceBuilder;
   final OmniAddressPools? omniAddressPools;
   final bool migrationPending, omniAvailable;
+  final VoidCallback? onLock;
 
   @override
   State<WalletShell> createState() => _WalletShellState();
@@ -493,7 +643,8 @@ class _WalletShellState extends State<WalletShell> {
   SettingsDestination? _settingsDestination;
   bool _walletManagementOpen = false;
   bool _walletManagementVisited = false;
-  bool _addressPoolOpen = false;
+  bool _omniAccountsSelected = false;
+  bool _activityOpen = false, _activityVisited = false;
   final _omniPoolPage = GlobalKey<_OmniPoolPageState>();
   late final _omniAddressPools =
       widget.omniAddressPools ?? OmniAddressPools(vault);
@@ -1343,38 +1494,33 @@ class _WalletShellState extends State<WalletShell> {
   void _goToAssets() {
     if (_settingsDestination == null &&
         !_walletManagementOpen &&
-        !_addressPoolOpen &&
-        !_recoveryOpen) {
+        !_recoveryOpen &&
+        !_activityOpen) {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
+      _activityOpen = false;
       _settingsDestination = null;
       _walletManagementOpen = false;
-      _addressPoolOpen = false;
+      _omniAccountsSelected = false;
       _recoveryOpen = false;
     });
     unawaited(refreshQuotes());
   }
 
   void _openOmniPools() {
-    if (!vault.supportsOmniVaultImport || _addressPoolOpen) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _settingsDestination = null;
-      _walletManagementOpen = false;
-      _recoveryOpen = false;
-      _addressPoolOpen = true;
-    });
+    if (vault.supportsOmniVaultImport) _openWalletManagement(omni: true);
   }
 
   void _openRecovery() {
     if (_recoveryOpen) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
+      _activityOpen = false;
       _settingsDestination = null;
       _walletManagementOpen = false;
-      _addressPoolOpen = false;
+      _omniAccountsSelected = false;
       _recoveryOpen = true;
     });
   }
@@ -1384,28 +1530,58 @@ class _WalletShellState extends State<WalletShell> {
   }) {
     if (_settingsDestination != null &&
         !_walletManagementOpen &&
-        !_addressPoolOpen &&
-        !_recoveryOpen) {
+        !_recoveryOpen &&
+        !_activityOpen) {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
+      _activityOpen = false;
       _settingsDestination = initial;
       _walletManagementOpen = false;
-      _addressPoolOpen = false;
+      _omniAccountsSelected = false;
       _recoveryOpen = false;
     });
   }
 
-  void _openWalletManagement() {
+  void _openWalletManagement({bool omni = false}) {
+    if (_walletManagementOpen && _omniAccountsSelected == omni) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
+      _activityOpen = false;
       _settingsDestination = null;
-      _addressPoolOpen = false;
+      _omniAccountsSelected = omni;
       _recoveryOpen = false;
       _walletManagementOpen = true;
       _walletManagementVisited = true;
     });
+  }
+
+  void _openActivity() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _settingsDestination = null;
+      _omniAccountsSelected = false;
+      _recoveryOpen = false;
+      _walletManagementOpen = false;
+      _activityOpen = true;
+      _activityVisited = true;
+    });
+  }
+
+  void _selectPage(WalletPage page) {
+    switch (page) {
+      case WalletPage.assets:
+        _goToAssets();
+      case WalletPage.recovery:
+        _openRecovery();
+      case WalletPage.wallets:
+        _openWalletManagement();
+      case WalletPage.settings:
+        _openSettings();
+      case WalletPage.activity:
+        _openActivity();
+    }
   }
 
   Future<void> _showAssetDetails(AssetRow asset) async {
@@ -1458,6 +1634,10 @@ class _WalletShellState extends State<WalletShell> {
       return;
     }
     final chain = network ?? selectedNetwork;
+    if (action == WalletAction.receive && chain != null && account != null) {
+      _receiveAt(walletName, chain, account!.addressFor(chain));
+      return;
+    }
     if (action == WalletAction.send) {
       unawaited(_showSendSheet(network: chain));
       return;
@@ -1525,25 +1705,50 @@ class _WalletShellState extends State<WalletShell> {
     required EvmNetwork? network,
     TokenDefinition? token,
   }) async {
-    if (account?.legacyAddressMode == true) {
+    final current = account;
+    if (current == null) return;
+    if (current.legacyAddressMode) {
       _showMessage(const WalletMessage(MessageCode.legacyAddressCannotSign));
       return;
     }
-    final currentAccount = account;
-    if (currentAccount == null) return;
     final service = networkServices[network?.id];
     if (network == null || service == null) {
       _showMessage(WalletMessage(MessageCode.msgSelectANetworkBeforeSending));
       return;
     }
-    void checkAccountAndNetwork() {
-      if (account != currentAccount || networkServices[network.id] != service) {
-        throw const WalletInputException(
-          MessageCode.msgTheAccountHasChangedReopenThisAsset,
-        );
-      }
-    }
+    final operationChain = selectedNetwork?.id;
+    final selected = activeEntry?.id;
+    await _showAddressSend(
+      service: service,
+      address: current.addressFor(network),
+      token: token,
+      balance: token == null
+          ? balancesByNetwork[network.id]
+          : tokenUnits[token.key],
+      signer: () async => current,
+      check: () {
+        if (account != current ||
+            activeEntry?.id != selected ||
+            selectedNetwork?.id != operationChain ||
+            networkServices[network.id] != service) {
+          throw const WalletInputException(
+            MessageCode.msgTheAccountHasChangedReopenThisAsset,
+          );
+        }
+      },
+    );
+    if (mounted && account == current) unawaited(_refreshBalance());
+  }
 
+  Future<void> _showAddressSend({
+    required EvmNetworkService service,
+    required String address,
+    required Future<WalletAccount> Function() signer,
+    required VoidCallback check,
+    TokenDefinition? token,
+    BigInt? balance,
+  }) async {
+    final network = service.network;
     final txHash = await showWalletPanel<String>(
       context: context,
       dismissible: false,
@@ -1551,29 +1756,59 @@ class _WalletShellState extends State<WalletShell> {
         theme: theme,
         network: network,
         token: token,
-        fromAddress: currentAccount.addressFor(network),
-        balanceWei: token == null
-            ? balancesByNetwork[network.id]
-            : tokenUnits[token.key],
-        onPrepare: (recipient, amount) {
-          checkAccountAndNetwork();
+        fromAddress: address,
+        balanceWei: balance,
+        onPrepare: (recipient, amount) async {
+          check();
+          final current = await signer();
+          check();
+          if (fundAccountKey(network.id, current.addressFor(network)) !=
+              fundAccountKey(network.id, address)) {
+            throw const FundsException('key_mismatch');
+          }
           return service.prepareTransfer(
-            account: currentAccount,
+            account: current,
             recipient: recipient,
             amount: amount,
             token: token,
           );
         },
         onConfirmTransfer: (transfer) async {
-          checkAccountAndNetwork();
+          check();
+          if (vault.protection case final protection?) {
+            final intent = jsonEncode([
+              transfer.network.id,
+              transfer.sender,
+              transfer.recipient,
+              transfer.amount.toString(),
+              transfer.token?.key,
+              transfer.maximumFee.toString(),
+            ]);
+            final approval = await _reviewWalletOperation(
+              context,
+              protection,
+              WalletApprovalPurpose.transfer,
+              intent,
+            );
+            if (approval == null) throw const _CancelledWalletApproval();
+            protection.consume(
+              approval,
+              WalletApprovalPurpose.transfer,
+              intent,
+            );
+            transfer.requireSigningAuthorization(() {
+              check();
+              protection.checkSession(approval);
+            });
+          }
           try {
-            if (vault.supportsOmniVaultImport) {
+            if (vault.supportsOmniVaultImport || vault.protection != null) {
               await funds.initialize();
               return await funds.submitSingle(transfer);
             }
             return await transfer.broadcast();
           } on RpcBroadcastException catch (error) {
-            if (mounted && account == currentAccount) {
+            if (mounted) {
               _updateView(() {
                 lastTxHash = error.transactionHash;
                 lastTxNetwork = network;
@@ -1585,14 +1820,13 @@ class _WalletShellState extends State<WalletShell> {
         },
       ),
     );
-    if (!mounted || txHash == null || account != currentAccount) return;
+    if (!mounted || txHash == null) return;
     _updateView(() {
       lastTxHash = txHash;
       lastTxNetwork = network;
       lastTxUncertain = false;
     });
     _showMessage(WalletMessage(MessageCode.msgTransactionBroadcast, [txHash]));
-    unawaited(_refreshBalance());
   }
 
   void _applyPortfolio(WalletPortfolio loaded, {bool showAssets = false}) {
@@ -1785,7 +2019,7 @@ class _WalletShellState extends State<WalletShell> {
         ),
       );
     }
-    if (account == null && _addressPoolOpen) {
+    if (account == null && _omniAccountsSelected) {
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
@@ -1795,13 +2029,7 @@ class _WalletShellState extends State<WalletShell> {
         },
         child: Scaffold(
           body: SafeArea(
-            child: _OmniPoolPage(
-              key: _omniPoolPage,
-              pools: _omniAddressPools,
-              onFunds: (project, platform) =>
-                  _openFunds(project: project, platform: platform),
-              onBack: _goToAssets,
-            ),
+            child: _WalletManagementView(shell: this, active: true),
           ),
         ),
       );
@@ -1828,12 +2056,12 @@ class _WalletShellState extends State<WalletShell> {
     }
     final layout = WalletLayout.of(context);
     final settings = _settingsDestination;
-    final page = _walletManagementOpen
+    final page = _activityOpen
+        ? WalletPage.activity
+        : _walletManagementOpen
         ? WalletPage.wallets
         : _recoveryOpen
         ? WalletPage.recovery
-        : _addressPoolOpen
-        ? WalletPage.addressPool
         : settings == null
         ? WalletPage.assets
         : WalletPage.settings;
@@ -1841,41 +2069,52 @@ class _WalletShellState extends State<WalletShell> {
       canPop: page == WalletPage.assets,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_addressPoolOpen) {
+        if (_omniAccountsSelected) {
           if (_omniPoolPage.currentState?.back() != true) _goToAssets();
-        } else if (_walletManagementOpen || _recoveryOpen) {
+        } else if (_walletManagementOpen || _recoveryOpen || _activityOpen) {
           _goToAssets();
         } else {
           _settingsHub.currentState?.back();
         }
       },
       child: Scaffold(
+        bottomNavigationBar: layout.mobile
+            ? NavigationBar(
+                selectedIndex: switch (page) {
+                  WalletPage.wallets => 1,
+                  WalletPage.activity => 2,
+                  _ => 0,
+                },
+                onDestinationSelected: (index) => _selectPage(
+                  [
+                    WalletPage.assets,
+                    WalletPage.wallets,
+                    WalletPage.activity,
+                  ][index],
+                ),
+                destinations: [
+                  NavigationDestination(
+                    icon: const Icon(Icons.account_balance_wallet_outlined),
+                    label: AppLocalizations.of(context).msgAssets,
+                  ),
+                  NavigationDestination(
+                    key: const ValueKey('wallet-nav-wallets'),
+                    icon: const Icon(Icons.folder_open_outlined),
+                    label: AppLocalizations.of(context).walletAccountsTitle,
+                  ),
+                  NavigationDestination(
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: AppLocalizations.of(context).activityTitle,
+                  ),
+                ],
+              )
+            : null,
         body: SafeArea(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!layout.mobile)
-                WalletRail(
-                  theme: theme,
-                  selected: page,
-                  supportsAddressPool: vault.supportsOmniVaultImport,
-                  onSelect: (page) {
-                    switch (page) {
-                      case WalletPage.assets:
-                        _goToAssets();
-                      case WalletPage.addressPool:
-                        _openOmniPools();
-                      case WalletPage.recovery:
-                        _openRecovery();
-                      case WalletPage.wallets:
-                        _openWalletManagement();
-                      case WalletPage.settings:
-                        _openSettings();
-                      case WalletPage.funds:
-                        unawaited(_openFunds());
-                    }
-                  },
-                )
+                WalletRail(theme: theme, selected: page, onSelect: _selectPage)
               else
                 const SizedBox.shrink(),
               Expanded(
@@ -1887,17 +2126,6 @@ class _WalletShellState extends State<WalletShell> {
                       excluding: page != WalletPage.assets,
                       child: _buildAssets(layout),
                     ),
-                    if (vault.supportsOmniVaultImport)
-                      _OmniPoolPage(
-                        key: _omniPoolPage,
-                        pools: _omniAddressPools,
-                        onFunds: (project, platform) =>
-                            _openFunds(project: project, platform: platform),
-                        active: _addressPoolOpen,
-                        onBack: layout.mobile ? _goToAssets : null,
-                      )
-                    else
-                      const SizedBox.shrink(),
                     ExcludeFocus(
                       excluding: page != WalletPage.recovery,
                       child: TickerMode(
@@ -1925,6 +2153,17 @@ class _WalletShellState extends State<WalletShell> {
                         child: _WalletManagementView(
                           shell: this,
                           active: _walletManagementOpen,
+                        ),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (_activityVisited)
+                      ExcludeFocus(
+                        excluding: !_activityOpen,
+                        child: FundsPage(
+                          controller: funds,
+                          quoteService: quoteService,
+                          activityOnly: true,
                         ),
                       )
                     else
@@ -1957,9 +2196,6 @@ class _WalletShellState extends State<WalletShell> {
                 theme: theme,
                 walletName: walletName,
                 address: account!.addressFor(selectedNetwork),
-                onAddressPool: layout.mobile && vault.supportsOmniVaultImport
-                    ? _openOmniPools
-                    : null,
                 linkedAddresses: [
                   account!.checksumAddress,
                   account!.tronAddress,
@@ -1969,8 +2205,8 @@ class _WalletShellState extends State<WalletShell> {
                     selectedNetwork?.name ??
                     tr(context, MessageCode.msgChooseNetwork),
                 onWalletTap: selectWallet,
-                onRecovery: layout.mobile ? _openRecovery : null,
                 onSettings: _openSettings,
+                onNetworkTap: _showNetworkSelector,
               ),
             ),
           ),
@@ -2066,6 +2302,12 @@ class _WalletShellState extends State<WalletShell> {
                     onRefresh: refreshAllAssets,
                     onHoldingTap: showPortfolioHolding,
                     onSend: _chooseSendAsset,
+                    onReceive: () async {
+                      if (selectedNetwork == null) await _showNetworkSelector();
+                      if (mounted && selectedNetwork != null) {
+                        showAction(WalletAction.receive);
+                      }
+                    },
                     onWalletBalances: _showWalletBalances,
                     onManageNetworks: _showNetworkSelector,
                     onManageTokens: _manageTokens,
