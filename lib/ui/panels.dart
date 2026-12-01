@@ -566,6 +566,171 @@ class _ImportWalletDialogState extends State<ImportWalletDialog> {
   );
 }
 
+class _PrivateKeyNetworkField extends StatelessWidget {
+  const _PrivateKeyNetworkField({
+    required this.networks,
+    required this.network,
+    required this.onChanged,
+  });
+
+  final List<EvmNetwork> networks;
+  final EvmNetwork? network;
+  final ValueChanged<EvmNetwork>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<int>(
+    initialValue: network?.id,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: tr(context, MessageCode.msgNetwork)),
+    hint: Text(tr(context, MessageCode.msgSelectANetwork)),
+    items: [
+      for (final n in networks)
+        DropdownMenuItem(
+          value: n.id,
+          child: Text(
+            localized(
+              context,
+              '${n.name} · ${n.isTestnet ? tr(context, MessageCode.msgTestnet) : tr(context, MessageCode.msgMainnet)}',
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+    ],
+    onChanged: onChanged == null
+        ? null
+        : (id) => onChanged!(networks.firstWhere((n) => n.id == id)),
+  );
+}
+
+class _PrivateKeyCreationPanel extends StatefulWidget {
+  const _PrivateKeyCreationPanel({
+    required this.theme,
+    required this.account,
+    required this.networks,
+    required this.currentNetwork,
+    required this.onSave,
+    this.backupNote,
+    this.saveLabel,
+  });
+
+  final WalletTheme theme;
+  final WalletAccount account;
+  final List<EvmNetwork> networks;
+  final EvmNetwork? currentNetwork;
+  final Future<void> Function(EvmNetwork) onSave;
+  final String? backupNote, saveLabel;
+
+  @override
+  State<_PrivateKeyCreationPanel> createState() =>
+      _PrivateKeyCreationPanelState();
+}
+
+class _PrivateKeyCreationPanelState extends State<_PrivateKeyCreationPanel> {
+  late EvmNetwork? network = widget.currentNetwork;
+  bool revealed = false, backedUp = false, saving = false;
+  Object? error;
+
+  Future<void> _save() async {
+    final selected = network;
+    if (selected == null || !backedUp || saving) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.onSave(selected);
+      if (mounted) closeWalletPanel(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          error = e;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final selected = network;
+    return WalletPanel(
+      theme: widget.theme,
+      title: strings.privateKeyBackupTitle,
+      subtitle: widget.backupNote ?? strings.privateKeyBackupNote,
+      canClose: !saving,
+      expandBody: WalletLayout.of(context).mobile,
+      footer: FilledButton(
+        key: const ValueKey('save-generated-private-key'),
+        onPressed: selected != null && backedUp && !saving ? _save : null,
+        child: Text(
+          saving
+              ? strings.msgSaving
+              : widget.saveLabel ?? strings.privateKeySaveAndOpen,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _PrivateKeyNetworkField(
+            networks: widget.networks,
+            network: selected,
+            onChanged: saving || widget.networks.length == 1
+                ? null
+                : (value) => setState(() => network = value),
+          ),
+          if (selected != null) ...[
+            const SizedBox(height: 20),
+            Text(strings.msgWalletAddress),
+            SelectableText(
+              widget.account.addressFor(selected),
+              key: const ValueKey('generated-wallet-address'),
+            ),
+          ],
+          const SizedBox(height: 20),
+          OutlinedButton.icon(
+            onPressed: saving
+                ? null
+                : () => setState(() => revealed = !revealed),
+            icon: Icon(
+              revealed
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+            ),
+            label: Text(
+              revealed ? strings.msgHidePrivateKey : strings.msgShowPrivateKey,
+            ),
+          ),
+          if (revealed) ...[
+            const SizedBox(height: 12),
+            SelectableText(
+              widget.account.privateKeyHex,
+              key: const ValueKey('generated-private-key'),
+              style: const TextStyle(fontFamily: 'monospace'),
+            ),
+          ],
+          CheckboxListTile(
+            key: const ValueKey('generated-private-key-backed-up'),
+            title: Text(strings.privateKeyBackedUp),
+            value: backedUp,
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            onChanged: saving || (!revealed && !backedUp)
+                ? null
+                : (value) => setState(() => backedUp = value ?? false),
+          ),
+          if (error != null)
+            Text(switch (error) {
+              WalletInputException e => localized(context, e.message),
+              FundsException e => _fundError(context, e),
+              _ => strings.privateKeySaveFailed,
+            }, style: TextStyle(color: widget.theme.danger)),
+        ],
+      ),
+    );
+  }
+}
+
 class ImportPrivateKeyPanel extends StatefulWidget {
   const ImportPrivateKeyPanel({
     required this.theme,
@@ -656,30 +821,13 @@ class _ImportPrivateKeyPanelState extends State<ImportPrivateKeyPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DropdownButtonFormField<int>(
-            initialValue: network?.id,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: tr(context, MessageCode.msgNetwork),
-            ),
-            hint: Text(tr(context, MessageCode.msgSelectANetwork)),
-            items: [
-              for (final n in widget.networks)
-                DropdownMenuItem(
-                  value: n.id,
-                  child: Text(
-                    localized(
-                      context,
-                      '${n.name} · ${n.isTestnet ? tr(context, MessageCode.msgTestnet) : tr(context, MessageCode.msgMainnet)}',
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
+          _PrivateKeyNetworkField(
+            networks: widget.networks,
+            network: network,
             onChanged: importing
                 ? null
-                : (id) => setState(() {
-                    network = widget.networks.firstWhere((n) => n.id == id);
+                : (value) => setState(() {
+                    network = value;
                     error = null;
                   }),
           ),

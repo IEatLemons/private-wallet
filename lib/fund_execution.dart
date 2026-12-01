@@ -121,10 +121,12 @@ class SweepPlan {
     required this.skipped,
     required this.releases,
     this.state = 'preview',
+    this.oneTime = false,
     Map<String, BigInt>? charges,
   }) : charges = charges ?? {};
   final String id;
   final int createdAt;
+  final bool oneTime;
   final List<SweepStep> steps;
   final Map<String, String> bindings, skipped, releases;
   final Map<String, Map<String, Object?>> policies;
@@ -139,6 +141,7 @@ class SweepPlan {
     'skipped': skipped,
     'releases': releases,
     'state': state,
+    if (oneTime) 'oneTime': true,
     'charges': charges.map((k, v) => MapEntry(k, v.toString())),
   };
   factory SweepPlan.fromJson(Map<String, Object?> j, List<SweepStep> steps) =>
@@ -151,6 +154,7 @@ class SweepPlan {
         skipped: _fm(j['skipped']).map((k, v) => MapEntry(k, v as String)),
         releases: _fm(j['releases']).map((k, v) => MapEntry(k, v as String)),
         state: _fs(j['state']),
+        oneTime: j['oneTime'] == true,
         charges: _fm(j['charges']).map((k, v) => MapEntry(k, _fb(v))),
       );
 }
@@ -515,13 +519,56 @@ class FundController extends ChangeNotifier {
   Future<SweepPlan> preview(
     Set<String> snapshotKeys, {
     Map<String, String> releases = const {},
+  }) => _preview(snapshotKeys, releases: releases);
+
+  Future<SweepPlan> previewOneTime({
+    required FundSweepPreset preset,
+    required Map<int, ({String recipient, BigInt feeCap})> targets,
+    Set<String>? accounts,
+  }) async {
+    if (targets.isEmpty) throw const FundsException('sweep_target_required');
+    return _preview(
+      const {},
+      targets: targets,
+      preset: preset,
+      accounts: accounts,
+    );
+  }
+
+  Future<SweepPlan> _preview(
+    Set<String> snapshotKeys, {
+    Map<String, String> releases = const {},
+    Map<int, ({String recipient, BigInt feeCap})> targets = const {},
+    FundSweepPreset preset = FundSweepPreset.allAssets,
+    Set<String>? accounts,
   }) async {
     if (!initialized) throw const FundsException('journal_corrupt');
-    if (busy) throw const FundsException('busy');
+    if (busy || _approving) throw const FundsException('busy');
     busy = true;
     _changed();
     try {
       await repository.refreshSources();
+      final oneTime = targets.isNotEmpty;
+      final oneTimePolicies = <int, SweepPolicy>{};
+      for (final entry in targets.entries) {
+        final chain = entry.key, target = entry.value;
+        final gas = await repository.readGasWallet(chain);
+        // Both presets and all assets on this chain share the sponsor's daily budget.
+        final policy = SweepPolicy(
+          id: 'one-time:$chain:${gas?.account ?? ''}',
+          name: 'One-time sweep',
+          chain: chain,
+          recipient: target.recipient,
+          feeCap: target.feeCap,
+          enabled: true,
+          feeAccount: gas?.account ?? '',
+          topUpCap: gas?.topUpCap,
+          dailyCap: gas?.dailyCap,
+          resourceOrder: const ['burn'],
+        );
+        policy.validate();
+        oneTimePolicies[chain] = policy;
+      }
       final id = _fundID(),
           steps = <SweepStep>[],
           skipped = <String, String>{},
@@ -533,19 +580,23 @@ class FundController extends ChangeNotifier {
       final remaining = <String, BigInt>{},
           topUps = <String, BigInt>{},
           delegations = <String, BigInt>{};
-      final selected =
-          snapshotKeys
-              .map((k) => repository.snapshots[k])
-              .whereType<FundSnapshot>()
-              .toList()
-            ..sort((a, b) {
-              final key = a.account.compareTo(b.account);
-              return key != 0
-                  ? key
-                  : (a.token == null ? 1 : 0).compareTo(
-                      b.token == null ? 1 : 0,
-                    );
-            });
+      final selected = oneTime
+          ? await _oneTimeSnapshots(preset, targets.keys.toSet(), accounts)
+          : snapshotKeys
+                .map((k) => repository.snapshots[k])
+                .whereType<FundSnapshot>()
+                .toList();
+      selected.sort((a, b) {
+        final key = a.account.compareTo(b.account);
+        if (key != 0) return key;
+        if (a.token == null) return b.token == null ? 0 : 1;
+        return b.token == null ? -1 : a.asset.compareTo(b.asset);
+      });
+      final sponsors = oneTimePolicies.values.map((p) => p.feeAccount).toSet();
+      final busySources = oneTime ? await _sweepBusySources() : null;
+      final dailyUsed = <String, BigInt>{};
+      String? previousAccount;
+      var pendingTokens = false;
       final reclaim = <String, List<SweepStep>>{};
       Future<BigInt> native(FundAccount a) async =>
           remaining[a.key] ??= (await makeService(
@@ -555,10 +606,13 @@ class FundController extends ChangeNotifier {
         final a = _account(key);
         if (a.chain != chain ||
             a.conflict ||
-            !a.binding.classified ||
             a.binding.frozen ||
-            !a.signable) {
+            !a.signable ||
+            (oneTime ? !a.canFundGas : !a.binding.classified)) {
           throw const FundsException('invalid_sponsor');
+        }
+        if (busySources?.contains(a.key) == true) {
+          throw const FundsException('source_busy');
         }
         await repository.signingAccount(a);
         bindings[a.key] = a.revision;
@@ -597,6 +651,14 @@ class FundController extends ChangeNotifier {
         estimatedFee: estimatedFee,
       );
       for (final snapshot in selected) {
+        if (oneTime && snapshot.account != previousAccount) {
+          // A source is visited once. Only sponsor balances carry across sources.
+          remaining.removeWhere((key, _) => !sponsors.contains(key));
+          virtualResources.clear();
+          topUps.clear();
+          pendingTokens = false;
+          previousAccount = snapshot.account;
+        }
         final initialSteps = steps.length;
         final beforeResources = Map<String, BigInt>.from(virtualResources),
             beforeCosts = Map<String, BigInt>.from(plannedCosts);
@@ -608,45 +670,50 @@ class FundController extends ChangeNotifier {
           for (final e in reclaim.entries) e.key: List<SweepStep>.from(e.value),
         };
         try {
-          final a = _account(snapshot.account),
-              rpc = makeService(snapshot.chain);
+          final a = _account(snapshot.account);
           if (a.conflict) throw const FundsException('binding_conflict');
-          if (!a.binding.classified) throw const FundsException('unclassified');
+          if (!oneTime && !a.binding.classified) {
+            throw const FundsException('unclassified');
+          }
+          if (oneTime &&
+              (sponsors.contains(a.key) ||
+                  a.binding.purpose == FundPurpose.fee ||
+                  a.binding.purpose == FundPurpose.resource)) {
+            throw const FundsException('sweep_fee_wallet');
+          }
           if (a.binding.frozen) throw const FundsException('frozen');
           if (a.needsRelease && _fs(releases[a.key]).trim().isEmpty) {
             throw const FundsException('release_required');
           }
           if (!a.signable) throw const FundsException('cannot_sign');
-          if (await _pending(a.key) ||
-              batches.values.any(
-                (b) =>
-                    !['completed', 'failed', 'cancelled'].contains(b.state) &&
-                    b.bindings.containsKey(a.key),
-              )) {
+          if (busySources?.contains(a.key) ?? await _sweepSourceBusy(a.key)) {
             throw const FundsException('source_busy');
           }
-          final p = matchSweepPolicy(
-            a,
-            snapshot.token,
-            repository.policies.values,
-          );
+          final p =
+              oneTimePolicies[a.chain] ??
+              matchSweepPolicy(a, snapshot.token, repository.policies.values);
           if (p == null) throw const FundsException('no_policy');
-          p.validate();
+          if (!oneTime) p.validate();
           if (fundAccountKey(a.chain, p.recipient) == a.key) {
             throw const FundsException('self_transfer');
           }
-          final account = await repository.signingAccount(a);
-          bindings[a.key] = a.revision;
-          policies[p.id] = p.toJson();
+          final rpc = makeService(snapshot.chain);
           final actual = snapshot.token == null
               ? await native(a)
               : await rpc.getTokenBalanceForAddress(a.address, snapshot.token!);
+          if (oneTime && actual == BigInt.zero) continue;
+          if (oneTime && snapshot.token == null && pendingTokens) {
+            throw const FundsException('sweep_native_retained');
+          }
           final reserved = a.binding.reserved[snapshot.asset] ?? BigInt.zero;
           var amount = _positive(actual - reserved - p.retain);
           if (p.maximum > BigInt.zero) amount = _minFund(amount, p.maximum);
           if (amount <= BigInt.zero || amount < p.minimum) {
             throw const FundsException('below_minimum');
           }
+          final account = await repository.signingAccount(a);
+          bindings[a.key] = a.revision;
+          policies[p.id] = p.toJson();
           var prepared = await rpc.prepareTransfer(
             account: account,
             recipient: p.recipient,
@@ -1015,13 +1082,15 @@ class FundController extends ChangeNotifier {
           cost += feeCeiling;
           final totalCost = (plannedCosts[p.id] ?? BigInt.zero) + cost;
           if (totalCost > p.feeCap) throw const FundsException('fee_cap');
+          if (!oneTime) plannedCosts[p.id] = totalCost;
           final totalCharge = (charges[p.id] ?? BigInt.zero) + charge;
-          if (charge > BigInt.zero &&
-              await _dailyUsed(p.id) + totalCharge > p.dailyCap) {
-            throw const FundsException('daily_cap');
+          if (charge > BigInt.zero) {
+            final used = dailyUsed[p.id] ??= await _dailyUsed(p.id);
+            if (used + totalCharge > p.dailyCap) {
+              throw const FundsException('daily_cap');
+            }
+            charges[p.id] = totalCharge;
           }
-          charges[p.id] = totalCharge;
-          plannedCosts[p.id] = totalCost;
           steps.addAll(prerequisites);
           steps.add(
             step(
@@ -1063,11 +1132,15 @@ class FundController extends ChangeNotifier {
           reclaim
             ..clear()
             ..addAll(beforeReclaim);
-          skipped[snapshot.key] = e is FundsException
+          final reason = e is FundsException
               ? e.code
               : e is WalletInputException
               ? e.code.name
               : 'query_failed';
+          skipped[snapshot.key] = reason;
+          if (oneTime && snapshot.token != null && reason != 'below_minimum') {
+            pendingTokens = true;
+          }
         }
       }
       for (final list in reclaim.values) {
@@ -1075,6 +1148,10 @@ class FundController extends ChangeNotifier {
       }
       final used = steps.expand((s) => [s.source, s.beneficiary]).toSet();
       bindings.removeWhere((k, _) => !used.contains(k));
+      if (oneTime) {
+        final usedPolicies = steps.map((s) => s.policy).toSet();
+        policies.removeWhere((id, _) => !usedPolicies.contains(id));
+      }
       return SweepPlan(
         id: id,
         createdAt: DateTime.now().millisecondsSinceEpoch,
@@ -1083,12 +1160,79 @@ class FundController extends ChangeNotifier {
         policies: policies,
         skipped: skipped,
         releases: Map.from(releases),
+        oneTime: oneTime,
         charges: charges,
       );
     } finally {
       busy = false;
       _changed();
     }
+  }
+
+  Iterable<SweepPlan> get _activeSweeps => batches.values.where(
+    (b) => !['completed', 'failed', 'cancelled'].contains(b.state),
+  );
+
+  Future<bool> _sweepSourceBusy(String key) async =>
+      _submissionLocks.contains(key) ||
+      await _pending(key) ||
+      _activeSweeps.any((b) => b.bindings.containsKey(key));
+
+  Future<Set<String>> _sweepBusySources() async {
+    final sources = <String>{};
+    await for (final row in store.records('transaction')) {
+      final source = row['source'];
+      if (source is String && !['confirmed', 'failed'].contains(row['state'])) {
+        sources.add(source);
+      }
+    }
+    return {
+      ...sources,
+      ..._submissionLocks,
+      for (final batch in _activeSweeps) ...batch.bindings.keys,
+    };
+  }
+
+  Future<List<FundSnapshot>> _oneTimeSnapshots(
+    FundSweepPreset preset,
+    Set<int> chains,
+    Set<String>? scope,
+  ) async {
+    final accounts = repository.accounts.values
+        .where(
+          (a) =>
+              a.hasWalletSource &&
+              chains.contains(a.chain) &&
+              (scope == null || scope.contains(a.key)),
+        )
+        .toList();
+    if (accounts.isEmpty) throw const FundsException('no_sweep_wallets');
+    final tokens = <int, Map<String, TokenDefinition>>{
+      for (final chain in chains) chain: {},
+    };
+    for (final t in [
+      ...builtinTokens,
+      ...repository.policies.values
+          .map((p) => p.token)
+          .whereType<TokenDefinition>(),
+      ...await repository.vault.loadTokens(),
+    ]) {
+      tokens[t.networkId]?[t.key] = t;
+    }
+    return [
+      for (final a in accounts)
+        for (final token in <TokenDefinition?>[
+          ...tokens[a.chain]!.values,
+          if (preset == FundSweepPreset.allAssets) null,
+        ])
+          FundSnapshot(
+            account: a.key,
+            chain: a.chain,
+            address: a.address,
+            token: token,
+            attemptedAt: 0,
+          ),
+    ];
   }
 
   bool _approving = false;
@@ -1121,8 +1265,9 @@ class FundController extends ChangeNotifier {
         throw const FundsException('daily_cap');
       }
     }
-    for (final a in plan.bindings.keys) {
-      if (await _pending(a)) throw const FundsException('source_busy');
+    final busySources = await _sweepBusySources();
+    if (plan.bindings.keys.any(busySources.contains)) {
+      throw const FundsException('source_busy');
     }
     plan.state = 'approved';
     final locks = <String>{
@@ -1180,7 +1325,15 @@ class FundController extends ChangeNotifier {
     }
     final ids = step == null ? plan.policies.keys : [step.policy];
     for (final id in ids) {
-      if (jsonEncode(repository.policies[id]?.toJson()) !=
+      if (plan.oneTime) {
+        final policy = SweepPolicy.fromJson(plan.policies[id]!);
+        final gas = await repository.readGasWallet(policy.chain);
+        if (policy.feeAccount != (gas?.account ?? '') ||
+            policy.topUpCap != (gas?.topUpCap ?? BigInt.zero) ||
+            policy.dailyCap != (gas?.dailyCap ?? BigInt.zero)) {
+          throw const FundsException('gas_wallet_changed');
+        }
+      } else if (jsonEncode(repository.policies[id]?.toJson()) !=
           jsonEncode(plan.policies[id])) {
         throw const FundsException('policy_changed');
       }

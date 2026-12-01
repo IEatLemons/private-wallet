@@ -413,6 +413,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tap(tester, find.text(strings(tester).msgCreateWallet));
+        await tap(tester, find.byKey(const ValueKey('create-mnemonic-wallet')));
         expect(find.textContaining('abandon'), findsWidgets);
         await tap(tester, find.text(strings(tester).msgIWroteItDownVerify));
         for (final element in find.byType(TextField).evaluate().toList()) {

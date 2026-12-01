@@ -53,6 +53,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, '储蓄账户');
       await press(tester, find.text('保存名称'));
       await press(tester, find.text('创建新钱包'));
+      await press(tester, find.byKey(const ValueKey('create-mnemonic-wallet')));
       final recovery = tester.widget<RecoveryPhraseSheet>(
         find.byType(RecoveryPhraseSheet),
       );

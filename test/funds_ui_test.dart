@@ -94,16 +94,156 @@ void main() {
         await assetTap(tester, find.text(tab).first);
         expect(tester.takeException(), isNull);
       }
+      await assetTap(
+        tester,
+        find.byTooltip('内部 Gas 钱包 · ${bnbSmartChainNetwork.name}'),
+      );
+      await assetTap(
+        tester,
+        find.byKey(const ValueKey('fund-field-gasWallet')),
+      );
+      await assetTap(
+        tester,
+        find.textContaining(repo.accounts.values.single.address).last,
+      );
+      await assetTap(tester, find.byKey(const ValueKey('fund-form-save')));
+      expect(repo.gasWallets[56]?.account, repo.accounts.keys.single);
       await assetTap(tester, find.text('租赁服务商').first);
       expect(find.byKey(const ValueKey('fund-field-config')), findsOneWidget);
       expect(find.byKey(const ValueKey('fund-field-key')), findsOneWidget);
       await assetTap(tester, find.text('取消').last);
       expect(tester.takeException(), isNull);
+      await assetTap(tester, find.text('资金').first);
+      await assetTap(tester, find.text('单次归集'));
+      expect(find.text('全部钱包地址（含导入）'), findsOneWidget);
+      expect(find.text('全部受支持资产'), findsOneWidget);
+      await assetTap(tester, find.byKey(const ValueKey('fund-field-scope')));
+      await assetTap(tester, find.text('已选钱包地址 (1)').last);
+      await assetTap(tester, find.byKey(const ValueKey('fund-field-preset')));
+      await assetTap(tester, find.text('仅归集代币').last);
+      expect(
+        find.byKey(const ValueKey('fund-field-recipient-56')),
+        findsOneWidget,
+      );
+      await assetTap(tester, find.text('取消').last);
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
       await tester.pumpAndSettle();
     });
   }
+  testWidgets(
+    'generate and bind a private-key gas wallet from each chain row',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 650);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final vault = WalletVault(store: MapSecretStore({}));
+      await vault.importPrivateKeyWallet(
+        privateKey: '1'.padLeft(64, '0'),
+        networkId: 56,
+      );
+      final active = (await vault.loadPortfolio()).activeAccountId;
+      final pools = OmniAddressPools(vault);
+      final repo = FundRepository(vault, pools);
+      final controller = FundController(
+        repository: repo,
+        makeService: (_) => throw StateError('Gas setup must not contact RPC'),
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: FundsPage(
+            controller: controller,
+            quoteService: TestQuoteService(),
+            initialTab: 3,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final bsc = find.byKey(const ValueKey('generate-gas-wallet-56'));
+      final save = find.byKey(const ValueKey('save-generated-private-key'));
+      final secret = find.byKey(const ValueKey('generated-private-key'));
+      final address = find.byKey(const ValueKey('generated-wallet-address'));
+      final backup = find.byKey(
+        const ValueKey('generated-private-key-backed-up'),
+      );
+
+      await assetTap(tester, bsc);
+      expect(secret, findsNothing);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await assetTap(tester, find.text('显示私钥'));
+      await assetTap(tester, find.byTooltip('关闭'));
+      expect(repo.gasWallets, isEmpty);
+      expect((await vault.loadPortfolio()).groups, hasLength(1));
+
+      for (final network in [bnbSmartChainNetwork, tronMainnetNetwork]) {
+        await assetTap(
+          tester,
+          find.byKey(ValueKey('generate-gas-wallet-${network.id}')),
+        );
+        expect(
+          tester
+              .widget<DropdownButtonFormField<int>>(
+                find.byType(DropdownButtonFormField<int>),
+              )
+              .initialValue,
+          network.id,
+        );
+        await assetTap(tester, find.text('显示私钥'));
+        final generated = WalletAccount.fromPrivateKey(
+          tester.widget<SelectableText>(secret).data!,
+        );
+        final shown = tester.widget<SelectableText>(address).data!;
+        expect(shown, generated.addressFor(network));
+        expect(repo.gasWallets[network.id], isNull);
+        await assetTap(tester, backup);
+        await assetTap(tester, save);
+        expect(find.text('手续费与资源'), findsOneWidget);
+        expect(find.text(shown), findsOneWidget);
+        final configuration = repo.gasWallets[network.id]!;
+        expect(configuration.account, fundAccountKey(network.id, shown));
+        final defaults = FundGasWallet.defaultLimits(network.id);
+        expect(configuration.topUpCap, defaults.topUpCap);
+        expect(configuration.dailyCap, defaults.dailyCap);
+      }
+
+      final previous = repo.gasWallets[56]!.account;
+      await repo.configureGasWallet(
+        56,
+        FundGasWallet(
+          account: previous,
+          topUpCap: BigInt.from(100),
+          dailyCap: BigInt.from(200),
+        ),
+      );
+      expect(find.text('更换 Gas 钱包'), findsNWidgets(2));
+      await assetTap(tester, bsc);
+      await assetTap(tester, find.text('显示私钥'));
+      await assetTap(tester, backup);
+      await assetTap(tester, save);
+      final reopened = FundRepository(vault, pools);
+      await reopened.load();
+      final replacement = reopened.gasWallets[56]!;
+      expect(replacement.account, isNot(previous));
+      expect(replacement.topUpCap, BigInt.from(100));
+      expect(replacement.dailyCap, BigInt.from(200));
+      expect(reopened.accounts.containsKey(previous), isTrue);
+      expect(
+        reopened.gasWallets[tronMainnetNetwork.id]?.account,
+        repo.gasWallets[tronMainnetNetwork.id]?.account,
+      );
+      expect((await vault.loadPortfolio()).activeAccountId, active);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await tester.pumpAndSettle();
+    },
+  );
+
   for (final locale in [
     const Locale('en'),
     const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),

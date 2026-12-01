@@ -44,10 +44,11 @@ class _FundForm extends StatefulWidget {
     required this.fields,
     required this.save,
     this.note,
+    this.submitLabel,
   });
   final String title;
   final List<_FundField> fields;
-  final String? note;
+  final String? note, submitLabel;
   final Future<void> Function(Map<String, String>) save;
   @override
   State<_FundForm> createState() => _FundFormState();
@@ -77,6 +78,7 @@ class _FundFormState extends State<_FundForm> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (busy) const LinearProgressIndicator(),
             if (widget.note != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
@@ -164,7 +166,7 @@ class _FundFormState extends State<_FundForm> {
                   if (mounted) setState(() => busy = false);
                 }
               },
-        child: Text(_ft(context, 'save')),
+        child: Text(widget.submitLabel ?? _ft(context, 'save')),
       ),
     ],
   );
@@ -254,12 +256,18 @@ class _FundsPageState extends State<FundsPage> {
     List<_FundField> fields,
     Future<void> Function(Map<String, String>) save, {
     String? note,
+    String? submitLabel,
   }) async {
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) =>
-          _FundForm(title: title, fields: fields, save: save, note: note),
+      builder: (_) => _FundForm(
+        title: title,
+        fields: fields,
+        save: save,
+        note: note,
+        submitLabel: submitLabel,
+      ),
     );
     if (mounted) setState(() {});
   }
@@ -428,7 +436,25 @@ class _FundsPageState extends State<FundsPage> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: c.busy ? null : () => _run(_oneTimeSweep),
+                      icon: const Icon(Icons.playlist_add_check),
+                      label: Text(_ft(context, 'oneTimeSweep')),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => setState(() => tab = 3),
+                      icon: const Icon(Icons.local_gas_station_outlined),
+                      label: Text(_ft(context, 'gasWallet')),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: search,
                   onChanged: (_) => setState(() => page = 0),
@@ -703,6 +729,77 @@ class _FundsPageState extends State<FundsPage> {
     );
   }
 
+  Future<void> _oneTimeSweep() async {
+    await r.refreshSources();
+    if (!mounted) return;
+    final walletAccounts = r.accounts.values.where((a) => a.hasWalletSource);
+    final chains = walletAccounts.map((a) => a.chain).toSet().toList()..sort();
+    if (chains.isEmpty) throw const FundsException('no_sweep_wallets');
+    final selectedWallets = selected
+        .map((key) => key.split('|').first)
+        .where((key) => r.accounts[key]?.hasWalletSource == true)
+        .toSet();
+    SweepPlan? plan;
+    await _form(
+      _ft(context, 'oneTimeSweep'),
+      [
+        _FundField(
+          'scope',
+          _ft(context, 'sweepScope'),
+          value: 'all',
+          options: [
+            ('all', _ft(context, 'allWalletAddresses')),
+            if (selectedWallets.isNotEmpty)
+              (
+                'selected',
+                '${_ft(context, 'selectedWalletAddresses')} (${selectedWallets.length})',
+              ),
+          ],
+        ),
+        _FundField(
+          'preset',
+          _ft(context, 'sweepPreset'),
+          value: FundSweepPreset.allAssets.name,
+          options: [
+            for (final preset in FundSweepPreset.values)
+              (preset.name, _ft(context, preset.name)),
+          ],
+        ),
+        for (final chain in chains) ...[
+          _FundField(
+            'recipient-$chain',
+            '${fundNetwork(chain).name} · ${_ft(context, 'recipient')}',
+          ),
+          _FundField(
+            'feeCap-$chain',
+            '${_ft(context, 'feeCapPerTransfer')} (${fundNetwork(chain).nativeSymbol})',
+            value: fundNetwork(chain).isTron ? '100' : '0.01',
+          ),
+        ],
+      ],
+      (v) async {
+        plan = await c.previewOneTime(
+          preset: FundSweepPreset.values.byName(v['preset']!),
+          accounts: v['scope'] == 'selected' ? selectedWallets : null,
+          targets: {
+            for (final chain in chains)
+              if (v['recipient-$chain']!.isNotEmpty)
+                chain: (
+                  recipient: v['recipient-$chain']!,
+                  feeCap: parseNativeAmount(
+                    v['feeCap-$chain']!,
+                    fundNetwork(chain).nativeDecimals,
+                  ),
+                ),
+          },
+        );
+      },
+      note: _ft(context, 'oneTimeNote'),
+      submitLabel: _ft(context, 'preview'),
+    );
+    if (plan != null && mounted) await _showSweepReview(plan!);
+  }
+
   Future<void> _preview() async {
     final releases = <String, String>{};
     final exceptional = selected
@@ -727,12 +824,18 @@ class _FundsPageState extends State<FundsPage> {
       // Closing the release panel keeps exceptional addresses blocked in the preview.
     }
     final plan = await c.preview(Set.from(selected), releases: releases);
-    if (!mounted) return;
-    await showDialog<void>(
+    if (mounted) await _showSweepReview(plan);
+  }
+
+  Future<void> _showSweepReview(SweepPlan plan) async {
+    final confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _SweepReview(controller: c, plan: plan),
     );
+    if (confirmed == true && mounted && plan.oneTime) {
+      setState(() => tab = 2);
+    }
   }
 
   Widget _policies() => ListView(
@@ -1096,9 +1199,146 @@ class _FundsPageState extends State<FundsPage> {
     );
   }
 
+  Future<void> _generateGasWallet(EvmNetwork network) async {
+    final generated = WalletAccount.generatePrivateKey();
+    final name = '${_ft(context, 'gasWallet')} · ${network.name}';
+    final accountName = tr(context, MessageCode.msgAccountMore, [1]);
+    final replacing = r.gasWallets.containsKey(network.id);
+    final saved = await showWalletPanel<bool>(
+      context: context,
+      width: 640,
+      dismissible: false,
+      mobileFullscreen: true,
+      builder: (context) => _PrivateKeyCreationPanel(
+        theme: Theme.of(context).brightness == Brightness.dark
+            ? WalletTheme.dark
+            : WalletTheme.light,
+        account: generated,
+        networks: [network],
+        currentNetwork: network,
+        backupNote: _ft(
+          context,
+          replacing ? 'replaceGasWalletNote' : 'generateGasWalletNote',
+        ),
+        saveLabel: _ft(context, 'saveGasWallet'),
+        onSave: (_) => r.createGasWallet(
+          network.id,
+          generated,
+          name: name,
+          accountName: accountName,
+        ),
+      ),
+    );
+    if (saved == true) await r.refreshSources();
+  }
+
+  Future<void> _editGasWallet(int chain) async {
+    await r.refreshSources();
+    if (!mounted) return;
+    final network = fundNetwork(chain);
+    final wallet = r.gasWallets[chain];
+    final defaults = FundGasWallet.defaultLimits(chain);
+    final eligible = r.accounts.values.where(
+      (a) => a.chain == chain && a.canFundGas,
+    );
+    await _form(
+      '${_ft(context, 'gasWallet')} · ${network.name}',
+      [
+        _FundField(
+          'gasWallet',
+          _ft(context, 'gasWallet'),
+          value: wallet?.account ?? '',
+          options: [
+            ('', _ft(context, 'gasWalletOff')),
+            for (final a in eligible)
+              (a.key, '${a.primary.label} · ${a.address}'),
+          ],
+        ),
+        _FundField(
+          'gasTopUpCap',
+          '${_ft(context, 'gasTopUpCap')} (${network.nativeSymbol})',
+          value: _fundAmount(
+            wallet?.topUpCap ?? defaults.topUpCap,
+            network.nativeDecimals,
+          ),
+        ),
+        _FundField(
+          'dailyCap',
+          '${_ft(context, 'dailyCap')} (${network.nativeSymbol})',
+          value: _fundAmount(
+            wallet?.dailyCap ?? defaults.dailyCap,
+            network.nativeDecimals,
+          ),
+        ),
+      ],
+      (v) => r.configureGasWallet(
+        chain,
+        v['gasWallet']!.isEmpty
+            ? null
+            : FundGasWallet(
+                account: v['gasWallet']!,
+                topUpCap: parseNativeAmount(
+                  v['gasTopUpCap']!,
+                  network.nativeDecimals,
+                ),
+                dailyCap: parseNativeAmount(
+                  v['dailyCap']!,
+                  network.nativeDecimals,
+                ),
+              ),
+      ),
+      note: _ft(
+        context,
+        eligible.isEmpty ? 'noGasWalletCandidates' : 'gasWalletNote',
+      ),
+    );
+  }
+
   Widget _resources() => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      Text(
+        _ft(context, 'gasWallet'),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      Text(_ft(context, 'gasWalletNote')),
+      for (final network in [bnbSmartChainNetwork, tronMainnetNetwork])
+        ListTile(
+          title: Text(network.name),
+          subtitle: SelectableText(
+            r.accounts[r.gasWallets[network.id]?.account]?.address ??
+                (r.gasWallets.containsKey(network.id)
+                    ? _ft(context, 'source_missing')
+                    : _ft(context, 'gasWalletOff')),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton(
+                key: ValueKey('generate-gas-wallet-${network.id}'),
+                onPressed: c.busy
+                    ? null
+                    : () => _run(() => _generateGasWallet(network)),
+                child: Text(
+                  _ft(
+                    context,
+                    r.gasWallets.containsKey(network.id)
+                        ? 'replaceGasWallet'
+                        : 'generateGasWallet',
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: '${_ft(context, 'gasWallet')} · ${network.name}',
+                onPressed: c.busy
+                    ? null
+                    : () => _run(() => _editGasWallet(network.id)),
+              ),
+            ],
+          ),
+        ),
+      const Divider(),
       Text(_ft(context, 'monitorNote')),
       const SizedBox(height: 16),
       Wrap(
@@ -1281,13 +1521,17 @@ class _SweepReviewState extends State<_SweepReview> {
   String? error;
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(_ft(context, 'preview')),
+    title: Text(_ft(context, widget.plan.oneTime ? 'oneTimeSweep' : 'preview')),
     content: SizedBox(
       width: 850,
       height: 520,
       child: ListView(
         children: [
           Text(_ft(context, 'previewNote')),
+          if (widget.plan.oneTime && widget.plan.steps.isNotEmpty)
+            Text(
+              '${_ft(context, 'sweepAddressCount')}: ${widget.plan.steps.where((s) => s.kind == 'transfer').map((s) => s.source).toSet().length}',
+            ),
           if (widget.plan.steps.any(
             (s) => s.source.startsWith('${tronMainnetNetwork.id}:'),
           ))
@@ -1333,7 +1577,7 @@ class _SweepReviewState extends State<_SweepReview> {
                 setState(() => busy = true);
                 try {
                   await widget.controller.approve(widget.plan);
-                  if (context.mounted) Navigator.pop(context);
+                  if (context.mounted) Navigator.pop(context, true);
                   unawaited(widget.controller.execute(widget.plan));
                 } catch (e) {
                   if (mounted) setState(() => error = _fundError(context, e));

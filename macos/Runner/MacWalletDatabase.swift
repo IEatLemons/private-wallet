@@ -577,6 +577,11 @@ final class MacWalletDatabase {
         "CREATE TABLE IF NOT EXISTS fund_source_locks (source TEXT NOT NULL, batch TEXT NOT NULL, PRIMARY KEY(source,batch)) WITHOUT ROWID",
     ]
 
+    private func writeFundRecord(_ kind: String, id: String, payload: String, time: Int) throws {
+        guard payload.utf8.count <= 4 * 1024 * 1024 else { throw WalletDatabaseError() }
+        try execute("INSERT INTO fund_records VALUES (?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at", [kind, id, payload, time])
+    }
+
     private func fundsCall(_ method: String, _ args: [String: Any]) throws -> Any? {
         switch method {
         case "funds.list":
@@ -586,9 +591,8 @@ final class MacWalletDatabase {
         case "funds.write":
             try transaction {
                 for record in try args.records("records") {
-                    let payload = try record.string("payload")
-                    guard payload.utf8.count <= 4 * 1024 * 1024 else { throw WalletDatabaseError() }
-                    try execute("INSERT INTO fund_records VALUES (?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at", [try record.string("kind"), try record.string("id"), payload, try args.int("time")])
+                    try writeFundRecord(try record.string("kind"), id: try record.string("id"),
+                                        payload: try record.string("payload"), time: try args.int("time"))
                 }
                 if let batch = args["lock_batch"] as? String {
                     for source in args["sources"] as? [String] ?? [] {
@@ -1292,7 +1296,9 @@ final class MacWalletDatabase {
             var results: [String] = []
             var added = 0
             let groups = try args.records("groups")
-            guard let names = args["names"] as? [String], names.count == groups.count else {
+            let gasWallet = args["gasWallet"] as? String
+            guard let names = args["names"] as? [String], names.count == groups.count,
+                  gasWallet == nil || (groups.count == 1 && args["select"] as? Bool == false) else {
                 throw WalletDatabaseError()
             }
             for var record in groups {
@@ -1307,6 +1313,10 @@ final class MacWalletDatabase {
                 }
                 record["name"] = name
                 try insertGroup(record)
+                if let gasWallet {
+                    try writeFundRecord("gas_wallet", id: String(try record.int("network_id")),
+                                        payload: gasWallet, time: try args.int("gasWalletTime"))
+                }
                 let hasActive = try query("SELECT active_id FROM state").first?["active_id"] != nil
                 if args["select"] as? Bool == true || !hasActive {
                     try setActive("\(record.string("id")):0")

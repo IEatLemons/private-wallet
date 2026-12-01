@@ -755,6 +755,13 @@ class WalletAccount {
     );
   }
 
+  factory WalletAccount.generatePrivateKey() {
+    final key = EthPrivateKey.createRandom(Random.secure());
+    return WalletAccount.fromPrivateKey(
+      key.privateKeyInt.toRadixString(16).padLeft(64, '0'),
+    );
+  }
+
   factory WalletAccount.fromPrivateKey(String privateKey) {
     final normalized = privateKey.trim().replaceFirst(
       RegExp(r'^0x', caseSensitive: false),

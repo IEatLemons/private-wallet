@@ -71,6 +71,66 @@ void main() {
     });
   }
 
+  testWidgets('generate a private key locally and save it only after backup', (
+    tester,
+  ) async {
+    final store = MapSecretStore({});
+    final vault = WalletVault(store: store);
+    final rpc = RpcFixture();
+    await start(tester, vault, rpc, size: const Size(390, 844));
+    final save = find.byKey(const ValueKey('save-generated-private-key'));
+    final address = find.byKey(const ValueKey('generated-wallet-address'));
+    final secret = find.byKey(const ValueKey('generated-private-key'));
+    final confirmBackup = find.byKey(
+      const ValueKey('generated-private-key-backed-up'),
+    );
+    Future<void> openCreation() async {
+      await tap(tester, find.text('创建新钱包'));
+      await tap(
+        tester,
+        find.byKey(const ValueKey('create-private-key-wallet')),
+      );
+    }
+
+    await openCreation();
+    expect(find.byType(RecoveryPhraseSheet), findsNothing);
+    expect(secret, findsNothing);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(tester.widget<CheckboxListTile>(confirmBackup).onChanged, isNull);
+    await tap(tester, find.text('显示私钥'));
+    final discarded = tester.widget<SelectableText>(secret).data!;
+    await tap(tester, find.byTooltip('关闭'));
+    expect(store.values, isEmpty);
+
+    await openCreation();
+    await chooseNetwork(tester, '${tronMainnetNetwork.name} · 主网');
+    await tap(tester, find.text('显示私钥'));
+    final generated = tester.widget<SelectableText>(secret).data!;
+    expect(generated.length, 64);
+    expect(generated == discarded, isFalse);
+    final account = WalletAccount.fromPrivateKey(generated);
+    expect(tester.widget<SelectableText>(address).data, account.tronAddress);
+    await chooseNetwork(tester, '${bnbSmartChainNetwork.name} · 主网');
+    expect(
+      tester.widget<SelectableText>(address).data,
+      account.checksumAddress,
+    );
+    expect(rpc.calls, isEmpty);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tap(tester, confirmBackup);
+    await tap(tester, save);
+    expect(secret, findsNothing);
+    expect(find.text('私钥账户 1'), findsOneWidget);
+    final reopened = WalletVault(store: store);
+    final wallet = (await reopened.loadPortfolio()).selected!;
+    expect(wallet.kind, WalletKind.privateKey);
+    expect(wallet.preferredNetworkId, bnbSmartChainNetwork.id);
+    expect(wallet.account.checksumAddress, account.checksumAddress);
+    expect(await reopened.loadSelectedNetworkId(), bnbSmartChainNetwork.id);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'invalid input stays editable and cancel does not persist or connect',
     (tester) async {

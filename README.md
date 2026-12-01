@@ -320,9 +320,10 @@ Click the current wallet name at the top, or **设置 → 管理钱包与账户*
   `m/44'/195'/0'/0/925183485`. Defaults continue with unused standard paths.
   Paths are validated and duplicate paths in the same wallet are rejected.
   A private-key wallet has one account and does not expose account derivation.
-- **创建新钱包** generates a new recovery phrase, shows it and verifies the
-  requested words before saving. Creating from an existing wallet can be
-  cancelled without changing the current wallet.
+- **创建新钱包** offers a recovery-phrase wallet and a private-key wallet.
+  For the recovery-phrase wallet, verify the requested words before saving.
+  For the private-key wallet, choose a network, back up the locally generated
+  key, then confirm to save and open the wallet.
 - **导入钱包** offers mnemonic, single private-key and batch private-key import.
   Different mnemonic phrases create independent wallet groups; importing the
   same phrase selects its existing first account and preserves all derived
@@ -614,7 +615,16 @@ python3 tool/recovery/test_recovery.py /tmp/recover-address
 ### 资金监管与手动批量归集（macOS，BSC / TRON）
 
 侧栏「资金监管」统一查看钱包和 OmniVault 地址库地址；钱包管理、地址库平台页面也有快捷入口。
-地址按链去重，保留来源、归属、签名能力和查询时间。先在「手续费与资源」创建本地项目，
+地址按链去重，保留来源、归属、签名能力和查询时间。
+
+「资金」页的「单次归集」默认覆盖钱包簿里的全部地址（含导入和本机创建的地址），也可按已勾选的地址缩小范围。填写 BSC 和／或 TRON 的收款地址，
+选择「全部受支持资产」或「仅归集代币」，生成预览并确认。预览实时查询内置、已添加和策略中配置的代币，无需预先扫描余额或设置归集策略。
+冻结、无法签名、需人工放行、内部 Gas／资源钱包及收款地址会显示跳过原因。全部资产模式先处理代币，再从剩余主币中扣除费用和预留。
+
+在「手续费与资源」可为 BSC、TRON 各指定一个内部 Gas 钱包。可直接生成私钥钱包并在确认备份后绑定到该链，也可选择已有钱包。更换时沿用现有补费上限。单次归集按预览中的补费需求使用它，
+并执行每个来源地址的补费上限和钱包的每日支出上限。配置 Gas 钱包本身不会发起交易。
+
+使用自定义归集策略时，先在「手续费与资源」创建本地项目，
 再批量设置项目、平台、用途、冻结和币种预留。地址库项目和分配用途可从已同步信息预填；
 缺少本机密钥的地址和旧版错误地址只监测。订单、未分配及停用地址需要本批次人工放行并记录原因。
 
