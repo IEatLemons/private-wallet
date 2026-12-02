@@ -18,7 +18,7 @@ enum WalletAutoLock {
   final int? minutes;
 }
 
-enum WalletPage { assets, recovery, settings, wallets, activity }
+enum WalletPage { assets, recovery, settings, wallets, activity, sweeps }
 
 enum AssetCategory { stablecoins, tokens, nft, rwa }
 

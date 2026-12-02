@@ -5,10 +5,12 @@ class WalletRail extends StatelessWidget {
     required this.theme,
     required this.selected,
     required this.onSelect,
+    this.showSweeps = false,
     super.key,
   });
   final WalletTheme theme;
   final WalletPage selected;
+  final bool showSweeps;
   final ValueChanged<WalletPage> onSelect;
 
   @override
@@ -58,6 +60,12 @@ class WalletRail extends StatelessWidget {
               AppLocalizations.of(context).walletAccountsTitle,
               WalletPage.wallets,
             ),
+            if (showSweeps)
+              (
+                Icons.call_merge_outlined,
+                _ft(context, 'sweepsHome'),
+                WalletPage.sweeps,
+              ),
             (
               Icons.receipt_long_outlined,
               AppLocalizations.of(context).activityTitle,

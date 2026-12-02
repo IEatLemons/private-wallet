@@ -90,40 +90,6 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
     setState(() {});
   }
 
-  Future<void> _openSupervision() async {
-    final groups = <String>{};
-    setState(() => _busy = true);
-    try {
-      if (!_all && _selected.isNotEmpty) {
-        groups.addAll(_selected);
-      } else {
-        var offset = 0;
-        while (true) {
-          final matches = await shell.vault.managementPage(
-            query,
-            offset: offset,
-          );
-          groups.addAll(matches.wallets.map((w) => w.group.id));
-          if (!matches.more) break;
-          offset += 50;
-        }
-        if (_all) groups.removeAll(_excluded);
-      }
-      if (mounted) {
-        await shell._openFunds(
-          platform: _platform ?? '',
-          groups: groups,
-          restrictGroups: true,
-          chain: _chain,
-        );
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = walletMessage(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _loadPlatforms() async {
     try {
       final rows = await shell.vault.managementPlatforms(
@@ -722,12 +688,6 @@ class _WalletManagementViewState extends State<_WalletManagementView> {
                 label: Text(
                   _selecting ? s.manageSelectionDone : s.manageBatchSelect,
                 ),
-              ),
-            if (shell.vault.supportsOmniVaultImport)
-              TextButton.icon(
-                onPressed: _busy ? null : _openSupervision,
-                icon: const Icon(Icons.account_balance_outlined),
-                label: Text(_ft(context, 'title')),
               ),
             TextButton.icon(
               key: const ValueKey('manage-query-balances'),

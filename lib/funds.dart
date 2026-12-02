@@ -166,6 +166,7 @@ class FundAccount {
   }
 
   bool get hasWalletSource => sources.any((s) => s.kind == 'wallet');
+  bool get hasPoolSource => sources.any((s) => s.kind == 'pool');
   bool get canFundGas =>
       hasWalletSource &&
       signable &&
@@ -578,6 +579,64 @@ class FundRepository {
   final OmniAddressPools pools;
   final FundStore store;
   final Map<String, FundAccount> accounts = {};
+  Map<String, ({WalletKind kind, String name, Set<String> tags})>
+  _sweepWalletGroups = {};
+  Map<SweepPlatform, String> _sweepPlatformNames = {};
+
+  List<SweepSourceOption> get sweepSourceOptions {
+    final options = <SweepSourceKey, SweepSourceOption>{};
+    void add(
+      SweepSourceKey key,
+      String label,
+      String account, {
+      SweepPlatform? platform,
+    }) {
+      final option = options.putIfAbsent(
+        key,
+        () => SweepSourceOption._(key, label, platform),
+      );
+      option._accounts.add(account);
+    }
+
+    for (final account in accounts.values) {
+      for (final source in account.sources.where((s) => !s.archived)) {
+        if (source.kind == 'pool') {
+          final owner = (project: source.project, code: source.platform);
+          final label = _sweepPlatformNames[owner];
+          if (label != null) {
+            add(
+              (SweepSourceKind.omni, jsonEncode([owner.project, owner.code])),
+              label,
+              account.key,
+              platform: owner,
+            );
+          }
+        } else if (source.kind == 'wallet' && !account.hasPoolSource) {
+          final id = _fs(source.reference['group']);
+          final group = _sweepWalletGroups[id];
+          if (group == null) continue;
+          add(
+            (
+              group.kind == WalletKind.mnemonic
+                  ? SweepSourceKind.mnemonic
+                  : SweepSourceKind.privateKey,
+              id,
+            ),
+            group.name,
+            account.key,
+          );
+          for (final tag in group.tags.where((tag) => tag.isNotEmpty)) {
+            add((SweepSourceKind.importTag, tag), tag, account.key);
+          }
+        }
+      }
+    }
+    return options.values.toList()..sort((a, b) {
+      final kind = a.kind.index.compareTo(b.kind.index);
+      return kind != 0 ? kind : a.label.compareTo(b.label);
+    });
+  }
+
   final Map<String, FundSnapshot> snapshots = {};
   final Map<String, SweepPolicy> policies = {};
   final Map<int, FundGasWallet> gasWallets = {};
@@ -598,10 +657,7 @@ class FundRepository {
       final s = FundSnapshot.fromJson(row);
       snapshots[s.key] = s;
     }
-    await for (final row in store.records('policy')) {
-      final p = SweepPolicy.fromJson(row);
-      policies[p.id] = p;
-    }
+    policies.addAll(await _readPolicies());
     await for (final row in store.records('project')) {
       projects[row['id'] as String] = row['name'] as String;
     }
@@ -615,6 +671,15 @@ class FundRepository {
     if (name.trim().isEmpty) throw const FundsException('project_required');
     await store.put('project', id, {'id': id, 'name': name.trim()});
     projects[id] = name.trim();
+  }
+
+  Future<Map<String, SweepPolicy>> _readPolicies() async {
+    final result = <String, SweepPolicy>{};
+    await for (final row in store.records('policy')) {
+      final policy = SweepPolicy.fromJson(row);
+      result[policy.id] = policy;
+    }
+    return result;
   }
 
   Future<void> savePolicy(SweepPolicy p) async {
@@ -729,12 +794,14 @@ class FundRepository {
       (sources[s.accountKey] ??= []).add(s);
     }
 
-    final groupPlatforms = <String, Set<String>>{};
+    final walletGroups =
+        <String, ({WalletKind kind, String name, Set<String> tags})>{};
+    final platformNames = <SweepPlatform, String>{};
     if (vault._workerGrant case final grant?) {
       grant.sponsors.forEach(add);
     } else {
       await for (final entry in vault.walletBalanceEntries()) {
-        if (!groupPlatforms.containsKey(entry.groupId)) {
+        if (!walletGroups.containsKey(entry.groupId)) {
           final names = <String>{};
           if (vault._database != null) {
             var after = 0;
@@ -750,14 +817,18 @@ class FundRepository {
               if (page.length <= 50) break;
             }
           }
-          groupPlatforms[entry.groupId] = names;
+          walletGroups[entry.groupId] = (
+            kind: entry.kind,
+            name: entry.groupName,
+            tags: names,
+          );
         }
         for (final chain in [56, tronMainnetNetwork.id]) {
           if (entry.preferredNetworkId != null &&
               entry.preferredNetworkId != chain) {
             continue;
           }
-          final aliases = groupPlatforms[entry.groupId]!;
+          final aliases = walletGroups[entry.groupId]!.tags;
           add(
             FundSource(
               id: 'wallet:${entry.id}',
@@ -779,6 +850,12 @@ class FundRepository {
       final remote = <String, Map<String, Object?>>{};
       for (final p in poolProjects) {
         projects[p.id] = p.name;
+        if (!p.archived) {
+          for (final platform in p.platforms) {
+            platformNames[(project: p.id, code: platform.code)] =
+                '${p.name} · ${platform.name}';
+          }
+        }
         final platforms = {
           ...p.platforms.map((v) => v.code),
           ...await pools._db<List<Object?>>('localPlatforms', {
@@ -906,6 +983,8 @@ class FundRepository {
     accounts
       ..clear()
       ..addAll(freshAccounts);
+    _sweepWalletGroups = walletGroups;
+    _sweepPlatformNames = platformNames;
   }
 
   Future<void> refreshCollectionScope(String project, String platform) async {
@@ -949,7 +1028,11 @@ class FundRepository {
       final project = registered
           .where((p) => p.id == source.project)
           .firstOrNull;
-      if (project == null || project.archived) {
+      if (project == null ||
+          project.archived ||
+          !project.platforms.any(
+            (platform) => platform.code == source.platform,
+          )) {
         throw const FundsException('binding_changed');
       }
       var snapshot = await pools.snapshot(project.connection, source.platform);

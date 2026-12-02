@@ -52,6 +52,8 @@ part 'funds.dart';
 part 'fund_resources.dart';
 part 'fund_execution.dart';
 part 'fund_automation.dart';
+part 'fund_recurring.dart';
+part 'fund_sweep_scope.dart';
 part 'omni_background.dart';
 
 const evmDerivationPath = "m/44'/60'/0'/0/0";

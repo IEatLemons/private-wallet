@@ -124,22 +124,110 @@ void main() {
       expect(tester.takeException(), isNull);
       await assetTap(tester, find.byKey(const ValueKey('fund-tab-funds')));
       await assetTap(tester, find.text('单次归集'));
-      expect(find.text('全部钱包地址（含导入）'), findsOneWidget);
-      expect(find.text('全部受支持资产'), findsOneWidget);
-      await assetTap(tester, find.byKey(const ValueKey('fund-field-scope')));
-      await assetTap(tester, find.text('已选钱包地址 (1)').last);
-      await assetTap(tester, find.byKey(const ValueKey('fund-field-preset')));
-      await assetTap(tester, find.text('仅归集代币').last);
-      expect(
-        find.byKey(const ValueKey('fund-field-recipient-56')),
-        findsOneWidget,
+      expect(find.text('全部归集'), findsOneWidget);
+      expect(find.text('选择币种（可多选）'), findsOneWidget);
+      final token = builtinTokens.firstWhere((t) => t.networkId == 56);
+      await assetTap(
+        tester,
+        find.byKey(const ValueKey('sweep-asset-56:native')),
       );
-      await assetTap(tester, find.text('取消').last);
+      await assetTap(tester, find.byKey(ValueKey('sweep-asset-${token.key}')));
+      expect(find.byKey(const ValueKey('sweep-recipient-56')), findsOneWidget);
+      await assetTap(tester, find.byTooltip('关闭'));
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
       await tester.pumpAndSettle();
     });
   }
+  testWidgets(
+    'sweep home opens on history and exposes recurring multi-asset presets',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1000, 760);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final store = MapSecretStore({});
+      await WalletVault(
+        store: store,
+      ).importPrivateKeyWallet(privateKey: '1'.padLeft(64, '0'), networkId: 56);
+      final vault = WalletVault(store: store, requirePassword: true);
+      await tester.runAsync(
+        () => vault.setUpProtection('synthetic-sweep-ui-password'),
+      );
+      final c = FundController(
+        repository: FundRepository(vault, OmniAddressPools(vault)),
+        makeService: (_) => throw StateError('Preview has not been submitted'),
+      );
+      addTearDown(c.dispose);
+      await c.initialize();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: FundsPage(
+            controller: c,
+            quoteService: TestQuoteService(),
+            sweepsOnly: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const ValueKey('sweep-history')))
+            .selected,
+        isTrue,
+      );
+      expect(find.text('暂无归集任务。'), findsOneWidget);
+      expect(find.byKey(const ValueKey('fund-tab-policies')), findsNothing);
+      await assetTap(tester, find.byKey(const ValueKey('new-sweep')));
+      await assetTap(tester, find.byKey(const ValueKey('sweep-scope-custom')));
+      expect(find.text('助记词钱包'), findsOneWidget);
+      expect(find.text('独立私钥地址'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sweep-sources-omni')), findsOneWidget);
+      await assetTap(tester, find.byKey(const ValueKey('sweep-sources-omni')));
+      expect(find.text('Omni 平台'), findsOneWidget);
+      expect(find.text('导入标签'), findsOneWidget);
+      await assetTap(tester, find.byKey(const ValueKey('sweep-scope-all')));
+      await assetTap(
+        tester,
+        find.byKey(const ValueKey('sweep-mode-recurring')),
+      );
+      expect(find.text('每周归集'), findsOneWidget);
+      expect(find.text('每月归集'), findsOneWidget);
+      await assetTap(
+        tester,
+        find.byKey(const ValueKey('sweep-preset-threshold')),
+      );
+      final token = builtinTokens.firstWhere((t) => t.networkId == 56);
+      await assetTap(
+        tester,
+        find.byKey(const ValueKey('sweep-asset-56:native')),
+      );
+      await assetTap(tester, find.byKey(ValueKey('sweep-asset-${token.key}')));
+      expect(
+        find.byKey(
+          const ValueKey('sweep-threshold-56:native'),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          ValueKey('sweep-threshold-${token.key}'),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      await assetTap(tester, find.byTooltip('关闭'));
+      expect(c.recurring.rules, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      c.dispose();
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets(
     'generate and bind a private-key gas wallet from each chain row',
     (tester) async {

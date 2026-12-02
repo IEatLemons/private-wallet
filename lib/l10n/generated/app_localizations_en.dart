@@ -3393,6 +3393,42 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String fundsText(String key) {
     String _temp0 = intl.Intl.selectLogic(key, {
+      'sweepAllSources': 'All sources',
+      'sweepCustomSources': 'Custom scope',
+      'sweepOmniPlatforms': 'Omni platforms',
+      'sweepImportTags': 'Import labels',
+      'sweepSourceSearch': 'Search wallets or platforms',
+      'sweepPlatformPolicyNote':
+          'Omni addresses follow their enabled collection policies.',
+      'sweep_sources_required':
+          'Select at least one wallet, platform, or import label.',
+      'sweepsHome': 'Sweeps',
+      'newSweep': 'New sweep',
+      'sweepHistory': 'Task history',
+      'sweepSchedules': 'Recurring schedules',
+      'recurringSweep': 'Recurring sweep',
+      'sweepSchedulePreset': 'Schedule preset',
+      'sweep_weekly': 'Weekly',
+      'sweep_monthly': 'Monthly',
+      'sweep_threshold': 'Balance threshold',
+      'recurringNote':
+          'The schedule runs while the wallet is open and unlocked.',
+      'thresholdNote':
+          'Checks every five minutes while unlocked. Each selected asset triggers when its combined available balance crosses its threshold.',
+      'sweepAssets': 'Select currencies',
+      'sweepThreshold': 'Balance threshold',
+      'sweepRunFeeCap': 'Fee limit per run',
+      'reviewSchedule': 'Review recurring sweep',
+      'sweepNextRun': 'Next check',
+      'recurringAuthorizationNote':
+          'This authorizes future runs for the listed currencies, recipient addresses and current source accounts while the wallet is unlocked.',
+      'noSweepSchedules': 'No recurring schedules yet.',
+      'noSweepHistory': 'No sweep tasks yet.',
+      'sweep_assets_required': 'Select at least one supported currency.',
+      'sweep_threshold_required':
+          'Enter a positive threshold for each selected currency.',
+      'recurring_paused': 'Recurring sweep paused',
+      'recurring_unavailable': 'Recurring sweeps require wallet protection.',
       'monitorSection': 'Balance monitoring',
       'filters': 'Filters',
       'filtersActive': 'Filters active',

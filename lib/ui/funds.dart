@@ -198,12 +198,14 @@ class FundsPage extends StatefulWidget {
     this.restrictGroups = false,
     this.initialChain,
     this.activityOnly = false,
+    this.sweepsOnly = false,
+    this.resourcesOnly = false,
   });
   final FundController controller;
   final QuoteService quoteService;
   final String project, platform;
   final int initialTab;
-  final bool restrictGroups, activityOnly;
+  final bool restrictGroups, activityOnly, sweepsOnly, resourcesOnly;
   final int? initialChain;
   final Set<String> groups;
   @override
@@ -221,7 +223,7 @@ class _FundsPageState extends State<FundsPage> {
   late String project = widget.project, platform = widget.platform;
   late String chain = widget.initialChain?.toString() ?? '';
   String purpose = '', asset = '';
-  bool loading = true;
+  bool loading = true, showSchedules = false, creatingSweep = false;
   late bool showFilters =
       widget.project.isNotEmpty ||
       widget.platform.isNotEmpty ||
@@ -248,7 +250,7 @@ class _FundsPageState extends State<FundsPage> {
   Future<void> _load() async {
     try {
       await c.initialize();
-      if (!widget.activityOnly) {
+      if (!widget.activityOnly && !widget.sweepsOnly && !widget.resourcesOnly) {
         quotes = await widget.quoteService.getQuotes({
           QuoteAsset.bnb,
           QuoteAsset.trx,
@@ -405,14 +407,59 @@ class _FundsPageState extends State<FundsPage> {
                     child: Text(
                       widget.activityOnly
                           ? AppLocalizations.of(context).activityTitle
-                          : _ft(context, 'title'),
+                          : _ft(
+                              context,
+                              widget.sweepsOnly
+                                  ? 'sweepsHome'
+                                  : widget.resourcesOnly
+                                  ? 'resources'
+                                  : 'title',
+                            ),
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                   ),
+                  if (widget.sweepsOnly)
+                    FilledButton.icon(
+                      key: const ValueKey('new-sweep'),
+                      onPressed: loading || c.busy || creatingSweep
+                          ? null
+                          : () => _run(_newSweep),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(_ft(context, 'newSweep')),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
-              if (!widget.activityOnly) ...[
+              if (widget.sweepsOnly) ...[
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final schedules in [false, true])
+                      ChoiceChip(
+                        showCheckmark: false,
+                        key: ValueKey(
+                          schedules ? 'sweep-schedules' : 'sweep-history',
+                        ),
+                        label: Text(
+                          _ft(
+                            context,
+                            schedules ? 'sweepSchedules' : 'sweepHistory',
+                          ),
+                        ),
+                        selected: showSchedules == schedules,
+                        onSelected: (selected) {
+                          if (selected) {
+                            setState(() => showSchedules = schedules);
+                          }
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (!widget.activityOnly &&
+                  !widget.sweepsOnly &&
+                  !widget.resourcesOnly) ...[
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
@@ -453,11 +500,18 @@ class _FundsPageState extends State<FundsPage> {
               if (loading) const LinearProgressIndicator(),
               if (!loading)
                 Expanded(
-                  child: switch (widget.activityOnly ? 2 : tab) {
+                  child: switch (widget.activityOnly
+                      ? 2
+                      : widget.sweepsOnly
+                      ? 4
+                      : widget.resourcesOnly
+                      ? 3
+                      : tab) {
                     0 => _funds(),
                     1 => _policies(),
                     2 => _tasks(),
-                    _ => _resources(),
+                    3 => _resources(),
+                    _ => showSchedules ? _recurringList() : _tasks(),
                   },
                 ),
             ],
@@ -500,7 +554,7 @@ class _FundsPageState extends State<FundsPage> {
                 runSpacing: 8,
                 children: [
                   FilledButton.icon(
-                    onPressed: c.busy ? null : () => _run(_oneTimeSweep),
+                    onPressed: c.busy ? null : () => _run(_newSweep),
                     icon: const Icon(Icons.playlist_add_check),
                     label: Text(_ft(context, 'oneTimeSweep')),
                   ),
@@ -796,76 +850,217 @@ class _FundsPageState extends State<FundsPage> {
     );
   }
 
-  Future<void> _oneTimeSweep() async {
-    await r.refreshSources();
-    if (!mounted) return;
-    final walletAccounts = r.accounts.values.where((a) => a.hasWalletSource);
-    final chains = walletAccounts.map((a) => a.chain).toSet().toList()..sort();
-    if (chains.isEmpty) throw const FundsException('no_sweep_wallets');
-    final selectedWallets = selected
-        .map((key) => key.split('|').first)
-        .where((key) => r.accounts[key]?.hasWalletSource == true)
-        .toSet();
-    SweepPlan? plan;
-    await _form(
-      _ft(context, 'oneTimeSweep'),
-      [
-        _FundField(
-          'scope',
-          _ft(context, 'sweepScope'),
-          value: 'all',
-          options: [
-            ('all', _ft(context, 'allWalletAddresses')),
-            if (selectedWallets.isNotEmpty)
-              (
-                'selected',
-                '${_ft(context, 'selectedWalletAddresses')} (${selectedWallets.length})',
+  Future<void> _newSweep() async {
+    if (creatingSweep) return;
+    setState(() => creatingSweep = true);
+    try {
+      await r.refreshSources();
+      final options = r.sweepSourceOptions;
+      if (options.isEmpty) throw const FundsException('no_sweep_wallets');
+      final catalog = await c.sweepAssets(SweepSources.select(options).chains);
+      if (!mounted) return;
+      final draft = await showWalletPanel<_SweepDraft>(
+        context: context,
+        width: 680,
+        mobileFullscreen: true,
+        builder: (_) => _NewSweep(
+          options: options,
+          catalog: catalog,
+          recurringAvailable: c.recurring.supported,
+        ),
+      );
+      if (!mounted || draft == null) return;
+      final cadence = draft.cadence;
+      if (cadence == null) {
+        final plan = await c.previewOneTime(
+          targets: draft.targets,
+          sources: draft.sources,
+          assets: draft.assets,
+        );
+        if (mounted) await _showSweepReview(plan);
+        return;
+      }
+      final rule = await c.recurring.prepare(
+        name: _ft(context, 'sweep_${cadence.name}'),
+        cadence: cadence,
+        targets: draft.targets,
+        sources: draft.sources,
+        assets: draft.assets,
+        thresholds: draft.thresholds,
+      );
+      if (mounted) await _reviewSchedule(rule);
+    } finally {
+      if (mounted) setState(() => creatingSweep = false);
+    }
+  }
+
+  Future<void> _reviewSchedule(RecurringSweepRule rule) async {
+    final protection = r.vault.protection;
+    if (protection == null) throw const FundsException('recurring_unavailable');
+    final scope = rule.accounts.toList();
+    final policiesByAccount = <String, Set<String>>{};
+    for (final e in rule.platformAssignments.entries) {
+      final address = e.key.split('|').first;
+      final policy = rule.platformPolicies[e.value]!;
+      (policiesByAccount[address] ??= {}).add(policy.name);
+    }
+    final accepted = await showWalletPanel<bool>(
+      context: context,
+      width: 620,
+      builder: (context) => WalletPanel(
+        theme: _fundTheme(context),
+        title: _ft(context, 'reviewSchedule'),
+        subtitle: _ft(context, 'recurringAuthorizationNote'),
+        footer: FilledButton(
+          onPressed: () => closeWalletPanel(context, true),
+          child: Text(_ft(context, 'autoEnable')),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(rule.name, style: Theme.of(context).textTheme.titleMedium),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(
+                '${_ft(context, 'sweepAddressCount')}: ${rule.accounts.length}',
+              ),
+              children: [
+                SizedBox(
+                  height: 160,
+                  child: ListView.builder(
+                    primary: false,
+                    itemCount: scope.length,
+                    itemBuilder: (context, index) {
+                      final key = scope[index];
+                      final chain = int.parse(key.split(':').first);
+                      final address =
+                          r.accounts[key]?.address ??
+                          key.substring(key.indexOf(':') + 1);
+                      return SelectableText(
+                        [
+                          fundNetwork(chain).name,
+                          address,
+                          if (policiesByAccount[key] case final names?)
+                            'Omni · ${names.join(' / ')}',
+                        ].join(' · '),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            if (rule.cadence != RecurringSweepCadence.threshold)
+              Text(
+                '${_ft(context, 'sweepNextRun')}: ${_sweepDate(rule.nextAfter(DateTime.now().millisecondsSinceEpoch))}',
+              ),
+            for (final e in rule.targets.entries) ...[
+              const SizedBox(height: 12),
+              Text(
+                fundNetwork(e.key).name,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              SelectableText(e.value.recipient),
+              Text(
+                '${_ft(context, 'sweepRunFeeCap')}: ${_fundAmount(e.value.feeCap, fundNetwork(e.key).nativeDecimals)} ${fundNetwork(e.key).nativeSymbol}',
+              ),
+            ],
+            for (final p in rule.platformPolicies.values) ...[
+              const SizedBox(height: 12),
+              Text('Omni · ${p.name} · ${_sweepAssetLabel(p.asset, p.token)}'),
+              SelectableText(p.recipient),
+              Text(
+                '${_ft(context, 'sweepRunFeeCap')}: ${_fundAmount(p.feeCap, fundNetwork(p.chain).nativeDecimals)} ${fundNetwork(p.chain).nativeSymbol}',
+              ),
+            ],
+            const SizedBox(height: 12),
+            Text(_ft(context, 'sweepAssets')),
+            for (final a in rule.assets.entries)
+              Text(
+                '${_sweepAssetLabel(a.key, a.value)}${rule.thresholds[a.key] == null ? '' : ' > ${_fundAmount(rule.thresholds[a.key]!, a.value?.decimals ?? fundNetwork(_sweepChain(a.key)).nativeDecimals)}'}',
+              ),
+            if (rule.skipped.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text(
+                  '${_ft(context, 'skipped')} (${rule.skipped.length})',
+                ),
+                children: [
+                  for (final e in rule.skipped.entries)
+                    ListTile(
+                      dense: true,
+                      title: Text(e.key),
+                      subtitle: Text(_fundReason(context, e.value)),
+                    ),
+                ],
               ),
           ],
         ),
-        _FundField(
-          'preset',
-          _ft(context, 'sweepPreset'),
-          value: FundSweepPreset.allAssets.name,
-          options: [
-            for (final preset in FundSweepPreset.values)
-              (preset.name, _ft(context, preset.name)),
-          ],
-        ),
-        for (final chain in chains) ...[
-          _FundField(
-            'recipient-$chain',
-            '${fundNetwork(chain).name} · ${_ft(context, 'recipient')}',
-          ),
-          _FundField(
-            'feeCap-$chain',
-            '${_ft(context, 'feeCapPerTransfer')} (${fundNetwork(chain).nativeSymbol})',
-            value: fundNetwork(chain).isTron ? '100' : '0.01',
-          ),
-        ],
-      ],
-      (v) async {
-        plan = await c.previewOneTime(
-          preset: FundSweepPreset.values.byName(v['preset']!),
-          accounts: v['scope'] == 'selected' ? selectedWallets : null,
-          targets: {
-            for (final chain in chains)
-              if (v['recipient-$chain']!.isNotEmpty)
-                chain: (
-                  recipient: v['recipient-$chain']!,
-                  feeCap: parseNativeAmount(
-                    v['feeCap-$chain']!,
-                    fundNetwork(chain).nativeDecimals,
-                  ),
-                ),
-          },
-        );
-      },
-      note: _ft(context, 'oneTimeNote'),
-      submitLabel: _ft(context, 'preview'),
+      ),
     );
-    if (plan != null && mounted) await _showSweepReview(plan!);
+    if (accepted != true || !mounted) return;
+    final approval = await _reviewWalletOperation(
+      context,
+      protection,
+      WalletApprovalPurpose.configure,
+      rule.revision,
+    );
+    if (approval == null || !mounted) return;
+    await c.recurring.enable(rule, approval);
+    if (mounted) setState(() => showSchedules = true);
   }
+
+  String _sweepDate(int millis) => DateFormat.yMd().add_Hm().format(
+    DateTime.fromMillisecondsSinceEpoch(millis),
+  );
+
+  Widget _recurringList() => ListView(
+    padding: const EdgeInsets.only(bottom: 16),
+    children: [
+      if (c.recurring.rules.isEmpty) Text(_ft(context, 'noSweepSchedules')),
+      for (final rule in c.recurring.rules)
+        _listCard(
+          ListTile(
+            title: Text(rule.name),
+            subtitle: Text(
+              [
+                rule.assets.entries
+                    .map((e) => _sweepAssetLabel(e.key, e.value))
+                    .join(' · '),
+                if (!c.recurring.enabled(rule.id))
+                  _ft(context, 'recurring_paused')
+                else if (c.recurring.nextRun(rule.id) case final next?)
+                  '${_ft(context, 'sweepNextRun')}: ${_sweepDate(next)}',
+                if (c.recurring.status(rule.id) case final status?)
+                  _fundReason(context, status),
+              ].join('\n'),
+            ),
+            trailing: TextButton(
+              onPressed: c.busy
+                  ? null
+                  : () => _run(() {
+                      if (c.recurring.enabled(rule.id)) {
+                        return c.recurring.pause(rule);
+                      }
+                      if (c.recurring.needsReapproval(rule.id)) {
+                        return _newSweep();
+                      }
+                      return _reviewSchedule(rule);
+                    }),
+              child: Text(
+                _ft(
+                  context,
+                  c.recurring.enabled(rule.id)
+                      ? 'pause'
+                      : c.recurring.needsReapproval(rule.id)
+                      ? 'newSweep'
+                      : 'autoEnable',
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 
   Future<void> _preview() async {
     final releases = <String, String>{};
@@ -901,7 +1096,10 @@ class _FundsPageState extends State<FundsPage> {
       builder: (_) => _SweepReview(controller: c, plan: plan),
     );
     if (confirmed == true && mounted && plan.oneTime) {
-      setState(() => tab = 2);
+      setState(() {
+        tab = 2;
+        showSchedules = false;
+      });
     }
   }
 
@@ -1308,12 +1506,13 @@ class _FundsPageState extends State<FundsPage> {
         c.singleTransactions.values
             .where(
               (row) =>
-                  !widget.activityOnly ||
-                  _matchesActivity(row['state'] as String, [
-                    row['source'] as String,
-                    row['hash'] as String,
-                    row['recipient'] as String? ?? '',
-                  ]),
+                  !widget.sweepsOnly &&
+                  (!widget.activityOnly ||
+                      _matchesActivity(row['state'] as String, [
+                        row['source'] as String,
+                        row['hash'] as String,
+                        row['recipient'] as String? ?? '',
+                      ])),
             )
             .toList()
           ..sort(
@@ -1364,14 +1563,28 @@ class _FundsPageState extends State<FundsPage> {
           if (r.vault.supportsOmniVaultImport) _OmniActivity(pools: r.pools),
         ],
         for (final row in transfers) _singleTransaction(row),
-        if (plans.isEmpty && c.singleTransactions.isEmpty)
-          Text(_ft(context, 'empty')),
+        if (plans.isEmpty &&
+            (widget.sweepsOnly || c.singleTransactions.isEmpty))
+          Text(_ft(context, widget.sweepsOnly ? 'noSweepHistory' : 'empty')),
         for (final plan in plans)
           _listCard(
             ExpansionTile(
               key: ValueKey('fund-task-${plan.id}'),
               title: Text(
-                '${DateFormat('MM/dd HH:mm:ss').format(DateTime.fromMillisecondsSinceEpoch(plan.createdAt))} · ${_ft(context, 'state_${plan.state}')}',
+                [
+                  if (widget.sweepsOnly)
+                    _ft(
+                      context,
+                      plan.recurringRule.isNotEmpty ||
+                              plan.automaticRule.isNotEmpty
+                          ? 'recurringSweep'
+                          : 'oneTimeSweep',
+                    ),
+                  DateFormat(
+                    'MM/dd HH:mm:ss',
+                  ).format(DateTime.fromMillisecondsSinceEpoch(plan.createdAt)),
+                  _ft(context, 'state_${plan.state}'),
+                ].join(' · '),
               ),
               subtitle: Text(
                 '${plan.steps.where((s) => s.state == 'confirmed').length} / ${plan.steps.length}',
@@ -1917,6 +2130,7 @@ Widget _fundStepTile(
   SweepStep s,
   FundRepository r, {
   VoidCallback? onResolve,
+  String? policyName,
 }) {
   final chain =
           r.accounts[s.source]?.chain ?? int.parse(s.source.split(':').first),
@@ -1929,6 +2143,7 @@ Widget _fundStepTile(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(network.name),
+        if (policyName != null) Text('Omni · $policyName'),
         if (s.token != null) SelectableText(s.token!.contract),
         SelectableText(
           '${r.accounts[s.source]?.address ?? s.source} → ${s.recipient}',
@@ -2040,7 +2255,14 @@ class _SweepReviewState extends State<_SweepReview> {
 
           if (widget.plan.steps.isEmpty) Text(_ft(context, 'noSteps')),
           for (final s in widget.plan.steps)
-            _fundStepTile(context, s, widget.controller.repository),
+            _fundStepTile(
+              context,
+              s,
+              widget.controller.repository,
+              policyName: widget.plan.platformPolicyIds.contains(s.policy)
+                  ? (widget.plan.policies[s.policy]?['name'] as String?)
+                  : null,
+            ),
           for (final e in widget.plan.skipped.entries)
             ListTile(
               title: SelectableText(e.key),

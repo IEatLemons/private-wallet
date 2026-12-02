@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:stone_wallet/wallet_core.dart';
 import 'package:web3dart/crypto.dart' as ec;
+import 'platform_address_pool_maintenance_test.dart' show connection;
 import 'widget_test.dart' show MapSecretStore;
 
 final _token = builtinTokens.firstWhere((t) => t.networkId == 56);
@@ -502,6 +503,401 @@ void main() {
       await f.controller.execute(plan);
       expect(plan.state, 'completed');
       expect(f.broadcasts, 1);
+    },
+  );
+
+  test(
+    'grouped wallets and Omni use their own destinations in one authorized batch',
+    () async {
+      const phrase =
+          'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+      const otherRecipient = '0x2222222222222222222222222222222222222222';
+      final mnemonic = WalletAccount.fromMnemonic(phrase, accountIndex: 3);
+      final pool = WalletAccount.fromMnemonic(
+        phrase,
+        evmPath: "m/44'/60'/2'/0/7",
+        tronPath: "m/44'/195'/2'/0/7",
+      );
+      final project = OmniPoolProject(
+        connection: connection(),
+        name: 'Fixture project',
+        platforms: [const OmniPoolPlatform('CARDPIE', 'CARDPIE')],
+      );
+      final f = _Fixture(
+        openVault: (store) => WalletVault(
+          store: store,
+          useMacWalletDatabase: true,
+          requirePassword: true,
+        ),
+      );
+      final poolKey = fundAccountKey(56, pool.checksumAddress);
+      final mnemonicKey = fundAccountKey(56, mnemonic.checksumAddress);
+      final donorBalanceKey = _donor.checksumAddress.toLowerCase();
+      f.balances[mnemonic.checksumAddress.toLowerCase()] = BigInt.from(1000000);
+      f.balances[pool.checksumAddress.toLowerCase()] = BigInt.from(1000000);
+      f.holdings[pool.checksumAddress.toLowerCase()] = BigInt.from(1000000);
+      await f.store.write(
+        'stone_wallet.v1.omni_projects',
+        jsonEncode({
+          'version': 1,
+          'projects': [project.toJson()],
+        }),
+      );
+      final journal = <String, Map<String, String>>{};
+      Map<String, Object?> wallet(
+        String id,
+        WalletKind kind,
+        WalletAccount w, {
+        int index = 0,
+      }) => {
+        'id': id,
+        'kind': kind.name,
+        'name': id,
+        'network_id': 56,
+        'accounts': [
+          {
+            'id': '$id-entry',
+            'name': id,
+            'account_index': index,
+            'evm': w.checksumAddress,
+            'tron': w.tronAddress,
+          },
+        ],
+      };
+      final channel = const MethodChannel('asterkeel/wallet_database');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final args = Map<String, Object?>.from(call.arguments as Map? ?? {});
+        switch (call.method) {
+          case 'needsMigration':
+            return false;
+          case 'security.enroll':
+            await f.store.write(
+              'stone_wallet.security.v1.envelope',
+              args['envelope'] as String,
+            );
+            return null;
+          case 'security.cleanLegacy':
+            return true;
+          case 'walletPage':
+            return [
+              wallet('seed-wallet', WalletKind.mnemonic, mnemonic, index: 3),
+              wallet('key-wallet', WalletKind.privateKey, _owner),
+              wallet('overlapping-wallet', WalletKind.privateKey, pool),
+            ];
+          case 'aliasPage':
+            return args['id'] == 'key-wallet'
+                ? [
+                    {'id': 1, 'platform': 'CARDPIE', 'uid': 'one'},
+                    {'id': 2, 'platform': 'OTHER', 'uid': 'two'},
+                  ]
+                : [];
+          case 'funds.walletAccount':
+            switch (args['id']) {
+              case 'seed-wallet-entry':
+                return {
+                  'kind': 'mnemonic',
+                  'secret': phrase,
+                  'account_index': 3,
+                };
+              case 'key-wallet-entry':
+                return {'kind': 'privateKey', 'secret': _owner.privateKeyHex};
+              default:
+                fail(
+                  'Platform must sign from its native seed, even with a wallet-book alias',
+                );
+            }
+          case 'pool.localPlatforms':
+            return ['CARDPIE'];
+          case 'pool.snapshot':
+            return jsonEncode({
+              'synced_at': DateTime.now().toUtc().toIso8601String(),
+              'addresses': [
+                {
+                  'address': pool.checksumAddress,
+                  'chain': 'bsc',
+                  'state': 'allocated',
+                  'kind': 'address',
+                  'owner': 'user:1',
+                  'wallet_id': 'pool-seed',
+                  'batch_id': 'pool-batch',
+                },
+                {
+                  'address': _donor.checksumAddress,
+                  'chain': 'bsc',
+                  'state': 'allocated',
+                  'kind': 'address',
+                  'owner': 'user:2',
+                },
+              ],
+            });
+          case 'funds.poolBatches':
+            return [
+              {
+                'sequence': 1,
+                'id': 'pool-batch',
+                'chain': 'bsc',
+                'seed': 'pool-seed',
+                'first_index': 7,
+                'service': project.id,
+                'platform': 'CARDPIE',
+                'payload': jsonEncode({
+                  'addresses': [
+                    {'address': pool.checksumAddress},
+                  ],
+                }),
+              },
+            ];
+          case 'funds.poolSeed':
+            expect(args['id'], 'pool-seed');
+            expect(args['service'], project.id);
+            expect(args['platform'], 'CARDPIE');
+            return phrase;
+          case 'funds.list':
+            final records = journal[args['kind']] ?? {};
+            return [
+              for (final id in records.keys.toList()..sort())
+                if (id.compareTo(args['after'] as String) > 0)
+                  {'id': id, 'payload': records[id]},
+            ];
+          case 'funds.get':
+            return journal[args['kind']]?[args['id']];
+          case 'funds.write':
+            for (final row in args['records'] as List) {
+              (journal[row['kind'] as String] ??= {})[row['id'] as String] =
+                  row['payload'] as String;
+            }
+            return null;
+          default:
+            throw StateError('Unexpected native method ${call.method}');
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      addTearDown(f.close);
+      const password = 'synthetic-grouped-sweep-password';
+      await f.vault.setUpProtection(password);
+      await f.controller.initialize();
+      final options = f.repository.sweepSourceOptions;
+      final omni = options.singleWhere((o) => o.kind == SweepSourceKind.omni);
+      final tags = options.where((o) => o.kind == SweepSourceKind.importTag);
+      expect(tags.map((o) => o.label).toSet(), {'CARDPIE', 'OTHER'});
+      final tag = tags.singleWhere((o) => o.label == 'CARDPIE');
+      final key = options.singleWhere(
+        (o) => o.kind == SweepSourceKind.privateKey,
+      );
+      final seedWallet = options.singleWhere(
+        (o) => o.kind == SweepSourceKind.mnemonic,
+      );
+      final taggedSources = SweepSources.select(options, selected: {tag.key});
+      expect(taggedSources.wallets, {f.source});
+      expect(taggedSources.platforms, isEmpty);
+      final platformSources = SweepSources.select(
+        options,
+        selected: {omni.key},
+      );
+      expect(platformSources.wallets, isEmpty);
+      expect(platformSources.platforms.keys, containsAll([poolKey, f.donor]));
+      final scope = SweepSources.select(
+        options,
+        selected: {key.key, tag.key, seedWallet.key, omni.key},
+      );
+      expect(scope.accounts, SweepSources.select(options).accounts);
+      expect(scope.wallets, {f.source, mnemonicKey});
+      expect(scope.accounts, hasLength(4));
+
+      SweepPolicy policy(
+        String id,
+        String recipient, [
+        TokenDefinition? token,
+      ]) => SweepPolicy(
+        id: id,
+        name: id,
+        chain: 56,
+        recipient: recipient,
+        token: token,
+        project: project.id,
+        platform: 'CARDPIE',
+        purpose: FundPurpose.userDeposit,
+        enabled: true,
+        feeCap: BigInt.from(100000),
+      );
+      await f.repository.savePolicy(policy('native-pool', otherRecipient));
+      await f.repository.savePolicy(
+        policy('token-pool', otherRecipient, _token),
+      );
+      final onlyOmni = await f.controller.previewOneTime(
+        targets: const {},
+        assets: {'56:native'},
+        sources: platformSources,
+      );
+      expect(onlyOmni.steps.single.recipient, otherRecipient);
+      expect(onlyOmni.skipped['${f.donor}|56:native'], 'cannot_sign');
+      final targets = {
+        56: (recipient: _destination, feeCap: BigInt.from(50000)),
+      };
+      final plan = await f.controller.previewOneTime(
+        targets: targets,
+        sources: scope,
+        assets: {'56:native', _token.key},
+      );
+      expect(f.broadcasts, 0);
+      expect(plan.steps.where((s) => s.source == f.source), hasLength(2));
+      expect(plan.steps.where((s) => s.source == poolKey), hasLength(2));
+      expect(plan.steps.where((s) => s.source == mnemonicKey), hasLength(1));
+      expect(plan.steps.map((s) => s.recipient).toSet(), {
+        _destination,
+        otherRecipient,
+      });
+      final roundTrip = SweepPlan.fromJson(plan.toJson(), plan.steps);
+      expect(roundTrip.platformPolicyIds, {'native-pool', 'token-pool'});
+
+      final protection = f.vault.protection!;
+      final enrollment = protection.newEnrollment();
+      final factor = _decodeSecret(enrollment.secret);
+      final remainder = DateTime.now().millisecondsSinceEpoch % 30000;
+      if (remainder > 25000) {
+        await Future<void>.delayed(Duration(milliseconds: 30050 - remainder));
+      }
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 30000;
+      await protection.bindFactor(
+        enrollment,
+        password,
+        walletTotpCode(factor, now - 1),
+      );
+      await f.controller.approve(
+        plan,
+        authorization: await protection.authorize(
+          password,
+          WalletApprovalPurpose.sweep,
+          plan.id,
+          code: walletTotpCode(factor, now),
+        ),
+      );
+      await f.controller.execute(plan);
+      expect(plan.state, 'completed');
+      expect(f.broadcasts, 5);
+      expect(f.balances[donorBalanceKey], BigInt.from(10000000));
+
+      final recurring = f.controller.recurring;
+      final schedule = await recurring.prepare(
+        name: 'Grouped balance',
+        cadence: RecurringSweepCadence.threshold,
+        targets: targets,
+        assets: {'56:native', _token.key},
+        thresholds: {'56:native': BigInt.one, _token.key: BigInt.one},
+        sources: scope,
+      );
+      expect(
+        schedule.platformPolicies.keys,
+        containsAll(['native-pool', 'token-pool']),
+      );
+      expect(schedule.accounts, {f.source, mnemonicKey, poolKey});
+      expect(
+        RecurringSweepRule.fromJson(schedule.toJson()).revision,
+        schedule.revision,
+      );
+      await recurring.enable(
+        schedule,
+        await protection.authorize(
+          password,
+          WalletApprovalPurpose.configure,
+          schedule.revision,
+          code: walletTotpCode(factor, now + 1),
+        ),
+      );
+      await f.repository.savePolicy(policy('native-pool', _destination));
+      await recurring.run();
+      expect(recurring.enabled(schedule.id), isFalse);
+      expect(recurring.status(schedule.id), 'policy_changed');
+      expect(recurring.needsReapproval(schedule.id), isTrue);
+      final saved = await f.repository.store.get(
+        'recurring_sweep',
+        schedule.id,
+      );
+      expect(saved?['authorization'], isNull);
+      expect(saved?['blockedReason'], 'policy_changed');
+      expect(f.broadcasts, 5);
+    },
+  );
+
+  test(
+    'authorized recurring thresholds can sweep several currencies once',
+    () async {
+      final f = _Fixture(
+        openVault: (store) => WalletVault(store: store, requirePassword: true),
+      );
+      addTearDown(f.close);
+      const password = 'synthetic-recurring-sweep-password';
+      await f.vault.setUpProtection(password);
+      await f.init(classify: false);
+      final schedule = await f.controller.recurring.prepare(
+        name: 'High balance',
+        cadence: RecurringSweepCadence.threshold,
+        targets: {56: (recipient: _destination, feeCap: BigInt.from(50000))},
+        assets: {'56:native', _token.key},
+        thresholds: {'56:native': BigInt.one, _token.key: BigInt.one},
+      );
+      final protection = f.vault.protection!;
+      final enrollment = protection.newEnrollment();
+      final seed = _decodeSecret(enrollment.secret);
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 30000;
+      await protection.bindFactor(
+        enrollment,
+        password,
+        walletTotpCode(seed, now - 1),
+      );
+      await expectLater(
+        f.controller.recurring.enable(schedule, null),
+        throwsA(isA<WalletProtectedException>()),
+      );
+      final approval = await protection.authorize(
+        password,
+        WalletApprovalPurpose.configure,
+        schedule.revision,
+        code: walletTotpCode(seed, now),
+      );
+      await f.controller.recurring.enable(schedule, approval);
+      expect(f.broadcasts, 0);
+      await f.controller.recurring.run();
+      final batch = f.controller.batches.values.single;
+      expect(batch.recurringRule, schedule.id);
+      expect(batch.state, 'completed');
+      expect(batch.steps.map((s) => s.token?.key), [_token.key, null]);
+      expect(f.broadcasts, 2);
+      await f.controller.recurring.run();
+      expect(f.broadcasts, 2);
+      expect(
+        await f.controller.store.get('recurring_next', schedule.id),
+        isNotNull,
+      );
+      await f.controller.recurring.pause(schedule);
+      expect(f.controller.recurring.enabled(schedule.id), isFalse);
+
+      final jan = DateTime.utc(2027, 1, 31, 8);
+      final monthly = RecurringSweepRule.fromJson({
+        ...schedule.toJson(),
+        'cadence': 'monthly',
+        'createdAt': jan.millisecondsSinceEpoch,
+        'timeZoneOffsetMinutes': 0,
+      });
+      final feb = DateTime.utc(2027, 2, 28, 8);
+      expect(
+        monthly.nextAfter(jan.millisecondsSinceEpoch),
+        feb.millisecondsSinceEpoch,
+      );
+      expect(
+        monthly.nextAfter(feb.millisecondsSinceEpoch),
+        DateTime.utc(2027, 3, 31, 8).millisecondsSinceEpoch,
+      );
+      final weekly = RecurringSweepRule.fromJson({
+        ...monthly.toJson(),
+        'cadence': 'weekly',
+      });
+      expect(
+        weekly.nextAfter(jan.millisecondsSinceEpoch),
+        jan.add(const Duration(days: 7)).millisecondsSinceEpoch,
+      );
     },
   );
 

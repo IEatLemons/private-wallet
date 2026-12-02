@@ -46,6 +46,7 @@ part 'ui/omni_pool_s3.dart';
 part 'ui/address_recovery.dart';
 part 'ui/transfers.dart';
 part 'ui/funds.dart';
+part 'ui/sweeps.dart';
 part 'ui/stablecoins.dart';
 part 'ui/app_settings.dart';
 part 'ui/settings.dart';
@@ -644,7 +645,7 @@ class _WalletShellState extends State<WalletShell> {
   bool _walletManagementOpen = false;
   bool _walletManagementVisited = false;
   bool _omniAccountsSelected = false;
-  bool _activityOpen = false, _activityVisited = false;
+  bool _activityOpen = false, _activityVisited = false, _sweepsOpen = false;
   final _omniPoolPage = GlobalKey<_OmniPoolPageState>();
   late final _omniAddressPools =
       widget.omniAddressPools ?? OmniAddressPools(vault);
@@ -665,6 +666,7 @@ class _WalletShellState extends State<WalletShell> {
     Set<String> groups = const {},
     int tab = 0,
     bool restrictGroups = false,
+    bool resourcesOnly = false,
     int? chain,
   }) async {
     if (!vault.supportsOmniVaultImport) return;
@@ -679,6 +681,7 @@ class _WalletShellState extends State<WalletShell> {
           initialTab: tab,
           restrictGroups: restrictGroups,
           initialChain: chain,
+          resourcesOnly: resourcesOnly,
         ),
       ),
     );
@@ -1559,12 +1562,14 @@ class _WalletShellState extends State<WalletShell> {
     if (_settingsDestination == null &&
         !_walletManagementOpen &&
         !_recoveryOpen &&
-        !_activityOpen) {
+        !_activityOpen &&
+        !_sweepsOpen) {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _activityOpen = false;
+      _sweepsOpen = false;
       _settingsDestination = null;
       _walletManagementOpen = false;
       _omniAccountsSelected = false;
@@ -1582,6 +1587,7 @@ class _WalletShellState extends State<WalletShell> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _activityOpen = false;
+      _sweepsOpen = false;
       _settingsDestination = null;
       _walletManagementOpen = false;
       _omniAccountsSelected = false;
@@ -1595,12 +1601,14 @@ class _WalletShellState extends State<WalletShell> {
     if (_settingsDestination != null &&
         !_walletManagementOpen &&
         !_recoveryOpen &&
-        !_activityOpen) {
+        !_activityOpen &&
+        !_sweepsOpen) {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _activityOpen = false;
+      _sweepsOpen = false;
       _settingsDestination = initial;
       _walletManagementOpen = false;
       _omniAccountsSelected = false;
@@ -1613,6 +1621,7 @@ class _WalletShellState extends State<WalletShell> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _activityOpen = false;
+      _sweepsOpen = false;
       _settingsDestination = null;
       _omniAccountsSelected = omni;
       _recoveryOpen = false;
@@ -1628,8 +1637,22 @@ class _WalletShellState extends State<WalletShell> {
       _omniAccountsSelected = false;
       _recoveryOpen = false;
       _walletManagementOpen = false;
+      _sweepsOpen = false;
       _activityOpen = true;
       _activityVisited = true;
+    });
+  }
+
+  void _openSweeps() {
+    if (_sweepsOpen || !vault.supportsOmniVaultImport) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _settingsDestination = null;
+      _omniAccountsSelected = false;
+      _recoveryOpen = false;
+      _walletManagementOpen = false;
+      _activityOpen = false;
+      _sweepsOpen = true;
     });
   }
 
@@ -1645,6 +1668,8 @@ class _WalletShellState extends State<WalletShell> {
         _openSettings();
       case WalletPage.activity:
         _openActivity();
+      case WalletPage.sweeps:
+        _openSweeps();
     }
   }
 
@@ -2120,7 +2145,9 @@ class _WalletShellState extends State<WalletShell> {
     }
     final layout = WalletLayout.of(context);
     final settings = _settingsDestination;
-    final page = _activityOpen
+    final page = _sweepsOpen
+        ? WalletPage.sweeps
+        : _activityOpen
         ? WalletPage.activity
         : _walletManagementOpen
         ? WalletPage.wallets
@@ -2135,7 +2162,10 @@ class _WalletShellState extends State<WalletShell> {
         if (didPop) return;
         if (_omniAccountsSelected) {
           if (_omniPoolPage.currentState?.back() != true) _goToAssets();
-        } else if (_walletManagementOpen || _recoveryOpen || _activityOpen) {
+        } else if (_walletManagementOpen ||
+            _recoveryOpen ||
+            _activityOpen ||
+            _sweepsOpen) {
           _goToAssets();
         } else {
           _settingsHub.currentState?.back();
@@ -2147,6 +2177,7 @@ class _WalletShellState extends State<WalletShell> {
                 selectedIndex: switch (page) {
                   WalletPage.wallets => 1,
                   WalletPage.activity => 2,
+                  WalletPage.sweeps => 3,
                   _ => 0,
                 },
                 onDestinationSelected: (index) => _selectPage(
@@ -2154,6 +2185,7 @@ class _WalletShellState extends State<WalletShell> {
                     WalletPage.assets,
                     WalletPage.wallets,
                     WalletPage.activity,
+                    if (vault.supportsOmniVaultImport) WalletPage.sweeps,
                   ][index],
                 ),
                 destinations: [
@@ -2170,6 +2202,12 @@ class _WalletShellState extends State<WalletShell> {
                     icon: const Icon(Icons.receipt_long_outlined),
                     label: AppLocalizations.of(context).activityTitle,
                   ),
+                  if (vault.supportsOmniVaultImport)
+                    NavigationDestination(
+                      key: const ValueKey('wallet-nav-sweeps'),
+                      icon: const Icon(Icons.call_merge_outlined),
+                      label: _ft(context, 'sweepsHome'),
+                    ),
                 ],
               )
             : null,
@@ -2178,7 +2216,12 @@ class _WalletShellState extends State<WalletShell> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!layout.mobile)
-                WalletRail(theme: theme, selected: page, onSelect: _selectPage)
+                WalletRail(
+                  theme: theme,
+                  selected: page,
+                  onSelect: _selectPage,
+                  showSweeps: vault.supportsOmniVaultImport,
+                )
               else
                 const SizedBox.shrink(),
               Expanded(
@@ -2229,6 +2272,14 @@ class _WalletShellState extends State<WalletShell> {
                           quoteService: quoteService,
                           activityOnly: true,
                         ),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (_sweepsOpen)
+                      FundsPage(
+                        controller: funds,
+                        quoteService: quoteService,
+                        sweepsOnly: true,
                       )
                     else
                       const SizedBox.shrink(),

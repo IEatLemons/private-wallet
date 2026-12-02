@@ -491,7 +491,9 @@ class _SettingsHubState extends State<_SettingsHub> {
     }
     switch (entry.action!) {
       case SettingsAction.funds:
-        if (shell.vault.supportsOmniVaultImport) await shell._openFunds(tab: 3);
+        if (shell.vault.supportsOmniVaultImport) {
+          await shell._openFunds(tab: 3, resourcesOnly: true);
+        }
         return;
       case SettingsAction.omniPool:
         if (shell.vault.supportsOmniVaultImport) shell._openOmniPools();
