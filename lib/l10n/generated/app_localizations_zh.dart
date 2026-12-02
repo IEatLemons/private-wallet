@@ -388,8 +388,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backgroundPresence => '锁定后保持在线';
 
   @override
-  String get backgroundPresenceHint =>
-      '允许这台 Mac 在钱包锁定或退出后向此平台发送在线心跳。补库和归集需要各自授权。';
+  String get backgroundPresenceHint => '允许此设备在钱包锁定或退出后向此平台发送在线心跳。补库和归集需要各自授权。';
 
   @override
   String get backgroundPresenceSent => '心跳已送达';
@@ -416,14 +415,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backgroundRefillHint =>
-      '允许这台 Mac 在界面锁定或退出时，从本平台现有 Omni 钱包派生地址、验证备份并补库。';
+      '允许此设备在界面锁定或退出时，从本平台现有 Omni 钱包派生地址、验证备份并补库。';
 
   @override
   String get backgroundSweepHint =>
       '允许这台 Mac 在界面锁定或退出时执行已批准的归集规则。手续费和资源仅使用明确选定的独立专用账户。';
 
   @override
-  String get backgroundEnabled => 'macOS 后台项目已启用';
+  String get backgroundEnabled => '后台服务已启用';
 
   @override
   String get backgroundApproval => '请在 macOS 系统设置中允许后台项目。';
@@ -438,10 +437,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backgroundMissing => '找不到钱包内置的后台项目，请重新安装应用。';
 
   @override
-  String get backgroundInstallFailed => 'macOS 暂时无法注册后台服务。请重试。';
+  String get backgroundInstallFailed => '暂时无法启动后台服务。请重试。';
 
   @override
-  String get backgroundInstallRetry => '重试注册';
+  String get backgroundInstallRetry => '重试启动后台服务';
 
   @override
   String get backgroundSettings => '打开登录项设置';
@@ -3379,7 +3378,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniS3RecoveryKey => '备份恢复密钥';
 
   @override
-  String get omniS3SaveKey => '请将恢复密钥保存在这台 Mac 之外，恢复 S3 备份时需要它。';
+  String get omniS3SaveKey => '请将恢复密钥保存在此设备之外，恢复 S3 备份时需要它。';
 
   @override
   String get omniS3KeySaved => '我已保存恢复密钥';
@@ -3400,7 +3399,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get omniS3Connected => 'S3 连接已验证';
 
   @override
-  String get omniS3Local => '本机 S3 · 位于这台 Mac';
+  String get omniS3Local => '本机 S3 · 位于此设备';
 
   @override
   String get omniS3Remote => '通过 HTTPS 连接的 S3';
@@ -3641,6 +3640,24 @@ class AppLocalizationsZh extends AppLocalizations {
       'other': '—',
     });
     return '$_temp0';
+  }
+
+  @override
+  String get omniPoolCheckPending => '检查待续传批次';
+
+  @override
+  String omniPoolUploadCheckResult(int confirmed, int ready, int needsBackup) {
+    return '已确认入库 $confirmed 批 · 可续传 $ready 批 · 待备份 $needsBackup 批';
+  }
+
+  @override
+  String omniPoolNextIndex(int index) {
+    return '下一个派生索引：$index';
+  }
+
+  @override
+  String omniPoolIndexRange(int start, int end) {
+    return '派生索引范围：$start–$end';
   }
 }
 
@@ -4028,8 +4045,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backgroundPresence => '鎖定後保持在線';
 
   @override
-  String get backgroundPresenceHint =>
-      '允許這台 Mac 在錢包鎖定或退出後向此平台傳送在線心跳。補庫和歸集需要各自授權。';
+  String get backgroundPresenceHint => '允許此裝置在錢包鎖定或退出後向此平台傳送在線心跳。補庫和歸集需要各自授權。';
 
   @override
   String get backgroundPresenceSent => '心跳已送達';
@@ -4063,7 +4079,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '允許這台 Mac 在介面鎖定或退出時執行已核准的歸集規則。手續費和資源僅使用明確選定的獨立專用帳戶。';
 
   @override
-  String get backgroundEnabled => 'macOS 背景項目已啟用';
+  String get backgroundEnabled => '背景服務已啟用';
 
   @override
   String get backgroundApproval => '請在 macOS 系統設定中允許背景項目。';
@@ -4078,10 +4094,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backgroundMissing => '找不到錢包內建的背景項目，請重新安裝應用程式。';
 
   @override
-  String get backgroundInstallFailed => 'macOS 暫時無法註冊背景服務。請重試。';
+  String get backgroundInstallFailed => '暫時無法啟動背景服務。請重試。';
 
   @override
-  String get backgroundInstallRetry => '重試註冊';
+  String get backgroundInstallRetry => '重試啟動背景服務';
 
   @override
   String get backgroundSettings => '開啟登入項目設定';
@@ -7020,7 +7036,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniS3RecoveryKey => '備份復原金鑰';
 
   @override
-  String get omniS3SaveKey => '請將復原金鑰儲存在這台 Mac 之外，復原 S3 備份時需要使用。';
+  String get omniS3SaveKey => '請將復原金鑰儲存在此裝置之外，復原 S3 備份時需要使用。';
 
   @override
   String get omniS3KeySaved => '我已儲存復原金鑰';
@@ -7041,7 +7057,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get omniS3Connected => 'S3 連線已驗證';
 
   @override
-  String get omniS3Local => '本機 S3 · 位於這台 Mac';
+  String get omniS3Local => '本機 S3 · 位於此裝置';
 
   @override
   String get omniS3Remote => '透過 HTTPS 連線的 S3';
@@ -7282,5 +7298,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       'other': '—',
     });
     return '$_temp0';
+  }
+
+  @override
+  String get omniPoolCheckPending => '檢查待續傳批次';
+
+  @override
+  String omniPoolUploadCheckResult(int confirmed, int ready, int needsBackup) {
+    return '已確認入庫 $confirmed 批 · 可續傳 $ready 批 · 待備份 $needsBackup 批';
+  }
+
+  @override
+  String omniPoolNextIndex(int index) {
+    return '下一個衍生索引：$index';
+  }
+
+  @override
+  String omniPoolIndexRange(int start, int end) {
+    return '衍生索引範圍：$start–$end';
   }
 }

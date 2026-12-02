@@ -1,0 +1,4 @@
+<resources>
+    <string name="omni_worker_title">Omni background service</string>
+    <string name="omni_worker_description">Running authorized OmniVault jobs</string>
+</resources>

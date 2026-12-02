@@ -1,0 +1,4 @@
+<resources>
+    <string name="omni_worker_title">Omni 背景服務</string>
+    <string name="omni_worker_description">正在執行已授權的 OmniVault 作業</string>
+</resources>

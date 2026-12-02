@@ -99,7 +99,7 @@ Future<Map<String, Object?>> _openPoolSnapshot(
 
 extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
   Future<Map<String, Object?>> _readRecord(String key) async {
-    final raw = await pools._vault._store.read(key);
+    final raw = await pools._vault._omniStore.read(key);
     return raw == null ? {} : _poolObject(jsonDecode(raw));
   }
 
@@ -109,7 +109,8 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
   Future<void> _saveConnectionConfig(
     OmniPoolConnection c,
     Map<String, Object?> config,
-  ) => pools._vault._store.write(_connectionStoreKey(c), jsonEncode(config));
+  ) =>
+      pools._vault._omniStore.write(_connectionStoreKey(c), jsonEncode(config));
 
   // A previously enabled platform already has the user's backup key and
   // directory choice. Adopt that opt-in once, leaving its snapshots and keys
@@ -221,7 +222,7 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
     OmniPoolConnection c,
     String p,
     Map<String, Object?> progress,
-  ) => pools._vault._store.write(
+  ) => pools._vault._omniStore.write(
     _progressKey(c, p),
     jsonEncode(
       Map.of(progress)
@@ -233,13 +234,13 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
   Future<void> _afterRestore(OmniPoolConnection c, String p) async {
     final legacy = await _legacyConfig(c, p);
     if (legacy.isNotEmpty) {
-      await pools._vault._store.write(
+      await pools._vault._omniStore.write(
         _key(c, p),
         jsonEncode({...legacy, 'enabled': false}),
       );
     }
     final progress = _progressKey(c, p);
-    await pools._vault._store.delete('$progress.s3');
+    await pools._vault._omniStore.delete('$progress.s3');
     await _saveProgress(c, p, {
       'needs_initial_sync': true,
       if ((await _connectionConfig(c))['adopted_from'] != null)
@@ -430,7 +431,7 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
       'managed': value['managed'] == true,
       'directory_bookmark': value['directory_bookmark'] ?? value['bookmark'],
     };
-    await pools._vault._store.write(record, jsonEncode(sources));
+    await pools._vault._omniStore.write(record, jsonEncode(sources));
   }
 
   Future<Map<String, String>> _savedKeys(OmniPoolConnection c) async =>
@@ -444,7 +445,7 @@ extension OmniPoolConnectionManagement on OmniPoolAutomaticMaintenance {
     if (keys.isEmpty) return;
     await pools._vault._serialize(() async {
       final all = await _savedKeys(c);
-      await pools._vault._store.write(
+      await pools._vault._omniStore.write(
         '${_connectionStoreKey(c)}.keys',
         jsonEncode({...all, ...keys}),
       );

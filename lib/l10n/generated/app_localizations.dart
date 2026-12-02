@@ -822,7 +822,7 @@ abstract class AppLocalizations {
   /// No description provided for @backgroundPresenceHint.
   ///
   /// In en, this message translates to:
-  /// **'Allow this Mac to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.'**
+  /// **'Allow this device to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.'**
   String get backgroundPresenceHint;
 
   /// No description provided for @backgroundPresenceSent.
@@ -870,7 +870,7 @@ abstract class AppLocalizations {
   /// No description provided for @backgroundRefillHint.
   ///
   /// In en, this message translates to:
-  /// **'Allow this Mac to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.'**
+  /// **'Allow this device to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.'**
   String get backgroundRefillHint;
 
   /// No description provided for @backgroundSweepHint.
@@ -882,7 +882,7 @@ abstract class AppLocalizations {
   /// No description provided for @backgroundEnabled.
   ///
   /// In en, this message translates to:
-  /// **'macOS background item is enabled'**
+  /// **'Background service is enabled'**
   String get backgroundEnabled;
 
   /// No description provided for @backgroundApproval.
@@ -912,13 +912,13 @@ abstract class AppLocalizations {
   /// No description provided for @backgroundInstallFailed.
   ///
   /// In en, this message translates to:
-  /// **'macOS could not register the background service. Please retry.'**
+  /// **'The background service could not start. Please retry.'**
   String get backgroundInstallFailed;
 
   /// No description provided for @backgroundInstallRetry.
   ///
   /// In en, this message translates to:
-  /// **'Retry registration'**
+  /// **'Retry starting service'**
   String get backgroundInstallRetry;
 
   /// No description provided for @backgroundSettings.
@@ -4526,7 +4526,7 @@ abstract class AppLocalizations {
   /// No description provided for @omniWireDeviceAuth.
   ///
   /// In en, this message translates to:
-  /// **'OmniVault returned HTTP 401. Check device registration, the device public key and this Mac’s clock.'**
+  /// **'OmniVault returned HTTP 401. Check device registration, the device public key and this device’s clock.'**
   String get omniWireDeviceAuth;
 
   /// No description provided for @omniWireEndpoint.
@@ -5816,7 +5816,7 @@ abstract class AppLocalizations {
   /// No description provided for @omniS3SetupHelp.
   ///
   /// In en, this message translates to:
-  /// **'Use an existing bucket. On this Mac, enter the loopback IP and S3 port. Other hosts require HTTPS.'**
+  /// **'Use an existing bucket. For a local S3 service, enter the loopback IP and S3 port. Other hosts require HTTPS.'**
   String get omniS3SetupHelp;
 
   /// No description provided for @omniS3Endpoint.
@@ -5864,7 +5864,7 @@ abstract class AppLocalizations {
   /// No description provided for @omniS3SaveKey.
   ///
   /// In en, this message translates to:
-  /// **'Save this recovery key outside this Mac. You will need it to restore S3 backups.'**
+  /// **'Save this recovery key outside this device. You will need it to restore S3 backups.'**
   String get omniS3SaveKey;
 
   /// No description provided for @omniS3KeySaved.
@@ -5906,7 +5906,7 @@ abstract class AppLocalizations {
   /// No description provided for @omniS3Local.
   ///
   /// In en, this message translates to:
-  /// **'Local S3 on this Mac'**
+  /// **'Local S3 on this device'**
   String get omniS3Local;
 
   /// No description provided for @omniS3Remote.
@@ -6346,6 +6346,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{code, select, enabled {Enabled} disabled {Disabled} paused {Business paused} all {All statuses} detected {Detected} confirming {Confirming} success {Success} failed {Failed} delivered {Callback delivered} pending {Pending} no_url {No callback URL} suppressed {Suppressed} address_pool {Address pool} legacy_hd {Legacy wallet} other {—}}'**
   String omniDeviceStatus(String code);
+
+  /// No description provided for @omniPoolCheckPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Check pending uploads'**
+  String get omniPoolCheckPending;
+
+  /// No description provided for @omniPoolUploadCheckResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed: {confirmed} · Ready to upload: {ready} · Needs backup: {needsBackup}'**
+  String omniPoolUploadCheckResult(int confirmed, int ready, int needsBackup);
+
+  /// No description provided for @omniPoolNextIndex.
+  ///
+  /// In en, this message translates to:
+  /// **'Next derivation index: {index}'**
+  String omniPoolNextIndex(int index);
+
+  /// No description provided for @omniPoolIndexRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Derivation indices: {start}–{end}'**
+  String omniPoolIndexRange(int start, int end);
 }
 
 class _AppLocalizationsDelegate

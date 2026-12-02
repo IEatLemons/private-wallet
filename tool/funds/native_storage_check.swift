@@ -310,8 +310,17 @@ struct FundNativeStorageCheck {
         _ = try worker!.call("background.check", [:])
         _ = try worker!.call("pool.generate", [
             "service": "test", "platform": "test", "id": "synthetic-refill-batch", "seed": poolID,
-            "chain": "bsc", "first_index": 0, "count": 1, "payload": "{}"
+            "chain": "bsc", "first_index": 0, "count": 1, "payload": #"{"addresses":[{"address":"synthetic"}]}"#
         ])
+        database = MacWalletDatabase(directory: directory, keychainService: service)
+        _ = try database!.call("security.unlock", ["key": walletKey])
+        let progress = try database!.call("pool.derivationProgress", scope) as? [String: Any]
+        try require(progress?["bsc_next"] as? Int == 1 && progress?["tron_next"] as? Int == 0 &&
+                    progress?["mnemonic"] == nil, "Omni did not expose independent public derivation progress")
+        let poolBatches = try database!.call("pool.list", scope) as? [[String: Any]]
+        try require(poolBatches?.first?["first_index"] as? Int == 0 &&
+                    poolBatches?.first?["address_count"] as? Int == 1, "Omni batch lost its derivation range")
+        database = nil
         _ = try worker!.call("background.select", ["id": "sweep:test"])
         let workerLease = try worker!.call("background.acquireExecution", [:]) as? Bool
         try require(workerLease == true, "foreground exit did not release the scheduler lease")

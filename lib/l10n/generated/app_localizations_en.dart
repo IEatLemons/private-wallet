@@ -415,7 +415,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backgroundPresenceHint =>
-      'Allow this Mac to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.';
+      'Allow this device to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.';
 
   @override
   String get backgroundPresenceSent => 'Heartbeat delivered';
@@ -443,14 +443,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backgroundRefillHint =>
-      'Allow this Mac to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.';
+      'Allow this device to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.';
 
   @override
   String get backgroundSweepHint =>
       'Allow this Mac to execute the approved collection rule while the interface is locked or closed. Only explicitly selected dedicated fee and resource keys may be used.';
 
   @override
-  String get backgroundEnabled => 'macOS background item is enabled';
+  String get backgroundEnabled => 'Background service is enabled';
 
   @override
   String get backgroundApproval =>
@@ -468,10 +468,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backgroundInstallFailed =>
-      'macOS could not register the background service. Please retry.';
+      'The background service could not start. Please retry.';
 
   @override
-  String get backgroundInstallRetry => 'Retry registration';
+  String get backgroundInstallRetry => 'Retry starting service';
 
   @override
   String get backgroundSettings => 'Open Login Items setting';
@@ -2667,7 +2667,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get omniWireDeviceAuth =>
-      'OmniVault returned HTTP 401. Check device registration, the device public key and this Mac’s clock.';
+      'OmniVault returned HTTP 401. Check device registration, the device public key and this device’s clock.';
 
   @override
   String get omniWireEndpoint =>
@@ -3683,7 +3683,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get omniS3SetupHelp =>
-      'Use an existing bucket. On this Mac, enter the loopback IP and S3 port. Other hosts require HTTPS.';
+      'Use an existing bucket. For a local S3 service, enter the loopback IP and S3 port. Other hosts require HTTPS.';
 
   @override
   String get omniS3Endpoint => 'S3 endpoint';
@@ -3708,7 +3708,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get omniS3SaveKey =>
-      'Save this recovery key outside this Mac. You will need it to restore S3 backups.';
+      'Save this recovery key outside this device. You will need it to restore S3 backups.';
 
   @override
   String get omniS3KeySaved => 'I saved the recovery key';
@@ -3729,7 +3729,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get omniS3Connected => 'S3 connection verified';
 
   @override
-  String get omniS3Local => 'Local S3 on this Mac';
+  String get omniS3Local => 'Local S3 on this device';
 
   @override
   String get omniS3Remote => 'S3 over HTTPS';
@@ -3998,5 +3998,23 @@ class AppLocalizationsEn extends AppLocalizations {
       'other': '—',
     });
     return '$_temp0';
+  }
+
+  @override
+  String get omniPoolCheckPending => 'Check pending uploads';
+
+  @override
+  String omniPoolUploadCheckResult(int confirmed, int ready, int needsBackup) {
+    return 'Confirmed: $confirmed · Ready to upload: $ready · Needs backup: $needsBackup';
+  }
+
+  @override
+  String omniPoolNextIndex(int index) {
+    return 'Next derivation index: $index';
+  }
+
+  @override
+  String omniPoolIndexRange(int start, int end) {
+    return 'Derivation indices: $start–$end';
   }
 }

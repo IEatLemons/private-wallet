@@ -234,7 +234,9 @@ extension OmniDeviceManagement on OmniAddressPools {
     String platform,
     String txHash,
   ) async {
-    final raw = await _vault._store.read(_callbackRecord(c, platform, txHash));
+    final raw = await _vault._omniStore.read(
+      _callbackRecord(c, platform, txHash),
+    );
     if (raw == null) return null;
     final data = jsonDecode(raw);
     if (data case {
@@ -283,7 +285,7 @@ extension OmniDeviceManagement on OmniAddressPools {
         OmniCallbackState.pending,
         null,
       );
-      await _vault._store.write(record, jsonEncode(pending));
+      await _vault._omniStore.write(record, jsonEncode(pending));
       return pending;
     });
     if (attempt.finished) return attempt;
@@ -323,7 +325,7 @@ extension OmniDeviceManagement on OmniAddressPools {
       final current = await callbackAttempt(c, grant.code, tx);
       if (current == null) throw const AddressPoolException('storage');
       if (current.key != attempt.key || current.finished) return current;
-      await _vault._store.write(record, jsonEncode(result));
+      await _vault._omniStore.write(record, jsonEncode(result));
       return result;
     });
   }

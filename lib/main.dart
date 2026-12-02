@@ -266,9 +266,19 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
     _securityLifecycle = AppLifecycleListener(
       onResume: _lockIfIdle,
       onHide: () {
-        if (Platform.isIOS || Platform.isAndroid) _lockWallet();
+        if (Platform.isIOS ||
+            (Platform.isAndroid && !vault.androidOmniFilePickerOpen)) {
+          _lockWallet();
+        }
       },
     );
+    if (Platform.isAndroid) {
+      const MethodChannel('asterkeel/android_omni').setMethodCallHandler((
+        call,
+      ) async {
+        if (call.method == 'deviceScreenOff') _lockWallet();
+      });
+    }
     unawaited(_prepareStorage(_StorageAction.startup));
   }
 
@@ -389,6 +399,9 @@ class _StoneWalletAppState extends State<StoneWalletApp> {
     _idleTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_securityKeyEvent);
     _securityLifecycle.dispose();
+    if (Platform.isAndroid) {
+      const MethodChannel('asterkeel/android_omni').setMethodCallHandler(null);
+    }
     final protection = vault.protection;
     if (protection?.unlocked == true) {
       unawaited(protection!.lock().catchError((Object _) {}));
@@ -1579,7 +1592,7 @@ class _WalletShellState extends State<WalletShell> {
   }
 
   void _openOmniPools() {
-    if (vault.supportsOmniVaultImport) _openWalletManagement(omni: true);
+    if (vault.supportsOmniManagement) _openWalletManagement(omni: true);
   }
 
   void _openRecovery() {
@@ -2134,9 +2147,7 @@ class _WalletShellState extends State<WalletShell> {
             onImportPrivateKey: _importPrivateKey,
             onBatchImport: _importBatchWallets,
             supportsOmniVault: vault.supportsOmniVaultImport,
-            onAddressPool: vault.supportsOmniVaultImport
-                ? _openOmniPools
-                : null,
+            onAddressPool: vault.supportsOmniManagement ? _openOmniPools : null,
             onRecovery: _openRecovery,
             onToggleStyle: widget.onToggleStyle,
           ),

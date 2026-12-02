@@ -159,7 +159,7 @@
   "omniRemoveRecoverHint": "If you have a .akpool backup for this platform, restore its recovery phrases and addresses before adding the platform again.",
   "omniRemoveReaddPlatform": "Only add platform",
   "backgroundPresence": "Stay online while locked",
-  "backgroundPresenceHint": "Allow this Mac to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.",
+  "backgroundPresenceHint": "Allow this device to send online heartbeats to this platform while the wallet is locked or closed. Refill and collection require separate authorization.",
   "backgroundPresenceSent": "Heartbeat delivered",
   "omniLockPresence": "Keep connected",
   "omniLockPausePresence": "Pause connection heartbeats",
@@ -168,15 +168,15 @@
   "@omniActivityLastHeartbeat": {"placeholders": {"time": {"type": "String"}}},
   "backgroundRefill": "Background refill",
   "backgroundSweep": "Background collection",
-  "backgroundRefillHint": "Allow this Mac to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.",
+  "backgroundRefillHint": "Allow this device to derive and back up addresses for this platform using its existing Omni wallet while the interface is locked or closed.",
   "backgroundSweepHint": "Allow this Mac to execute the approved collection rule while the interface is locked or closed. Only explicitly selected dedicated fee and resource keys may be used.",
-  "backgroundEnabled": "macOS background item is enabled",
+  "backgroundEnabled": "Background service is enabled",
   "backgroundApproval": "Allow the background item in macOS System Settings.",
   "backgroundOff": "Background item is off",
   "backgroundUnavailable": "Requires macOS 13 or later",
   "backgroundMissing": "The bundled background item is missing. Reinstall the wallet.",
-  "backgroundInstallFailed": "macOS could not register the background service. Please retry.",
-  "backgroundInstallRetry": "Retry registration",
+  "backgroundInstallFailed": "The background service could not start. Please retry.",
+  "backgroundInstallRetry": "Retry starting service",
   "backgroundSettings": "Open Login Items setting",
   "backgroundRevoke": "Revoke background grant",
   "backgroundAuthorize": "Authorize background job",
@@ -1292,7 +1292,7 @@
   "omniPoolAddressInInventory": "An address in this batch is already in OmniVault inventory.",
   "omniPoolInvalidBatch": "OmniVault rejected the batch format. Check the batch ID, chain, addresses and wallet identifiers.",
   "omniPoolReplayError": "OmniVault reported a duplicate request ID or unavailable replay protection.",
-  "omniWireDeviceAuth": "OmniVault returned HTTP 401. Check device registration, the device public key and this Mac’s clock.",
+  "omniWireDeviceAuth": "OmniVault returned HTTP 401. Check device registration, the device public key and this device’s clock.",
   "omniWireEndpoint": "The requested wallet device endpoint is unavailable. Check the HTTPS address and server version.",
   "omniWireRedirect": "OmniVault returned a redirect. Use the final HTTPS server address.",
   "omniWireUnavailable": "OmniVault or its gateway is temporarily unavailable.",
@@ -1587,7 +1587,7 @@
   "omniAutoReselectDirectory": "Reselect backup folder",
   "omniS3Center": "Backup Center",
   "omniS3Destination": "S3 backup destination",
-  "omniS3SetupHelp": "Use an existing bucket. On this Mac, enter the loopback IP and S3 port. Other hosts require HTTPS.",
+  "omniS3SetupHelp": "Use an existing bucket. For a local S3 service, enter the loopback IP and S3 port. Other hosts require HTTPS.",
   "omniS3Endpoint": "S3 endpoint",
   "omniS3Bucket": "Bucket",
   "omniS3Prefix": "Object prefix",
@@ -1595,14 +1595,14 @@
   "omniS3AccessKey": "Access key ID",
   "omniS3SecretKey": "Secret access key",
   "omniS3RecoveryKey": "Backup recovery key",
-  "omniS3SaveKey": "Save this recovery key outside this Mac. You will need it to restore S3 backups.",
+  "omniS3SaveKey": "Save this recovery key outside this device. You will need it to restore S3 backups.",
   "omniS3KeySaved": "I saved the recovery key",
   "omniS3Connect": "Verify and save connection",
   "omniS3CreateKey": "Create recovery key and enable backup",
   "omniS3RestoreOnly": "Connect for recovery only",
   "omniS3Configure": "Edit S3 connection",
   "omniS3Connected": "S3 connection verified",
-  "omniS3Local": "Local S3 on this Mac",
+  "omniS3Local": "Local S3 on this device",
   "omniS3Remote": "S3 over HTTPS",
   "omniS3Automatic": "With S3 connected, automatic replenishment verifies both the local backup file and its additional S3 copy before uploading public addresses.",
   "omniS3Verified": "S3 backup read back and verified",
@@ -1676,5 +1676,39 @@
   "omniDeviceConfirmations": "Confirmations",
   "omniDeviceCallback": "Callback",
   "omniDeviceStatus": "{code, select, enabled {Enabled} disabled {Disabled} paused {Business paused} all {All statuses} detected {Detected} confirming {Confirming} success {Success} failed {Failed} delivered {Callback delivered} pending {Pending} no_url {No callback URL} suppressed {Suppressed} address_pool {Address pool} legacy_hd {Legacy wallet} other {—}}",
-  "@omniDeviceStatus": { "placeholders": { "code": { "type": "String" } } }
+  "@omniDeviceStatus": { "placeholders": { "code": { "type": "String" } } },
+  "omniPoolCheckPending": "Check pending uploads",
+  "omniPoolUploadCheckResult": "Confirmed: {confirmed} · Ready to upload: {ready} · Needs backup: {needsBackup}",
+  "@omniPoolUploadCheckResult": {
+    "placeholders": {
+      "confirmed": {
+        "type": "int"
+      },
+      "ready": {
+        "type": "int"
+      },
+      "needsBackup": {
+        "type": "int"
+      }
+    }
+  },
+  "omniPoolNextIndex": "Next derivation index: {index}",
+  "@omniPoolNextIndex": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "omniPoolIndexRange": "Derivation indices: {start}–{end}",
+  "@omniPoolIndexRange": {
+    "placeholders": {
+      "start": {
+        "type": "int"
+      },
+      "end": {
+        "type": "int"
+      }
+    }
+  }
 }

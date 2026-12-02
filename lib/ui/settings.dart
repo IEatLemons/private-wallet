@@ -496,7 +496,7 @@ class _SettingsHubState extends State<_SettingsHub> {
         }
         return;
       case SettingsAction.omniPool:
-        if (shell.vault.supportsOmniVaultImport) shell._openOmniPools();
+        if (shell.vault.supportsOmniManagement) shell._openOmniPools();
         return;
       case SettingsAction.manageWallets:
         shell._openWalletManagement();
@@ -951,12 +951,11 @@ class _SettingsScreenState extends State<_SettingsScreen> {
               },
             )
             .where(
-              (item) =>
-                  ![
-                    SettingsAction.omniPool,
-                    SettingsAction.funds,
-                  ].contains(item.action) ||
-                  shell.vault.supportsOmniVaultImport,
+              (item) => switch (item.action) {
+                SettingsAction.omniPool => shell.vault.supportsOmniManagement,
+                SettingsAction.funds => shell.vault.supportsOmniVaultImport,
+                _ => true,
+              },
             )
             .toList();
         return [
@@ -1004,10 +1003,8 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           const SizedBox(height: 12),
           for (final id in ['manage-wallets', 'create-wallet', 'import-wallet'])
             entry(id),
-          if (shell.vault.supportsOmniVaultImport) ...[
-            entry('omni-pool'),
-            entry('fund-resources'),
-          ],
+          if (shell.vault.supportsOmniManagement) entry('omni-pool'),
+          if (shell.vault.supportsOmniVaultImport) entry('fund-resources'),
         ];
       case SettingsDestination.importWallet:
         return [

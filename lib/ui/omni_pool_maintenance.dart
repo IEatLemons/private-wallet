@@ -209,20 +209,20 @@ class _OmniConnectionManagementState
             Wrap(
               spacing: 8,
               children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.folder_open, size: 18),
-                  label: Text(s.omniAutoReselectDirectory),
-                  onPressed: busy
-                      ? null
-                      : () => _run(() async {
-                          final pick = await maintenance.selectBackupDirectory(
-                            s.omniAutoDirectory,
-                          );
-                          if (pick != null && mounted) {
-                            setState(() => selection = pick);
-                          }
-                        }),
-                ),
+                if (!Platform.isAndroid)
+                  TextButton.icon(
+                    icon: const Icon(Icons.folder_open, size: 18),
+                    label: Text(s.omniAutoReselectDirectory),
+                    onPressed: busy
+                        ? null
+                        : () => _run(() async {
+                            final pick = await maintenance
+                                .selectBackupDirectory(s.omniAutoDirectory);
+                            if (pick != null && mounted) {
+                              setState(() => selection = pick);
+                            }
+                          }),
+                  ),
                 if (path != defaultPath)
                   TextButton(
                     onPressed: busy
@@ -303,11 +303,12 @@ class _OmniConnectionManagementState
             Wrap(
               spacing: 8,
               children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.folder_copy_outlined, size: 17),
-                  label: Text(s.omniConnectionHistoryFolder),
-                  onPressed: busy ? null : () => _run(_archive),
-                ),
+                if (!Platform.isAndroid)
+                  TextButton.icon(
+                    icon: const Icon(Icons.folder_copy_outlined, size: 17),
+                    label: Text(s.omniConnectionHistoryFolder),
+                    onPressed: busy ? null : () => _run(_archive),
+                  ),
                 if (target != null &&
                     currentReport?.issues.values.contains('s3_recovery') ==
                         true)

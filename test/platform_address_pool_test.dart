@@ -117,6 +117,7 @@ void _mockPoolNative(
       'pool.device' || 'pool.sign' => Uint8List.fromList([1, 2, 3]),
       'pool.verify' => true,
       'pool.backupRevision' => 'snapshot',
+      'pool.derivationProgress' => {'bsc_next': 0, 'tron_next': 0},
       'pool.defaultBackupDirectory' => '/test/backups',
       'pool.inventoryOverview' when !dashboard => [],
       _ => await extra(call),
@@ -1138,6 +1139,7 @@ void main() {
       final addresses = {
         bsc: '0x7e5f4552091a69125d5dfcb7b8c2659029395bdf',
         tron: 'TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC',
+        unverified: deriveOmniPoolAddresses(_phrase, 'tron', 4, 1).single,
       };
       Map<String, Object?> publicAddress(String id) => {
         'chain': chains[id],
@@ -1219,10 +1221,10 @@ void main() {
             ];
           case 'pool.batch':
             final id = args['id'] as String;
-            expect(id, isIn([bsc, tron]));
+            expect(id, isIn([bsc, tron, unverified]));
             expect(uploaded, isNot(contains(id)));
             return {
-              'backed_up': 1,
+              'backed_up': id == unverified ? 0 : 1,
               'chain': chains[id],
               'seed': walletId,
               'payload': jsonEncode({
@@ -1503,6 +1505,18 @@ void main() {
       expect(find.text('等待 OmniVault 响应超时。'), findsOneWidget);
       expect(find.textContaining('HTTP 404'), findsWidgets);
       expect(find.text('复制日志'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      // Simulate a restored local queue with one lost receipt and one unsent batch.
+      uploaded.removeAll([bsc, tron]);
+      accepted.remove(bsc);
+      await tap(tester, section('操作'));
+      await tap(tester, find.text('检查待续传批次'));
+      expect(find.text('已确认入库 1 批 · 可续传 1 批 · 待备份 1 批'), findsOneWidget);
+      expect(attempts, [bsc, tron]);
+      expect(uploaded, contains(tron));
+      expect(uploaded, isNot(contains(bsc)));
     },
   );
 

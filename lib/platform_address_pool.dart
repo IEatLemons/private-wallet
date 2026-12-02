@@ -39,6 +39,8 @@ class AddressPoolException implements Exception {
       }.contains(code);
 }
 
+typedef OmniPoolUploadCheck = ({int confirmed, int ready, int needsBackup});
+
 enum OmniPoolUploadStage {
   localBatch,
   remoteCheck,
@@ -789,10 +791,10 @@ class OmniAddressPools extends ChangeNotifier {
       {'service': connection.service, 'platform': platform};
 
   Future<T?> _db<T>(String name, [Map<String, Object?>? args]) {
-    if (!_vault.supportsOmniVaultImport) {
+    if (!_vault.supportsOmniManagement) {
       throw const AddressPoolException('access');
     }
-    return _vault._rawMacCall<T>('pool.$name', args);
+    return _vault._omniCall<T>('pool.$name', args);
   }
 
   Future<void> _withSyncLog(
@@ -874,13 +876,13 @@ class OmniAddressPools extends ChangeNotifier {
   });
 
   Future<List<OmniPoolProject>> _loadProjects() async {
-    final saved = await _vault._store.read(_poolProjectsKey);
+    final saved = await _vault._omniStore.read(_poolProjectsKey);
     if (saved != null) {
       final data = _poolObject(jsonDecode(saved));
       if (data['version'] != 1) throw const AddressPoolException('storage');
       return _poolRows(data['projects']).map(OmniPoolProject.fromJson).toList();
     }
-    final raw = await _vault._store.read(_poolServiceKey);
+    final raw = await _vault._omniStore.read(_poolServiceKey);
     if (raw == null) return [];
     final connection = OmniPoolConnection.fromJson(
       _poolObject(jsonDecode(raw)),
@@ -904,7 +906,7 @@ class OmniAddressPools extends ChangeNotifier {
   }
 
   Future<void> _saveProjects(List<OmniPoolProject> projects) =>
-      _vault._store.write(
+      _vault._omniStore.write(
         _poolProjectsKey,
         jsonEncode({'version': 1, 'projects': projects}),
       );
@@ -984,7 +986,20 @@ class OmniAddressPools extends ChangeNotifier {
   }
 
   Future<OmniPoolProject> _checkAndSaveProject(OmniPoolProject project) async {
-    final checked = await _checkProject(project);
+    final result = await _checkProject(project);
+    final grant = _vault._androidOmni == null ? null : _vault._workerGrant;
+    final checked = grant == null
+        ? result
+        : result.withSettings(
+            removedPlatforms: {
+              ...result.removedPlatforms,
+              for (final platform in [
+                ...result.platforms,
+                ...result.businessPlatforms,
+              ])
+                if (platform.code != grant.platform) platform.code,
+            },
+          );
     return _updateProject(project.id, (current) {
       if (checked.status == OmniPoolProjectStatus.unavailable) {
         return OmniPoolProject(
@@ -1111,6 +1126,19 @@ class OmniAddressPools extends ChangeNotifier {
 
   Future<bool> hasSeed(OmniPoolConnection c, String platform) async =>
       await _db<bool>('hasSeed', _scope(c, platform)) == true;
+
+  Future<({int bsc, int tron})?> derivationProgress(
+    OmniPoolConnection c,
+    String platform,
+  ) async {
+    final row = await _db<Map<Object?, Object?>>(
+      'derivationProgress',
+      _scope(c, platform),
+    );
+    return row == null
+        ? null
+        : (bsc: row['bsc_next'] as int, tron: row['tron_next'] as int);
+  }
 
   Future<List<OmniPoolSeedSummary>> seedSummaries(
     OmniPoolConnection c,
@@ -1275,29 +1303,7 @@ class OmniAddressPools extends ChangeNotifier {
     });
     await advance(OmniPoolUploadStage.remoteCheck);
     await _remote(c, (client) async {
-      Future<Map<String, Object?>?> lookup() async {
-        try {
-          return await client.read(
-            'batches',
-            query: {'platform': platform, 'id': id},
-          );
-        } on AddressPoolException catch (error) {
-          if (error.code != 'batch_missing') rethrow;
-          return null;
-        }
-      }
-
-      void verifyExisting(Map<String, Object?> remote) {
-        if (!_sameBatch(remote, payload)) {
-          throw const AddressPoolException('binding');
-        }
-      }
-
-      final existing = await lookup();
-      if (existing != null) {
-        verifyExisting(existing);
-        return;
-      }
+      if (await _hasBatchReceipt(client, platform, id, payload)) return;
       String? target;
       if (automatic) {
         await auto._saveLocalBackup(c, platform, epoch, log: log);
@@ -1326,14 +1332,14 @@ class OmniAddressPools extends ChangeNotifier {
       } on AddressPoolException catch (error, stack) {
         if (!error.uploadReceiptUncertain) rethrow;
         await advance(OmniPoolUploadStage.confirmAfterDisconnect);
-        Map<String, Object?>? confirmed;
+        bool confirmed;
         try {
-          confirmed = await lookup();
-        } on AddressPoolException {
+          confirmed = await _hasBatchReceipt(client, platform, id, payload);
+        } on AddressPoolException catch (check) {
+          if (check.code == 'binding') rethrow;
           Error.throwWithStackTrace(error, stack);
         }
-        if (confirmed == null) rethrow;
-        verifyExisting(confirmed);
+        if (!confirmed) rethrow;
       }
     }, log: log);
     await advance(OmniPoolUploadStage.saveReceipt);
@@ -1344,6 +1350,73 @@ class OmniAddressPools extends ChangeNotifier {
       ],
     });
   });
+
+  /// Checks the server without uploading or generating any addresses.
+  /// Confirmed receipts are persisted so the queue can resume after a restart.
+  Future<OmniPoolUploadCheck> checkPendingUploads(
+    OmniPoolConnection c,
+    String platform,
+  ) => _vault._serialize(() async {
+    final pending = (await batches(c, platform))
+        .where(
+          (row) =>
+              row['uploaded'] != 1 &&
+              !_poolRefillJobId.hasMatch(row['id'] as String),
+        )
+        .toList();
+    var confirmed = 0;
+    var ready = 0;
+    var needsBackup = 0;
+    if (pending.isNotEmpty) {
+      final automatic = (await maintenance.settings(c, platform)).enabled;
+      await _withSyncLog(c, platform, 'upload', (log) async {
+        await _remote(c, (client) async {
+          for (final row in pending) {
+            final id = row['id'] as String;
+            final batch = await _loadBatch(c, platform, id);
+            if (batch == null) throw const AddressPoolException('binding');
+            final payload = _publicUploadPayload(batch, platform, id);
+            if (await _hasBatchReceipt(client, platform, id, payload)) {
+              await _db<void>('markUploaded', {
+                ..._scope(c, platform),
+                'sync_addresses': true,
+                'ids': [
+                  {'id': id},
+                ],
+              });
+              confirmed++;
+            } else if (automatic || batch['backed_up'] == 1) {
+              ready++;
+            } else {
+              needsBackup++;
+            }
+          }
+        }, log: log);
+      }, serialized: false);
+    }
+    return (confirmed: confirmed, ready: ready, needsBackup: needsBackup);
+  });
+
+  Future<bool> _hasBatchReceipt(
+    OmniPoolClient client,
+    String platform,
+    String id,
+    Map<String, Object?> payload,
+  ) async {
+    try {
+      final receipt = await client.read(
+        'batches',
+        query: {'platform': platform, 'id': id},
+      );
+      if (!_sameBatch(receipt, payload)) {
+        throw const AddressPoolException('binding');
+      }
+      return true;
+    } on AddressPoolException catch (error) {
+      if (error.code != 'batch_missing') rethrow;
+      return false;
+    }
+  }
 
   Map<String, Object?> _publicUploadPayload(
     Map<Object?, Object?> batch,
@@ -1731,6 +1804,42 @@ class OmniAddressPools extends ChangeNotifier {
         for (final batch in _poolRows(reopened['batches'])) {'id': batch['id']},
       ],
     });
+  });
+
+  Future<bool> exportAndroidBackup(
+    OmniPoolConnection c,
+    String platform,
+    String passphrase,
+    Future<bool> Function(Uint8List contents) save,
+  ) => _vault._serialize(() async {
+    if (_vault._androidOmni == null) {
+      throw const AddressPoolException('backup');
+    }
+    final scope = _scope(c, platform);
+    final data = _poolObject(await _db<Map<Object?, Object?>>('backup', scope));
+    final dir = Directory((await _db<String>('s3StagingDirectory'))!);
+    final temporary = await dir.createTemp('export-');
+    final file = File('${temporary.path}/backup.akpool');
+    try {
+      final reopened = await _writeVerifiedPoolBackup(
+        c.service,
+        platform,
+        file,
+        passphrase,
+        data,
+      );
+      if (!await save(await file.readAsBytes())) return false;
+      await _db<void>('markBackedUp', {
+        ...scope,
+        'ids': [
+          for (final batch in _poolRows(reopened['batches']))
+            {'id': batch['id']},
+        ],
+      });
+      return true;
+    } finally {
+      await temporary.delete(recursive: true);
+    }
   });
 
   Future<void> restore(
